@@ -67,7 +67,7 @@ struct NotchMusicView: View {
                 // The cover's side of the row is free while the player is away.
                 Color.clear.frame(height: reserve - NotchLayout.rowSpacing)
             } else {
-                HStack(spacing: 6) { Spacer(minLength: 0); extraButtons }.frame(height: 28)
+                HStack(spacing: DS.Space.xSmall) { Spacer(minLength: 0); extraButtons }.frame(height: 28)
             }
             if let openExtra, let playback = service.playback {
                 Group {
@@ -137,16 +137,16 @@ struct NotchMusicView: View {
         corner showsCorner: Bool = false,
         @ViewBuilder artwork: () -> Artwork, @ViewBuilder titles: () -> Titles,
         @ViewBuilder accessory: () -> Accessory, @ViewBuilder corner: () -> Corner = { EmptyView() }) -> some View {
-        HStack(alignment: .bottom, spacing: 14) {
+        HStack(alignment: .bottom, spacing: DS.Space.rowGap) {
             artwork()
             titles()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: NotchLayout.musicTitleHeight)
             VStack(alignment: .trailing, spacing: 0) {
                 if showsCorner {
-                    HStack(spacing: 6) { corner() }.frame(height: 28)
+                    HStack(spacing: DS.Space.xSmall) { corner() }.frame(height: 28)
                 }
-                HStack(spacing: 8) { accessory() }.frame(maxHeight: .infinity)
+                HStack(spacing: DS.Space.small) { accessory() }.frame(maxHeight: .infinity)
             }
             .frame(height: NotchLayout.musicArtworkSize)
         }
@@ -168,15 +168,15 @@ struct NotchMusicView: View {
                 .help(openTitle)
                 .accessibilityLabel(opens ? openTitle : text.mediaNothingPlaying)
             } titles: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DS.Space.micro) {
                     if !service.sources.isEmpty || !service.sourceIsAutomatic {
                         sourcePicker(nil)
                     } else {
-                        Text(text.mediaNothingPlaying).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(text.mediaNothingPlaying).font(DS.Font.rowTitle.weight(.semibold)).lineLimit(1)
                     }
                     // Where the song's artist goes: which app the buttons open.
                     if opens {
-                        Text(openTitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(openTitle).font(DS.Font.resultRowTitle).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             } accessory: {
@@ -189,7 +189,7 @@ struct NotchMusicView: View {
                     }
                 } else {
                     Text(FeatureStrings.notch(l10n.language).musicHint)
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .font(DS.Font.panelBody).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity)
@@ -268,14 +268,14 @@ struct NotchMusicView: View {
                 .help(text.mediaNowPlaying)
                 .accessibilityLabel(text.mediaNowPlaying)
             } titles: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DS.Space.micro) {
                     Text(playback.track.title ?? text.mediaNowPlaying)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(DS.Font.rowTitle.weight(.semibold))
                         .lineLimit(1)
                         .help(playback.track.title ?? text.mediaNowPlaying)
                     Text(service.commandFailed ? FeatureStrings.notchMusicExtras(l10n.language).playbackFailed
                          : playback.track.artist ?? playback.track.album ?? text.mediaNowPlaying)
-                        .font(.system(size: 13))
+                        .font(DS.Font.resultRowTitle)
                         .foregroundStyle(service.commandFailed ? .orange : .secondary)
                         .lineLimit(1)
                 }
@@ -320,17 +320,17 @@ struct NotchMusicView: View {
             // The chosen row, even while the automatic player fills its gap.
             return NotchMenuItem(title: title, checked: source.pid == service.selectedSourcePID) { service.selectSource(source.selection) }
         }
-        return NotchMenuButton(title: extras.playbackSource, items: items, cornerRadius: 6) {
+        return NotchMenuButton(title: extras.playbackSource, items: items, cornerRadius: DS.Radius.menuRow) {
             Group {
                 if let icon {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    Image(systemName: "app").font(.system(size: 13)).foregroundStyle(.secondary)
+                    Image(systemName: "app").font(DS.Font.resultRowTitle).foregroundStyle(.secondary)
                 }
             }
             .frame(width: 18, height: 18)
             .padding(3)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
         }
         .help("\(extras.playbackSource): \(name)")
         .accessibilityValue([service.sourceIsAutomatic ? extras.automaticSource : nil, name].compactMap { $0 }.joined(separator: ", "))
@@ -363,7 +363,7 @@ struct NotchMusicView: View {
         .menuStyle(.borderlessButton)
         .frame(maxWidth: 110)
         .fixedSize()
-        .font(.system(size: 10, weight: .medium))
+        .font(DS.Font.sectionHeader)
         .foregroundStyle(.secondary)
         .accessibilityLabel(extras.playbackSource)
         .accessibilityValue([service.sourceIsAutomatic ? extras.automaticSource : nil,
@@ -535,7 +535,7 @@ private struct NotchMusicTransport: View {
                     Button(FeatureStrings.notchMusicExtras(l10n.language).openPlayer) { RadialNowPlayingApplication.open(playback.track) }
                 }
             }
-            .buttonStyle(.borderless).font(.caption).frame(height: height)
+            .buttonStyle(.borderless).font(DS.Font.caption).frame(height: height)
         } else {
             transportButtons
         }
@@ -640,7 +640,7 @@ struct NotchMusicTimeline: View {
                 let position = scrubPosition ?? playback.position(at: context.date)
                 Group {
                     if timesBeside {
-                        HStack(spacing: 8) {
+                        HStack(spacing: DS.Space.small) {
                             // The song's longest reading holds each side's
                             // width, so the bar keeps its length as it plays.
                             ZStack(alignment: .leading) {
@@ -664,7 +664,7 @@ struct NotchMusicTimeline: View {
                         }
                     }
                 }
-                .font(.system(size: 10, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
             }
@@ -750,7 +750,7 @@ struct NotchMusicControlsView: View {
         let player = isIdle ? NotchPreferredPlayer.current() : nil
         let idleOpens = player != nil
         let openTitle = player.map { NotchPreferredPlayer.openTitle(for: $0) } ?? ""
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.medium) {
             // With nothing playing, the cover opens the music app instead.
             Button {
                 if isIdle, NotchPreferredPlayer.open() { return }
@@ -762,14 +762,14 @@ struct NotchMusicControlsView: View {
             .accessibilityLabel(idleOpens ? openTitle : text.mediaNowPlaying)
             .help(idleOpens ? openTitle : text.mediaNowPlaying)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
+                HStack(spacing: DS.Space.medium) {
                     // Measured at its narrowest, so a long title truncates
                     // before the transport moves under it.
                     titles(artist: true)
                         .frame(minWidth: 80, idealWidth: 80, maxWidth: .infinity, alignment: .leading)
                     transport(idleOpens: idleOpens, openTitle: openTitle).fixedSize()
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                     // A shortened card keeps the title and the transport.
                     titles(artist: height >= 84)
                     transport(idleOpens: idleOpens, openTitle: openTitle).frame(maxWidth: .infinity)
@@ -777,7 +777,7 @@ struct NotchMusicControlsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DS.Space.medium)
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .modifier(NotchControlSurface(cornerRadius: 18))
@@ -786,14 +786,14 @@ struct NotchMusicControlsView: View {
 
     private func titles(artist: Bool) -> some View {
         Button { notch.select(.music) } label: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
                 Text(music.playback?.track.title ?? (music.awaitingPlayback ? text.mediaNowPlaying : text.mediaNothingPlaying))
-                    .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    .font(DS.Font.panelTitle).lineLimit(1)
                 if artist {
                     Text(music.commandFailed ? FeatureStrings.notchMusicExtras(l10n.language).playbackFailed
                          : music.playback?.track.artist ?? music.playback?.track.album
                             ?? (music.awaitingPlayback ? "" : FeatureStrings.notch(l10n.language).musicHint))
-                        .font(.system(size: 11))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(music.commandFailed ? .orange : .secondary)
                         .lineLimit(1)
                 }

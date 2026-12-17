@@ -34,23 +34,23 @@ struct MonitorSettings: View {
         // stacks, so the preview sits above the scroll view instead, where it
         // also stays in view for the shared units further down that change it.
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 Text(l10n.s.monitorMenuBarPreview)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
                 MenuBarMetricsPreview()
             }
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 22)
-            .padding(.vertical, 10)
+            .padding(.vertical, DS.Space.rowIconGap)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(l10n.s.tabMonitor).font(.title2.bold())
                         Text(FeatureStrings.settingsPages(l10n.language).monitorDescription)
-                            .font(.callout)
+                            .font(DS.Font.panelBody)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -109,12 +109,12 @@ struct MonitorSettings: View {
     private var menuBarCard: some View {
         SettingsCard {
             Text(l10n.s.monitorMenuBarCaption)
-                .font(.callout)
+                .font(DS.Font.panelBody)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             MenuBarMetricTiles()
             Text(FeatureStrings.notchEditor(l10n.language).reorderHint)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
         }
     }
@@ -128,7 +128,7 @@ struct MonitorSettings: View {
                                    selected: appearance == .bars) { metricAppearance = "bars" }
             }
             Text(appearanceStrings.caption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if appearance == .bars {
@@ -245,7 +245,7 @@ struct MonitorSettings: View {
         SettingsCard {
             MonitorPanelConfig(tiles: true)
             Text(l10n.s.monitorPanelConfigHint)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
             SettingsRow(symbol: "arrow.up.to.line", title: GraphScaleStrings.localized(l10n.language).title) {
                 Toggle(GraphScaleStrings.localized(l10n.language).title, isOn: $graphScale).labelsHidden()
@@ -261,7 +261,7 @@ struct MonitorSettings: View {
                 Toggle(fanStrings.showInPanel, isOn: $showFanControl).labelsHidden()
             }
             Text(l10n.s.betaFeatureWarning)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, settingsRowTextInset)

@@ -216,7 +216,7 @@ struct NotchExpandedLevelView: View {
     var showsDetail = true
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             Image(systemName: notice.symbol)
                 .frame(width: 18)
             NotchMeter(value: notice.level ?? 0, height: 5, tint: .white)
@@ -227,7 +227,7 @@ struct NotchExpandedLevelView: View {
                     .fixedSize()
             }
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(DS.Font.sectionHeader)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(notice.accessibilityText)

@@ -13,17 +13,17 @@ struct NotchCalendarSelection: View {
 
     var body: some View {
         let groups = NotchCalendarSupport.grouped(choices)
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             if !groups.isEmpty {
                 Divider()
-                Text(FeatureStrings.notchCalendar(l10n.language).calendars).font(.subheadline.weight(.medium))
+                Text(FeatureStrings.notchCalendar(l10n.language).calendars).font(DS.Font.sectionHeader)
                 ForEach(groups, id: \.first?.sourceID) { group in
                     if let source = group.first?.source, !source.isEmpty {
-                        Text(source).font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                        Text(source).font(DS.Font.caption).foregroundStyle(.secondary).padding(.top, DS.Space.xxSmall)
                     }
                     ForEach(group) { choice in
                         Toggle(isOn: shown(choice.id)) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: DS.Space.xSmall) {
                                 Circle().fill(choice.color.color).frame(width: 8, height: 8)
                                 Text(choice.title).lineLimit(1)
                             }

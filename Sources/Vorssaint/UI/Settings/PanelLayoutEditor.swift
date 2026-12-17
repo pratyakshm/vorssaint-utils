@@ -28,12 +28,12 @@ struct PanelLayoutEditor: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .top, spacing: DS.Space.xLarge) {
                 miniature
                 rows
                     .frame(minWidth: 300, idealWidth: 320, maxWidth: .infinity)
             }
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: DS.Space.large) {
                 miniature
                 rows
             }
@@ -44,7 +44,7 @@ struct PanelLayoutEditor: View {
 
     /// The picture with its one-line caption under it.
     private var miniature: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             MenuBarPanelMiniature(sections: visibleSections, active: previewSection) { id in
                 selected = id
             }
@@ -174,8 +174,8 @@ private struct PanelSectionRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 10) {
+        HStack(spacing: DS.Space.rowIconGap) {
+            HStack(spacing: DS.Space.rowIconGap) {
                 Image(systemName: "line.3.horizontal")
                     .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.tertiary)
@@ -208,9 +208,9 @@ private struct PanelSectionRow: View {
                     .onChange(of: shown) { _, _ in onVisibilityChange() }
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 8)
-        .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.vertical, DS.Space.xSmall)
+        .padding(.horizontal, DS.Space.small)
+        .background(rowFill, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
         .contentShape(Rectangle())
         .opacity(isDragging ? 0.45 : 1)
         .onHover(perform: onHover)

@@ -52,7 +52,7 @@ struct NotchIslandPreview: View {
         GeometryReader { proxy in stage(in: proxy.size) }
             .background(.quaternary.opacity(0.35))
             .background(WindowVisibilityReader { windowVisible = $0 })
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.menuPanel, style: .continuous))
             .overlay(alignment: .bottomLeading) { caption }
     }
 
@@ -78,8 +78,8 @@ struct NotchIslandPreview: View {
         Label(hidden ? editor.hiddenInIsland : editor.preview, systemImage: hidden ? "eye.slash" : "eye")
             .font(DS.Font.captionEmphasis)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.horizontal, DS.Space.medium)
+            .padding(.bottom, DS.Space.small)
     }
 
     /// The system page reads live metrics, which sample only while a surface
@@ -176,7 +176,7 @@ struct NotchPagePreview: View {
     }
 
     private var camera: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: DS.Space.rowIconGap) {
             Image(systemName: "person.crop.rectangle")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(.white.opacity(0.5))
@@ -205,12 +205,12 @@ private struct NotchScratchpadStill: View {
             .font(.system(size: ScratchpadSupport.sanitizedTextSize(storedTextSize)))
             .foregroundStyle(.white.opacity(pad.text.isEmpty ? 0.35 : 0.9))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(10)
+            .padding(DS.Space.rowIconGap)
             .modifier(NotchControlSurface(cornerRadius: 12, interactive: false))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .notchBand(leading: {
                 if band.besideCamera {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xxSmall) {
                         Text(pad.selectedPadName)
                             .font(DS.Font.bar)
                             .lineLimit(1)
@@ -220,8 +220,8 @@ private struct NotchScratchpadStill: View {
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(.horizontal, 7)
                 } else {
-                    HStack(spacing: 6) {
-                        HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xSmall) {
+                        HStack(spacing: DS.Space.xxSmall) {
                             let names = pad.pads.isEmpty ? [text.pageTitle] : pad.pads.map(\.name)
                             ForEach(Array(names.prefix(4).enumerated()), id: \.offset) { index, name in
                                 tab(name, selected: pad.pads.isEmpty || pad.pads[index].id == pad.selectedPadID)
@@ -232,14 +232,14 @@ private struct NotchScratchpadStill: View {
                     }
                 }
             }, trailing: {
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.xSmall) {
                     ForEach(["textformat", "eye", "doc.on.doc"], id: \.self) { glyph($0) }
                 }
             })
     }
 
     private func tab(_ name: String, selected: Bool) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: DS.Space.xxSmall) {
             Text(name)
                 .font(DS.Font.sectionHeader)
                 .lineLimit(1)
@@ -249,8 +249,8 @@ private struct NotchScratchpadStill: View {
             }
         }
         .foregroundStyle(selected ? .white : .white.opacity(0.6))
-        .padding(.leading, 10)
-        .padding(.trailing, selected ? 8 : 10)
+        .padding(.leading, DS.Space.rowIconGap)
+        .padding(.trailing, selected ? DS.Space.small : DS.Space.rowIconGap)
         .frame(height: 22)
         .background(.white.opacity(selected ? 0.14 : 0.05), in: Capsule())
     }
@@ -282,21 +282,21 @@ struct NotchSectionListRow: View {
 
     var body: some View {
         PanelReorderableItem(item: module, order: $order, dragging: $dragging) {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 // A section whose feature is off cannot show, whatever was chosen.
                 Toggle(title, isOn: available ? $included : .constant(false))
                     .labelsHidden()
                     .toggleStyle(.checkbox)
                     .disabled(!available)
                 Button(action: select) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: DS.Space.small) {
                         NotchSectionTile(module: module, shown: included && available, side: 22)
                         Text(title)
                             .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                             .foregroundStyle(available ? .primary : .secondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 2)
+                        Spacer(minLength: DS.Space.micro)
                     }
                     .padding(.vertical, 5)
                     .contentShape(Rectangle())
@@ -309,10 +309,10 @@ struct NotchSectionListRow: View {
                 .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveUp) { move(by: -1) }
                 .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveDown) { move(by: 1) }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DS.Space.small)
             .frame(minHeight: 32)
             .background(selected ? Color.accentColor.opacity(0.16) : hovering ? Color.primary.opacity(0.05) : .clear,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .opacity(dragging == module ? 0.45 : 1)
@@ -337,7 +337,7 @@ struct NotchSectionHeader: View {
     private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: DS.Space.medium) {
             NotchSectionTile(module: module, shown: shown, side: 38)
             VStack(alignment: .leading, spacing: 3) {
                 Text(module.title(l10n.language)).font(.title3.weight(.semibold))
@@ -346,14 +346,14 @@ struct NotchSectionHeader: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let reason {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.rowIconGap) {
                         Text(reason)
                             .font(DS.Font.panelBody)
                             .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                         Button(editor.openFeatures, action: openFeatures).controlSize(.small)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, DS.Space.xxSmall)
                 }
             }
             Spacer(minLength: 0)

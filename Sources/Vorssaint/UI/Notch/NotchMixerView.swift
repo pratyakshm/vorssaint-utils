@@ -137,20 +137,20 @@ struct NotchMixerView: View {
     }
 
     private var permission: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: DS.Space.rowGap) {
             Image(systemName: "waveform.badge.exclamationmark").font(.system(size: 24, weight: .light))
                 .foregroundStyle(.white.opacity(0.65))
                 .frame(width: 56, height: 56)
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(l10n.s.mixerPermissionBody).font(.system(size: 12)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                Text(l10n.s.mixerPermissionBody).font(DS.Font.panelBody).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(l10n.s.permissionOpenSettings) { Permissions.shared.openAudioCaptureSettings() }
                     .buttonStyle(.bordered).controlSize(.small)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, DS.Space.small)
     }
 }
 
@@ -175,7 +175,7 @@ private struct NotchEditablePercent: View {
                               editorID: editorID, editingID: $editingID, accessibilityLabel: label,
                               valueLabel: valueLabel, inputVolume: inputVolume) {
             Text(valueLabel ?? "\(percent)%")
-                .font(.system(size: height > 18 ? 12 : 10, weight: .medium)).monospacedDigit()
+                .font(height > 18 ? DS.Font.bar : DS.Font.sectionHeader).monospacedDigit()
                 .foregroundStyle(tint)
                 .contentTransition(.numericText())
                 .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: percent)
@@ -204,7 +204,7 @@ private struct NotchFaderSpeaker: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: symbol)
             .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: tint)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 4)
+            .padding(.leading, DS.Space.xxSmall)
             .accessibilityHidden(true)
     }
 }
@@ -227,7 +227,7 @@ private struct NotchMasterFader: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: DS.Space.xSmall) {
             Button {
                 if let muted = mixer.systemOutputMuted { adjustOutput(muted: !muted) }
             } label: {
@@ -249,7 +249,7 @@ private struct NotchMasterFader: View {
                     adjustOutput(volume: $0)
                 }
             } else {
-                Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(l10n.s.mixerOutputUnavailable).font(DS.Font.panelFloor).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -269,7 +269,7 @@ private struct NotchMicrophoneFader: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: DS.Space.xSmall) {
             // The mute is its own feature; without it the column keeps the
             // plain icon the options row shows.
             if AppFeature.micMute.isAvailable {
@@ -383,8 +383,8 @@ private struct NotchMixerOptions: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                     row(l10n.s.mixerSystemOutputTitle, symbol: "speaker.wave.2") { NotchOutputDeviceMenu(width: 200) }
                     if outputDevices.isEmpty {
                         message(l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
@@ -411,8 +411,8 @@ private struct NotchMixerOptions: View {
                 Divider().overlay(.white.opacity(0.12))
                 MixerOptionsControls()
             }
-            .padding(.trailing, 4)
-            .padding(.bottom, 4)
+            .padding(.trailing, DS.Space.xxSmall)
+            .padding(.bottom, DS.Space.xxSmall)
         }
         .scrollIndicators(.automatic)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -438,13 +438,13 @@ private struct NotchMixerOptions: View {
         }
         if let volume = input.inputVolume {
             let valueLabel = MixerRoutingSupport.inputPercentText(forVolume: volume)
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 // The mute is its own feature; without it the row keeps the
                 // plain icon the panel's row shows.
                 if AppFeature.micMute.isAvailable {
                     Button(action: micMute.toggle) {
                         Image(systemName: micMute.controlSymbol)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(DS.Font.sectionHeader)
                             .foregroundStyle(micMute.isMuted ? Color.red : Color.white)
                             .frame(width: 18, height: 18)
                             .contentShape(Rectangle())
@@ -453,7 +453,7 @@ private struct NotchMixerOptions: View {
                     .accessibilityLabel(micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName)
                 } else {
                     Image(systemName: volume == 0 ? "mic.slash.fill" : "mic.fill")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(DS.Font.sectionHeader)
                         .foregroundStyle(.secondary)
                         .frame(width: 18, height: 18)
                         .accessibilityHidden(true)
@@ -484,10 +484,10 @@ private struct NotchMixerOptions: View {
     }
 
     private func row<Menu: View>(_ title: String, symbol: String, @ViewBuilder menu: () -> Menu) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).frame(width: 18)
-            Text(title).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 4)
+        HStack(spacing: DS.Space.small) {
+            Image(systemName: symbol).font(DS.Font.sectionHeader).foregroundStyle(.secondary).frame(width: 18)
+            Text(title).font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: DS.Space.xxSmall)
             menu()
         }
         .frame(height: 22)
@@ -495,7 +495,7 @@ private struct NotchMixerOptions: View {
 
     private func message(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
-            .font(.system(size: 9.5))
+            .font(DS.Font.panelFloor)
             .foregroundStyle(.secondary)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -530,7 +530,7 @@ private struct NotchAppFader: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: DS.Space.xSmall) {
             icon
                 .frame(maxWidth: .infinity)
                 .frame(height: 32)
@@ -546,7 +546,7 @@ private struct NotchAppFader: View {
                 }
             if app.isBypassed {
                 Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : l10n.s.mixerBypassedCaption)
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                    .font(DS.Font.panelFloor).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -565,7 +565,7 @@ private struct NotchAppFader: View {
                 .overlay(alignment: .leading) {
                     Button { mixer.resetVolume(for: app) } label: {
                         Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(DS.Font.panelBody.weight(.semibold))
                             .foregroundStyle(boosting ? Color.orange : Color.secondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
@@ -580,7 +580,7 @@ private struct NotchAppFader: View {
                     Button { mixer.toggleMute(app) } label: {
                         NotchFaderSpeaker(volume: app.volume, maximum: AppVolumeMixer.maxVolume,
                                           muted: muted, tint: boosting ? .orange : .secondary)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(DS.Font.bar)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
@@ -632,7 +632,7 @@ private struct NotchAppFader: View {
     private var actionsMenu: some View {
         Menu { actions } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .semibold))
+                .font(DS.Font.panelBody.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.7))
                 .frame(width: 24, height: 28)
                 .contentShape(Rectangle())

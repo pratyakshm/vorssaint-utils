@@ -373,7 +373,7 @@ struct SettingsView: View {
                         collapsedSectionIDs.remove(section.id)
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: DS.Space.xSmall) {
                         Image(systemName: collapsedSectionIDs.contains(section.id)
                             ? "chevron.right" : "chevron.down")
                             .font(.system(size: 9, weight: .semibold))
@@ -641,7 +641,7 @@ struct UpdatesView: View {
                     UpdateService.shared.autoCheckEnabled = value
                 }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                 Toggle(l10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
                     .onChange(of: includeBetas) { _, value in
                         UpdateService.shared.includeBetaUpdates = value
@@ -649,7 +649,7 @@ struct UpdatesView: View {
                 SettingsCaptionText(l10n.s.includeBetaUpdatesCaption)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                 let whatsNew = FeatureStrings.whatsNew(l10n.language)
                 Toggle(whatsNew.showPreviewToggle, isOn: $showReleaseNotesFirst)
                 if showWhatsNewAfter {
@@ -677,7 +677,7 @@ struct UpdatesView: View {
 
             if let lastChecked = updates.lastChecked {
                 Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))")
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -709,9 +709,9 @@ struct UpdatesView: View {
     }
 
     private func label(_ text: String, system: String, tint: Color) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             Image(systemName: system).foregroundStyle(tint)
-            Text(text).font(.callout)
+            Text(text).font(DS.Font.panelBody)
             Spacer()
         }
     }
@@ -748,18 +748,18 @@ struct AboutSettings: View {
     }
 
     private var aboutContent: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.rowGap) {
             BrandBadge(size: 76)
             VStack(spacing: 3) {
                 Text(AppInfo.name)
                     .font(.title2.bold())
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.xSmall) {
                     Text("\(l10n.s.versionPrefix) \(AppInfo.version)")
-                        .font(.caption)
+                        .font(DS.Font.caption)
                         .foregroundStyle(.secondary)
                     if AppInfo.isBeta {
                         Text(l10n.s.betaBadgeLabel)
-                            .font(.system(size: 9, weight: .bold))
+                            .font(DS.Font.badge)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Color.orange.opacity(0.18))
@@ -776,10 +776,10 @@ struct AboutSettings: View {
                 }
             }
             Text(l10n.s.aboutDescription)
-                .font(.system(size: 12))
+                .font(DS.Font.panelBody)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            HStack(spacing: DS.Space.medium) {
                 Button(l10n.s.reviewIntro) {
                     appDelegate()?.showOnboarding()
                 }
@@ -789,11 +789,11 @@ struct AboutSettings: View {
                 Link(l10n.s.viewOnGitHub, destination: AppInfo.repositoryURL)
             }
             Text(AppInfo.copyright)
-                .font(.caption2)
+                .font(DS.Font.footnote)
                 .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
+        .padding(.vertical, DS.Space.xLarge)
     }
 }
 
@@ -804,12 +804,12 @@ struct ReleaseNotesSettings: View {
     private let notes = ReleaseNotes.current
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.rowGap) {
+            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                 Text(l10n.s.obWhatsNewTitle)
                     .font(.title2.bold())
                 Text(versionLine)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 24)
@@ -843,11 +843,11 @@ struct ReleaseNotesSettings: View {
     private var fallbackNote: some View {
         HStack(alignment: .top, spacing: 9) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(DS.Font.rowIcon)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 18, alignment: .center)
             Text(l10n.s.obWhatsNewFallback)
-                .font(.system(size: 12.5))
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -882,7 +882,7 @@ struct ReleaseNotesSettings: View {
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 18, alignment: .center)
                 Text(text)
-                    .font(.system(size: 12.5))
+                    .font(DS.Font.caption)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -891,9 +891,9 @@ struct ReleaseNotesSettings: View {
                 Image(nsImage: nsImage)
                     .resizable()
                     .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous)
                             .stroke(.quaternary, lineWidth: 1)
                     )
                     .accessibilityLabel(image.alt)
@@ -963,7 +963,7 @@ struct SupportSettings: View {
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
                     Text(l10n.s.donateMessage)
-                        .font(.system(size: 13.5))
+                        .font(DS.Font.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -978,14 +978,14 @@ struct SupportSettings: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
 
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: DS.Space.rowGap) {
                     Image(systemName: "star.fill")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.yellow)
                         .frame(width: 38, height: 38)
                         .background(Circle().fill(Color.yellow.opacity(0.14)))
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
                         Text(l10n.s.supportIntroStarMessage)
                             .font(.system(size: 13.5, weight: .medium))
                             .fixedSize(horizontal: false, vertical: true)
@@ -1000,19 +1000,19 @@ struct SupportSettings: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(16)
+                .padding(DS.Space.large)
                 .frame(maxWidth: 510)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                         .fill(Color(nsColor: .controlBackgroundColor))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
                         .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45))
                 )
 
                 Text(donateThanksText)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity)
@@ -1033,7 +1033,7 @@ private struct SettingsCaptionText: View {
 
     var body: some View {
         Text(text)
-            .font(.caption)
+            .font(DS.Font.caption)
             .foregroundStyle(.secondary)
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
@@ -1080,18 +1080,18 @@ struct PermissionRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(spacing: DS.Space.small) {
                 Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(granted ? .green : .orange)
                 Text(name)
                 Spacer()
                 Text(granted ? l10n.s.permissionGranted : l10n.s.permissionMissing)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(granted ? .green : .orange)
             }
             if !granted {
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     Button(l10n.s.permissionRequest) {
                         switch kind {
                         case .accessibility:
@@ -1180,15 +1180,15 @@ struct SecureInputRow: View {
 
     private func row<Action: View>(caption: String,
                                    @ViewBuilder action: () -> Action) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(spacing: DS.Space.small) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .foregroundStyle(.orange)
                 Text(l10n.s.secureInputTitle)
                 Spacer()
             }
             Text(caption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             action()
@@ -1252,9 +1252,9 @@ private struct SidebarSearchField: View {
         .padding(.vertical, 5)
         .padding(.horizontal, 7)
         .background(.quaternary.opacity(0.5), in: Capsule())
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.horizontal, DS.Space.rowIconGap)
+        .padding(.top, DS.Space.small)
+        .padding(.bottom, DS.Space.xxSmall)
     }
 }
 
@@ -1262,11 +1262,11 @@ private extension View {
     func searchResultRowStyle(isSelected: Bool) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .padding(.vertical, 4)
-            .padding(.horizontal, 6)
+            .padding(.vertical, DS.Space.xxSmall)
+            .padding(.horizontal, DS.Space.xSmall)
             .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
             .background {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: DS.Radius.menuRow)
                     .fill(isSelected ? Color.accentColor.opacity(0.18) : .clear)
             }
     }

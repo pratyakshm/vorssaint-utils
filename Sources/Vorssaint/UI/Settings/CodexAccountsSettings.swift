@@ -16,12 +16,12 @@ struct CodexAccountsSettings: View {
     private var text: CodexAccountStrings { FeatureStrings.codexAccounts(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(text.title).font(.subheadline.weight(.medium))
+        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
+            Text(text.title).font(DS.Font.sectionHeader)
             Text(text.explanation)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(profiles) { profile in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: DS.Space.small) {
                     VStack(alignment: .leading, spacing: 3) {
                         TextField(text.accountName, text: Binding(
                             get: { profiles.first { $0.id == profile.id }?.name ?? profile.name },
@@ -35,7 +35,7 @@ struct CodexAccountsSettings: View {
                             }))
                         .textFieldStyle(.roundedBorder)
                         .accessibilityLabel("Codex · " + text.accountName + ": " + profile.name)
-                        Text(profile.directory).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Text(profile.directory).font(DS.Font.footnote).foregroundStyle(.secondary).lineLimit(1)
                             .truncationMode(.middle).help(profile.directory)
                     }
                     Button { save(profiles.filter { $0.id != profile.id }) } label: { Image(systemName: "minus.circle") }
@@ -59,7 +59,7 @@ struct CodexAccountsSettings: View {
                 }
             }
             Text(profiles.isEmpty ? text.fallback : text.resetsNote)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { service.synchronize() }
         .alert(text.chooseFolder, isPresented: $invalidFolder) {

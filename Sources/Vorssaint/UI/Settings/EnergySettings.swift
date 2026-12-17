@@ -46,7 +46,7 @@ struct EnergySettings: View {
                 VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                     Text(pageTitle).font(.title2.bold())
                     Text(pageDescription)
-                        .font(.callout)
+                        .font(DS.Font.panelBody)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -136,7 +136,7 @@ struct EnergySettings: View {
             }
             VStack(alignment: .leading, spacing: DS.Space.small) {
                 Text(l10n.s.defaultDurationLabel)
-                    .font(.subheadline.weight(.medium))
+                    .font(DS.Font.sectionHeader)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: DS.Space.xSmall)], spacing: DS.Space.xSmall) {
                     ForEach(DurationPicker.choices, id: \.self) { minutes in
                         durationChip(minutes)
@@ -146,9 +146,9 @@ struct EnergySettings: View {
             Divider()
             VStack(alignment: .leading, spacing: DS.Space.small) {
                 Text(automationStrings.automationSection)
-                    .font(.subheadline.weight(.medium))
+                    .font(DS.Font.sectionHeader)
                 Text(automationStrings.caption(requireAll: keepAwakeAutomationRequireAll))
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 KeepAwakeAutomationEditor()
@@ -206,12 +206,12 @@ struct EnergySettings: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
                 .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous)
                         .strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -277,7 +277,7 @@ struct EnergySettings: View {
             }
             if awake.clamshellSetupFailed {
                 Text(l10n.s.sudoersFailed)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.red)
                     .padding(.leading, settingsRowTextInset)
             }
@@ -318,7 +318,7 @@ struct EnergySettings: View {
                 Divider()
                 if brightness.displays.isEmpty {
                     Text(strings.noDisplays)
-                        .font(.caption)
+                        .font(DS.Font.caption)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(brightness.displays) { display in
@@ -334,7 +334,7 @@ struct EnergySettings: View {
                 }
                 if let failure = brightness.displayControlFailure {
                     Text(displayControlFailureText(failure, strings: strings))
-                        .font(.caption)
+                        .font(DS.Font.caption)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -402,7 +402,7 @@ struct EnergySettings: View {
                             PermissionRow(kind: .accessibility)
                         }
                         Text(strings.externalCaption)
-                            .font(.caption)
+                            .font(DS.Font.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

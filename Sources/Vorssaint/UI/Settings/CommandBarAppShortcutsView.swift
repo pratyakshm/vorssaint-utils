@@ -26,18 +26,18 @@ struct CommandBarAppShortcutsView: View {
         let pins = Set(CommandBarPreferences.decodePins(pinsRaw))
         let apps = visibleApps(shortcuts: shortcuts, aliases: aliases, pins: pins)
 
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.large) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 Text(text.appCenterTitle)
                     .font(.title2.weight(.semibold))
                 Text(text.appCenterCaption)
-                    .font(.callout)
+                    .font(DS.Font.panelBody)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
+            HStack(spacing: DS.Space.medium) {
+                HStack(spacing: DS.Space.xSmall) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                     TextField(l10n.s.uninstallerPickerSearch, text: $query)
@@ -65,7 +65,7 @@ struct CommandBarAppShortcutsView: View {
 
             Table(apps, sortOrder: $sortOrder) {
                 TableColumn(text.sourceApps, sortUsing: AppColumnOrder(column: .name)) { entry in
-                    HStack(spacing: 8) {
+                    HStack(spacing: DS.Space.small) {
                         if let path = entry.revealPath {
                             Image(nsImage: CommandBarIconCache.icon(forPath: path))
                                 .resizable()
@@ -76,7 +76,7 @@ struct CommandBarAppShortcutsView: View {
                             .lineLimit(1)
                             .help(entry.title)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, DS.Space.xxSmall)
                 }
                 .width(min: 150, ideal: 210)
 
@@ -109,7 +109,7 @@ struct CommandBarAppShortcutsView: View {
             .tableStyle(.inset)
             .overlay {
                 if apps.isEmpty {
-                    VStack(spacing: 10) {
+                    VStack(spacing: DS.Space.rowIconGap) {
                         if service.appsLoading {
                             ProgressView().controlSize(.small)
                             Text(text.stillLooking)
@@ -137,9 +137,9 @@ struct CommandBarAppShortcutsView: View {
                     })
             }
 
-            HStack(alignment: .center, spacing: 16) {
+            HStack(alignment: .center, spacing: DS.Space.large) {
                 Text(message ?? text.shortcutCaptureHint)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(message == nil ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -178,7 +178,7 @@ struct CommandBarAppShortcutsView: View {
     }
 
     private func shortcutField(for entry: CommandBarEntry, shortcut: GlobalShortcut?) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: DS.Space.xxSmall) {
             ShortcutRecorderButton(
                 shortcut: shortcut ?? .commandBarDefault,
                 isEnabled: AppFeature.commandBar.isAvailable,

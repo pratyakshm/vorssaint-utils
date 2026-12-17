@@ -121,7 +121,7 @@ private struct RecentCapturesShortcutRows: View {
         }
         if enabled, service.shortcutRegistrationFailed {
             Text(l10n.s.shortcutUnavailable)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.orange)
         }
     }
@@ -172,7 +172,7 @@ private struct ToolShortcutRows: View {
             .disabled(!enabled)
         if enabled, service.toolShortcutRegistrationFailures.contains(tool) {
             Text(l10n.s.shortcutUnavailable)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.orange)
         }
     }
@@ -193,16 +193,16 @@ private struct ScreenTextCaptureSettings: View {
                 Label(l10n.s.ocrName, systemImage: "text.viewfinder")
             }
             Text(l10n.s.ocrCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
             Toggle(l10n.s.ocrRemoveLineBreaksToggle, isOn: $removesLineBreaks)
             Text(l10n.s.ocrRemoveLineBreaksCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
             Toggle(l10n.s.ocrShowCopyConfirmationToggle, isOn: $showsCopyConfirmation)
             Toggle(l10n.s.ocrQRToggle, isOn: $detectsQRCodes)
             Text(l10n.s.ocrQRCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
             if !permissions.screenRecording {
                 PermissionRow(kind: .screenRecording)
@@ -226,7 +226,7 @@ private struct ScreenQRCaptureSettings: View {
                 Label(l10n.s.qrScanName, systemImage: "qrcode")
             }
             Text(l10n.s.qrScanCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
             if !permissions.screenRecording {
                 PermissionRow(kind: .screenRecording)
@@ -251,7 +251,7 @@ private struct ColorCaptureSettings: View {
                 Label(l10n.s.colorPickerPickNow, systemImage: "eyedropper")
             }
             Text(l10n.s.colorPickerCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
             Picker(l10n.s.colorPickerFormatLabel, selection: $format) {
                 ForEach(ColorCopyFormat.allCases) { format in

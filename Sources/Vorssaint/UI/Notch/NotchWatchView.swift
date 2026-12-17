@@ -12,10 +12,10 @@ struct NotchWatchSettingsControls: View {
     private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             Toggle(text.title, isOn: $enabled)
                 .disabled(!AppFeature.notchWatch.isAvailable)
-            Text(text.description).font(.caption).foregroundStyle(.secondary)
+            Text(text.description).font(DS.Font.caption).foregroundStyle(.secondary)
             if enabled {
                 Toggle(text.sound, isOn: $sound)
                 PermissionRow(kind: .screenRecording)
@@ -64,7 +64,7 @@ struct NotchWatchView: View {
     /// The app's icon and name, then its window's title, which gives way in
     /// the middle when the row is short.
     private var watched: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             if let icon = watch.target?.appIcon {
                 Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
             } else {
@@ -79,7 +79,7 @@ struct NotchWatchView: View {
             }
             .lineLimit(1).truncationMode(.middle)
         }
-        .font(.system(size: 12))
+        .font(DS.Font.panelBody)
         .foregroundStyle(.white.opacity(0.85))
         .help(watchedTitle)
     }
@@ -92,7 +92,7 @@ struct NotchWatchView: View {
 
     @ViewBuilder private var footer: some View {
         if case .finished = watch.state {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 if watch.canWatchAgain {
                     NotchPillButton(title: text.watchAgain, prominent: true) { watch.watchAgain() }
                 }
@@ -104,7 +104,7 @@ struct NotchWatchView: View {
         } else if let started = watch.startedAt {
             Text(text.since(started.formatted(Date.FormatStyle(date: .omitted, time: .shortened)
                 .locale(l10n.language.formattingLocale()))))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .font(DS.Font.footnote).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }
@@ -129,16 +129,16 @@ private struct NotchWatchAreaCard: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: DS.Space.xxSmall) {
                 Text(watch.headline.isEmpty ? text.noText : watch.headline)
                     .monospacedDigit().lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.down").font(DS.Font.disclosure)
                     .foregroundStyle(.secondary)
             }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .font(.system(size: 15, weight: .semibold))
+        .font(DS.Font.cardTitle)
         .fixedSize()
         .help(text.inIsland)
         .accessibilityLabel(text.inIsland)
@@ -152,12 +152,12 @@ private struct NotchWatchAreaCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             ZStack {
                 if let image = watch.preview {
                     Image(decorative: image, scale: 2)
                         .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
                         .opacity(watch.state == .hidden ? 0.35 : 1)
                 } else {
                     ProgressView().controlSize(.small)
@@ -165,19 +165,19 @@ private struct NotchWatchAreaCard: View {
                 if watch.state == .hidden {
                     Label(watch.permissionMissing ? text.permissionHint : text.hidden,
                           systemImage: watch.permissionMissing ? "lock" : "eye.slash")
-                        .font(.caption).multilineTextAlignment(.center)
-                        .padding(8)
-                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .font(DS.Font.caption).multilineTextAlignment(.center)
+                        .padding(DS.Space.small)
+                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.small) {
                 if case .finished(let outcome) = watch.state {
                     Image(systemName: outcome == .closed ? "xmark.circle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(outcome == .closed ? Color.secondary : Color.green)
-                    Text(text.outcome(outcome)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(text.outcome(outcome)).font(DS.Font.panelTitle).lineLimit(1)
                 } else if lines.isEmpty {
-                    Text(text.noText).font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(text.noText).font(DS.Font.cardTitle).foregroundStyle(.secondary)
                 } else {
                     headlineMenu
                 }
@@ -185,13 +185,13 @@ private struct NotchWatchAreaCard: View {
             }
             let full = watch.text.replacingOccurrences(of: "\n", with: " ")
             if !full.isEmpty, full != watch.headline {
-                Text(full).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(full).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
                     .textSelection(.enabled)
             }
         }
-        .padding(10)
+        .padding(DS.Space.rowIconGap)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -208,9 +208,9 @@ private struct NotchWatchRuleRow: View {
     private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Text(text.tellMe).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+            HStack(spacing: DS.Space.small) {
+                Text(text.tellMe).font(DS.Font.caption).foregroundStyle(.secondary)
                 Menu {
                     ForEach(NotchWatchCondition.allCases) { condition in
                         Button { watch.setCondition(condition) } label: {
@@ -222,7 +222,7 @@ private struct NotchWatchRuleRow: View {
                 }
                 .menuStyle(.borderlessButton)
                 .controlSize(.small)
-                .font(.system(size: 12, weight: .medium))
+                .font(DS.Font.bar)
                 .fixedSize()
                 if watch.condition == .contains || watch.condition == .reaches {
                     field
@@ -230,7 +230,7 @@ private struct NotchWatchRuleRow: View {
                 Spacer(minLength: 0)
             }
             if watch.condition == .settles {
-                Text(text.settlesHint).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                Text(text.settlesHint).font(DS.Font.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .onAppear {
@@ -246,11 +246,11 @@ private struct NotchWatchRuleRow: View {
         return TextField(number ? text.numberPlaceholder : text.textPlaceholder,
                          text: number ? $draftNumber : $draftText)
             .textFieldStyle(.plain)
-            .font(.system(size: 12))
+            .font(DS.Font.panelBody)
             .focused($focused)
             .onSubmit(apply)
             .onChange(of: focused) { _, isFocused in if !isFocused { apply() } }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DS.Space.small)
             .frame(height: 24)
             .frame(maxWidth: 180)
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -279,21 +279,21 @@ private struct NotchWatchSetupView: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            VStack(spacing: 12) {
+            VStack(spacing: DS.Space.medium) {
                 glyph
                 copy.multilineTextAlignment(.center)
                 actions
             }
-            HStack(spacing: 16) {
+            HStack(spacing: DS.Space.large) {
                 glyph
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
                     copy.multilineTextAlignment(.leading)
                     actions
                 }
             }
         }
         .frame(maxWidth: 360)
-        .padding(12)
+        .padding(DS.Space.medium)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { permissions.setActivePermissionSurface(pollingDemandID, visible: true) }
         .onDisappear { permissions.setActivePermissionSurface(pollingDemandID, visible: false) }
@@ -310,7 +310,7 @@ private struct NotchWatchSetupView: View {
 
     private var copy: some View {
         Text(!enabled ? text.description : permissions.screenRecording ? text.setupHint : text.permissionHint)
-            .font(.system(size: 12))
+            .font(DS.Font.panelBody)
             .foregroundStyle(.white.opacity(0.65))
             .fixedSize(horizontal: false, vertical: true)
     }

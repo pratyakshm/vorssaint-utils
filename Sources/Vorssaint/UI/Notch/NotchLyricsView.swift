@@ -46,9 +46,9 @@ struct NotchLyricsView: View {
                         }
                             .help(text.later).accessibilityLabel(text.later)
                     }
-                    .font(.caption).buttonStyle(.borderless)
+                    .font(DS.Font.caption).buttonStyle(.borderless)
                 } else {
-                    if !playback.hasPosition { Text(text.noPosition).font(.caption).foregroundStyle(.secondary) }
+                    if !playback.hasPosition { Text(text.noPosition).font(DS.Font.caption).foregroundStyle(.secondary) }
                     ScrollView {
                         Text(lyrics.plain.isEmpty ? lyrics.lines.map(\.text).joined(separator: "\n") : lyrics.plain)
                             .font(DS.Font.cardTitle).textSelection(.enabled)
@@ -56,13 +56,13 @@ struct NotchLyricsView: View {
                     }
                     .notchScrollEdgeFade()
                     Button { service.importLyrics() } label: { Label(text.importLyrics, systemImage: "doc.badge.plus") }
-                        .buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
+                        .buttonStyle(.borderless).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
             } else if service.state == .loading {
                 // A slow lookup leaves importing within reach while it waits.
                 VStack(spacing: DS.Space.medium) {
                     HStack(spacing: DS.Space.small) { ProgressView().controlSize(.small); Text(text.loading) }
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(DS.Font.panelBody).foregroundStyle(.secondary)
                     NotchPillButton(title: text.importLyrics, action: service.importLyrics)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -120,7 +120,7 @@ struct NotchLyricsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: DS.Space.medium) {
                         if active == nil {
-                            Text(text.waiting).font(.caption).foregroundStyle(.secondary).id("start")
+                            Text(text.waiting).font(DS.Font.caption).foregroundStyle(.secondary).id("start")
                         }
                         // Every verse keeps one size, so the lines never
                         // rewrap as the song moves. The sung one lights up.

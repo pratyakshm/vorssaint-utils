@@ -96,7 +96,7 @@ struct FanControlCardContent: View {
     let stopCooling: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             statusHeader
 
             if !fallbackFanSpeeds.isEmpty,
@@ -112,7 +112,7 @@ struct FanControlCardContent: View {
 
             if let message = stateMessage {
                 Text(message)
-                    .font(.system(size: 10))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(messageIsError ? Color.red : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -132,7 +132,7 @@ struct FanControlCardContent: View {
                                           disabled: isWorking)
                     if !curveCanRun {
                         Text(strings.curveUnavailable)
-                            .font(.system(size: 9.5))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -143,14 +143,14 @@ struct FanControlCardContent: View {
 
             if canConfigure, mode != .system {
                 Toggle(strings.resumeAfterRestart, isOn: $resume)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .toggleStyle(.switch)
                     .controlSize(.mini)
             }
 
             if controlsCanAppear {
                 Text(strings.safetyCaption)
-                    .font(.system(size: 9.5))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(Color.secondary.opacity(0.84))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -177,15 +177,15 @@ struct FanControlCardContent: View {
         if !formatted.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 Text(strings.temperature)
-                    .font(.system(size: 9.5))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
 
                 Text(formatted.joined(separator: " · "))
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    .font(DS.Font.sectionHeader.monospacedDigit())
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, DS.Space.micro)
         }
     }
 
@@ -201,14 +201,14 @@ struct FanControlCardContent: View {
     }
 
     private var manualControl: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
             HStack {
                 Text(strings.coolingIntensity)
-                    .font(.system(size: 10.5))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text("\(selectedCoolingLevel)%")
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .font(DS.Font.panelFloorEmphasis.monospacedDigit())
             }
             Slider(value: coolingLevelBinding,
                    in: Double(FanControlPolicy.minimumCoolingLevel)...Double(FanControlPolicy.maximumCoolingLevel),
@@ -220,9 +220,9 @@ struct FanControlCardContent: View {
 
     private var statusHeader: some View {
         let cooling = snapshot.isCooling && !systemControlUnconfirmed
-        return HStack(spacing: 8) {
+        return HStack(spacing: DS.Space.small) {
             Image(systemName: cooling ? "fanblades.fill" : "fanblades")
-                .font(.system(size: 17, weight: .semibold))
+                .font(DS.Font.headerIcon)
                 .foregroundStyle(cooling ? AnyShapeStyle(Color.cyan) : AnyShapeStyle(Color.secondary))
                 .symbolEffect(.variableColor.iterative, options: .repeating,
                               isActive: cooling)
@@ -231,11 +231,11 @@ struct FanControlCardContent: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: DS.Space.small) {
                     Text(strings.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(DS.Font.panelTitle)
                     Text(betaLabel)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(DS.Font.badge)
                         .foregroundStyle(Color.white)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, DS.Space.xxSmall)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(Color.accentColor))
                 }
@@ -254,17 +254,17 @@ struct FanControlCardContent: View {
             ForEach(snapshot.fans) { fan in
                 HStack(spacing: DS.Space.small) {
                     Text(String(format: strings.fanNameFormat, fan.index + 1))
-                        .font(.system(size: 10.5))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.secondary)
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(String(format: strings.currentRPMFormat,
                                     Int(fan.actualRPM.rounded())))
-                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .font(DS.Font.panelFloorEmphasis.monospacedDigit())
                         if fan.isManuallyControlled {
                             Text(String(format: strings.targetRPMFormat,
                                         Int(fan.targetRPM.rounded())))
-                                .font(.system(size: 11.5).monospacedDigit())
+                                .font(DS.Font.footnote.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -279,12 +279,12 @@ struct FanControlCardContent: View {
             ForEach(fallbackFanSpeeds.indices, id: \.self) { index in
                 HStack(spacing: DS.Space.small) {
                     Text(String(format: strings.fanNameFormat, index + 1))
-                        .font(.system(size: 10.5))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(String(format: strings.currentRPMFormat,
                                 Int(fallbackFanSpeeds[index].rounded())))
-                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .font(DS.Font.panelFloorEmphasis.monospacedDigit())
                 }
             }
         }

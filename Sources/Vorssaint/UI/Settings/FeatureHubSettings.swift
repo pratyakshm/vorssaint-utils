@@ -62,9 +62,9 @@ struct FeatureHubSettings: View {
         // eagerly so scrolling cannot re-estimate distant cards and re-anchor
         // the viewport in the lazy layout loop reported in #2311 and #2642.
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 // Keep the header's identity stable when the notice changes.
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(hub.pageTitle).font(.title2.bold())
                         Text(tab == .features ? hub.intro : hub.permissionsIntro)
@@ -84,7 +84,7 @@ struct FeatureHubSettings: View {
                         restartCard
                     }
                     if tab == .features && !isSearching {
-                        VStack(alignment: .leading, spacing: 20) {
+                        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                             summaryCard
                             neverUsedCard
                         }
@@ -100,7 +100,7 @@ struct FeatureHubSettings: View {
                     ForEach(FeatureGroup.allCases.filter { $0 != .dynamicIsland }, id: \.self) { group in
                         groupCard(group)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                         Text(hub.footerNote)
                         Text(hub.energyHelp)
                     }
@@ -195,7 +195,7 @@ struct FeatureHubSettings: View {
     }
 
     private var featureSearchField: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -233,7 +233,7 @@ struct FeatureHubSettings: View {
         } else {
             ForEach(matches, id: \.group) { match in
                 SettingsCard {
-                    Text(groupTitle(match.group)).font(.headline)
+                    Text(groupTitle(match.group)).font(DS.Font.cardTitle)
                     featureRows(match.features)
                 }
             }
@@ -246,27 +246,27 @@ struct FeatureHubSettings: View {
                 FeatureHubRow(feature: feature, hub: hub, isHighlighted: highlightedFeature == feature)
                     .id(feature)
                 if feature != members.last {
-                    Divider().padding(.leading, 8)
+                    Divider().padding(.leading, DS.Space.small)
                 }
             }
         }
     }
 
     private var restartCard: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.medium) {
             Image(systemName: "arrow.clockwise.circle.fill")
                 .font(.system(size: 24))
                 .foregroundStyle(Color.accentColor)
             Text(hub.restartNote)
                 .font(DS.Font.panelBody)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 12)
+            Spacer(minLength: DS.Space.medium)
             Button(hub.restartButton) {
                 FeatureRuntime.shared.relaunchApp()
             }
             .buttonStyle(.borderedProminent)
         }
-        .padding(16)
+        .padding(DS.Space.large)
         .background(Color.accentColor.opacity(0.12),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -274,11 +274,11 @@ struct FeatureHubSettings: View {
     /// The tally as a bar, with the two bulk actions beside it.
     private var summaryCard: some View {
         SettingsCard {
-            HStack(spacing: 12) {
+            HStack(spacing: DS.Space.medium) {
                 Text(String(format: hub.activeCountFormat,
                             features.availableCount, features.installableCount))
                     .font(DS.Font.cardTitle)
-                Spacer(minLength: 12)
+                Spacer(minLength: DS.Space.medium)
                 Button(hub.installAllButton) {
                     FeatureRuntime.shared.setAllAvailable(true)
                 }
@@ -300,7 +300,7 @@ struct FeatureHubSettings: View {
     private var neverUsedCard: some View {
         if !recentlyUninstalled.isEmpty {
             SettingsCard {
-                HStack(spacing: 12) {
+                HStack(spacing: DS.Space.medium) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(.green)
@@ -308,7 +308,7 @@ struct FeatureHubSettings: View {
                     Text(hub.footerNote)
                         .font(DS.Font.panelBody)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 12)
+                    Spacer(minLength: DS.Space.medium)
                     Button(l10n.s.menuUndo, action: undoNeverUsedUninstall)
                 }
             }
@@ -319,7 +319,7 @@ struct FeatureHubSettings: View {
                     .font(DS.Font.panelBody)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     Spacer(minLength: 0)
                     Button(hub.neverUsedKeep, action: keepNeverUsed)
                     Button(hub.neverUsedUninstall, action: uninstallNeverUsed)
@@ -373,7 +373,7 @@ struct FeatureHubSettings: View {
         SettingsCard {
             DisclosureGroup(hub.presetsTitle, isExpanded: $presetsExpanded) {
                 if presetsExpanded {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: DS.Space.rowIconGap) {
                         ForEach(FeaturePreset.allCases) { preset in
                             PresetCard(preset: preset,
                                        name: presetName(preset),
@@ -461,7 +461,7 @@ struct FeatureHubSettings: View {
     }
 
     private func groupHeader(_ group: FeatureGroup, installed: Int, total: Int) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.rowIconGap) {
             Image(systemName: group.symbolName)
                 .font(DS.Font.panelTitle)
                 .foregroundStyle(Color.accentColor)
@@ -469,7 +469,7 @@ struct FeatureHubSettings: View {
                 .background(Color.accentColor.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             Text(groupTitle(group)).font(DS.Font.cardTitle)
-            Spacer(minLength: 12)
+            Spacer(minLength: DS.Space.medium)
             Text("\(installed)/\(total)")
                 .font(DS.Font.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -691,7 +691,7 @@ private struct PresetCard: View {
     let onApply: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             Image(systemName: preset.symbolName)
                 .font(DS.Font.cardTitle)
                 .foregroundStyle(Color.accentColor)
@@ -710,7 +710,7 @@ private struct PresetCard: View {
             Button(applyTitle, action: onApply)
                 .controlSize(.small)
         }
-        .padding(12)
+        .padding(DS.Space.medium)
         .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
         .background(Color.primary.opacity(0.05),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -787,8 +787,8 @@ private struct FeatureHubRow: View {
             }
         }
         .padding(.vertical, 7)
-        .padding(.horizontal, 8)
-        .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, DS.Space.small)
+        .background(rowFill, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
         .onHover { hovering = $0 }
         .alert(hub.notchUninstallTitle, isPresented: $confirmingExtensions) {
             Button(hub.notchUninstallWithExtensions) { flip(to: false, alongside: installedExtensions) }
@@ -802,7 +802,7 @@ private struct FeatureHubRow: View {
     }
 
     private var primaryRow: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.medium) {
             if opensSettings {
                 Button {
                     SettingsRouter.shared.request(feature.settingsDestination,
@@ -833,9 +833,9 @@ private struct FeatureHubRow: View {
     }
 
     private func rowContent(showsChevron: Bool) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+        HStack(spacing: DS.Space.medium) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
+                HStack(spacing: DS.Space.xSmall) {
                     Text(feature.hubTitle(l10n.s, hub: hub))
                         .foregroundStyle(installed ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     if feature == .notch {
@@ -862,7 +862,7 @@ private struct FeatureHubRow: View {
                     .foregroundStyle(installed ? Color.secondary : Color.secondary.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DS.Space.small)
             if showsChevron {
                 Image(systemName: "chevron.forward")
                     .font(DS.Font.panelFloorEmphasis)
@@ -888,7 +888,7 @@ private struct FeatureHubRow: View {
         .accessibilityLabel(explanation)
         .popover(isPresented: $showingMetadata) {
             // Symbols differ in width, so a centered icon column keeps the texts aligned.
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: DS.Space.small, verticalSpacing: DS.Space.small) {
                 ForEach(feature.permissions, id: \.self) { permission in
                     GridRow {
                         Image(systemName: permission.symbolName)
@@ -898,14 +898,14 @@ private struct FeatureHubRow: View {
                     }
                 }
                 GridRow {
-                    HStack(spacing: 2) {
+                    HStack(spacing: DS.Space.micro) {
                         ForEach(energySymbols, id: \.self) { Image(systemName: $0) }
                     }
                     .accessibilityHidden(true)
                     Text(energyLabel)
                 }
             }
-            .padding(14)
+            .padding(DS.Space.rowGap)
         }
     }
 
@@ -1063,7 +1063,7 @@ private struct PermissionPortalRow: View {
     let status: Status
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: DS.Space.medium) {
             // The tile wears the status color, so a glance down the list
             // shows what is granted before any word is read.
             Image(systemName: permission.symbolName)
@@ -1071,9 +1071,9 @@ private struct PermissionPortalRow: View {
                 .foregroundStyle(statusColor)
                 .frame(width: 30, height: 30)
                 .background(statusColor.opacity(0.14),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
+                            in: RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
+            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+                HStack(spacing: DS.Space.small) {
                     Text(permission.name(hub))
                         .fontWeight(.medium)
                     statusChip
@@ -1089,14 +1089,14 @@ private struct PermissionPortalRow: View {
                 if status == .granted, activeFeatures.isEmpty {
                     unusedCard
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     if status != .granted, hasRequestFlow {
                         Button(hub.requestButton) { request() }
                     }
                     Button(hub.openSystemSettings) { openSystemSettings() }
                 }
                 .controlSize(.small)
-                .padding(.top, 2)
+                .padding(.top, DS.Space.micro)
             }
         }
         .accessibilityElement(children: .combine)
@@ -1115,7 +1115,7 @@ private struct PermissionPortalRow: View {
     }
 
     private var statusChip: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: DS.Space.xxSmall) {
             Circle()
                 .fill(statusColor)
                 .frame(width: 6, height: 6)
@@ -1146,7 +1146,7 @@ private struct PermissionPortalRow: View {
             .font(DS.Font.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(8)
+            .padding(DS.Space.small)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)

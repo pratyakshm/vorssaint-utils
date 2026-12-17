@@ -32,21 +32,21 @@ struct MonitorToken: View {
             row(showsSummary: true)
             row(showsSummary: false)
         }
-        .font(.system(size: large ? 13 : 12, weight: large ? .medium : .regular))
+        .font(large ? DS.Font.menuIcon : DS.Font.panelBody)
         .imageScale(large ? .large : .medium)
         .frame(maxWidth: .infinity, minHeight: large ? 40 : 28)
         .background(on ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.07),
-                    in: RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: large ? DS.Radius.row : DS.Radius.barControl, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous)
+            RoundedRectangle(cornerRadius: large ? DS.Radius.row : DS.Radius.barControl, style: .continuous)
                 .strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1)
         }
         .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(title, systemImage: symbol).font(.headline)
+            VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
+                Label(title, systemImage: symbol).font(DS.Font.cardTitle)
                 options
             }
-            .padding(14)
+            .padding(DS.Space.rowGap)
             .frame(width: 250, alignment: .leading)
             .toggleStyle(.switch)
         }
@@ -62,7 +62,7 @@ struct MonitorToken: View {
 
     private func row(showsSummary: Bool) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: DS.Space.xxSmall) {
                 Button { included.toggle() } label: {
                     Image(systemName: included ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(on ? Color.accentColor : .secondary)
@@ -84,7 +84,7 @@ struct MonitorToken: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .padding(.vertical, DS.Space.xxSmall)
             .background {
                 // The padding follows the name's action. Buttons above this
                 // background keep their own clicks, including the checkmark.
@@ -102,7 +102,7 @@ struct MonitorToken: View {
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     }
                     .foregroundStyle(on ? Color.accentColor : .secondary)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, DS.Space.small)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                 }
@@ -122,14 +122,14 @@ struct MonitorTokenOption: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             Image(systemName: symbol)
-                .font(.system(size: 11))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(tint ?? .secondary)
                 .frame(width: 16)
             Text(title)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+            Spacer(minLength: DS.Space.small)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .controlSize(.small)
@@ -139,14 +139,14 @@ struct MonitorTokenOption: View {
 
 /// Wide enough for a label with its options half, so every label in a group
 /// takes the same column width.
-let monitorTokenColumns = [GridItem(.adaptive(minimum: 196), spacing: 8)]
-let monitorLargeTokenColumns = [GridItem(.adaptive(minimum: 210), spacing: 10)]
+let monitorTokenColumns = [GridItem(.adaptive(minimum: 196), spacing: DS.Space.small)]
+let monitorLargeTokenColumns = [GridItem(.adaptive(minimum: 210), spacing: DS.Space.rowIconGap)]
 
 extension View {
     /// The inset box that holds one group of labels.
     func monitorTokenGroup() -> some View {
-        padding(10)
+        padding(DS.Space.rowIconGap)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
     }
 }

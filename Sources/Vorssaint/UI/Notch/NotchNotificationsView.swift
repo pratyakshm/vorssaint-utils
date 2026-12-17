@@ -16,26 +16,26 @@ struct NotchNotificationsView: View {
             if !permissions.accessibility {
                 VStack(alignment: .leading, spacing: 10) {
                     PermissionRow(kind: .accessibility)
-                    Text(text.privacy).font(.callout).foregroundStyle(.white.opacity(0.7))
+                    Text(text.privacy).font(DS.Font.panelBody).foregroundStyle(.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if service.items.isEmpty {
-                HStack(spacing: 14) {
+                HStack(spacing: DS.Space.rowGap) {
                     Image(systemName: "bell").font(.system(size: 26, weight: .light)).foregroundStyle(.white.opacity(0.6))
                         .frame(width: 56, height: 56)
                         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(service.monitoring ? text.empty : text.waiting).font(.headline)
-                        Text(text.privacy).font(.caption).foregroundStyle(.white.opacity(0.65))
+                    VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+                        Text(service.monitoring ? text.empty : text.waiting).font(DS.Font.cardTitle)
+                        Text(text.privacy).font(DS.Font.caption).foregroundStyle(.white.opacity(0.65))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 let rows = NotchLayout.railRows(count: service.items.count,
-                                                perRow: NotchLayout.railCapacity(width: size.width, itemWidth: 240, spacing: 8),
-                                                rowHeight: 120, spacing: 8, height: size.height)
-                let cardHeight = (size.height - CGFloat(rows - 1) * 8) / CGFloat(rows)
+                                                perRow: NotchLayout.railCapacity(width: size.width, itemWidth: 240, spacing: DS.Space.small),
+                                                rowHeight: 120, spacing: DS.Space.small, height: size.height)
+                let cardHeight = (size.height - CGFloat(rows - 1) * DS.Space.small) / CGFloat(rows)
                 NotchRail(items: service.items, rows: rows, itemWidth: 240, width: size.width) { item in
                     NotchNotificationRow(item: item, service: service, text: text)
                         .frame(height: cardHeight)
@@ -83,12 +83,12 @@ private struct NotchNotificationRow: View {
     @State private var feedback: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            HStack(spacing: DS.Space.xSmall) {
                 NotchNotificationAppIcon(app: item.content.app, size: 18)
                 Text(item.content.app.isEmpty ? text.title : item.content.app)
                     .lineLimit(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: DS.Space.xxSmall)
                 Text(item.received, format: .dateTime.hour().minute()).monospacedDigit()
                 if service.openingID == item.id {
                     ProgressView().controlSize(.mini)
@@ -104,22 +104,22 @@ private struct NotchNotificationRow: View {
                 NotchIconButton(symbol: "xmark", title: text.dismiss) { service.dismiss(item.id) }
                     .disabled(service.openingID == item.id)
             }
-            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+            .font(DS.Font.panelFloor).foregroundStyle(.white.opacity(0.6))
             .frame(height: 22)
-            Text(item.content.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
-            if !item.content.subtitle.isEmpty { Text(item.content.subtitle).font(.system(size: 12)).lineLimit(1) }
+            Text(item.content.title).font(DS.Font.panelTitle).lineLimit(2)
+            if !item.content.subtitle.isEmpty { Text(item.content.subtitle).font(DS.Font.panelBody).lineLimit(1) }
             if !item.content.body.isEmpty {
-                Text(item.content.body).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                Text(item.content.body).font(DS.Font.panelBody).foregroundStyle(.white.opacity(0.8))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             if let message = feedback ?? (service.unavailableID == item.id ? text.unavailable : nil) {
-                Text(message).font(.caption).foregroundStyle(.orange).lineLimit(1)
+                Text(message).font(DS.Font.caption).foregroundStyle(.orange).lineLimit(1)
             }
         }
-        .padding(12)
+        .padding(DS.Space.medium)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.card))
         .clipped()
         .accessibilityElement(children: .contain)
     }
@@ -140,16 +140,16 @@ struct NotchNotificationPreviewView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NotchNotificationPreviewLayout.spacing) {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 NotchNotificationAppIcon(app: content.app, size: NotchNotificationPreviewLayout.iconSize)
                 Text(content.app.isEmpty ? text.title : content.app)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(DS.Font.panelBody.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
-                Spacer(minLength: 8)
+                Spacer(minLength: DS.Space.small)
                 if let item {
                     Text(item.received, format: .dateTime.hour().minute())
-                        .font(.system(size: 11)).monospacedDigit()
+                        .font(DS.Font.panelFloor).monospacedDigit()
                         .foregroundStyle(.white.opacity(0.45))
                 }
                 NotchIconButton(symbol: "xmark", title: text.dismiss) { service.dismissNotification(notice) }
@@ -173,20 +173,20 @@ struct NotchNotificationPreviewView: View {
                     .lineLimit(NotchNotificationPreviewLayout.bodyLines)
                     .textSelection(.enabled)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 if let item, notifications.canOpen(item) {
                     Button(text.open) { service.activateNotice(notice) }
                         .buttonStyle(.bordered).controlSize(.small)
                         .disabled(notifications.openingID != nil)
                 }
                 if notifications.openingID == notice.notificationID { ProgressView().controlSize(.small) }
-                Spacer(minLength: 8)
+                Spacer(minLength: DS.Space.small)
                 if notifications.items.count > 1 {
                     Button { service.open(.notifications) } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "tray.full").font(.system(size: 11, weight: .medium))
+                            Image(systemName: "tray.full").font(DS.Font.sectionHeader)
                             Text(notifications.items.count, format: .number)
-                                .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                                .font(DS.Font.panelFloorEmphasis).monospacedDigit()
                         }
                         .foregroundStyle(.white.opacity(0.8))
                         .padding(.horizontal, 10)

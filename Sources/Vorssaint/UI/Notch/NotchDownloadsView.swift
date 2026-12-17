@@ -14,11 +14,11 @@ struct NotchDownloadsSettingsControls: View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
             Toggle(text.downloadsTitle, isOn: $enabled)
                 .disabled(!AppFeature.notchDownloads.isAvailable)
-            Text(text.downloadsHint).font(.caption).foregroundStyle(.secondary)
+            Text(text.downloadsHint).font(DS.Font.caption).foregroundStyle(.secondary)
             if downloads.folderUnavailable {
-                Text(text.folderUnavailable).font(.caption).foregroundStyle(.orange)
+                Text(text.folderUnavailable).font(DS.Font.caption).foregroundStyle(.orange)
             } else if let name = downloads.folderName {
-                Label(name, systemImage: "folder").font(.caption).lineLimit(1).truncationMode(.middle)
+                Label(name, systemImage: "folder").font(DS.Font.caption).lineLimit(1).truncationMode(.middle)
             }
             HStack {
                 Button(text.chooseFolder, action: downloads.chooseFolder)
@@ -185,7 +185,7 @@ struct NotchDownloadsView: View {
                     } label: {
                         fileLabel.frame(minHeight: 28).contentShape(Rectangle())
                     }
-                    .buttonStyle(NotchButtonStyle(cornerRadius: 6, lifts: false))
+                    .buttonStyle(NotchButtonStyle(cornerRadius: DS.Radius.menuRow, lifts: false))
                     .help(l10n.s.shelfActionOpen)
                     .accessibilityHint(l10n.s.shelfActionOpen)
                     NotchIconButton(symbol: "folder", title: l10n.s.mediaOpenInFinder) {
@@ -200,12 +200,12 @@ struct NotchDownloadsView: View {
                     fileLabel
                     if let fraction = item.fraction {
                         Text(fraction, format: .percent.precision(.fractionLength(0)))
-                            .font(.caption).monospacedDigit()
+                            .font(DS.Font.caption).monospacedDigit()
                     }
                 }
             }
             if item.completed {
-                Text(text.saved).font(.caption).foregroundStyle(.secondary)
+                Text(text.saved).font(DS.Font.caption).foregroundStyle(.secondary)
             } else {
                 if let fraction = item.fraction {
                     NotchMeter(value: fraction)
@@ -220,12 +220,12 @@ struct NotchDownloadsView: View {
                     } else if item.fraction == nil {
                         Text(text.totalUnknown)
                     }
-                }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }.font(DS.Font.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(DS.Space.medium)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
         .clipped()
         .accessibilityElement(children: .contain)
     }

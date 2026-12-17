@@ -31,7 +31,7 @@ struct NotchAgentCardChrome<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DS.Space.medium)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .modifier(NotchControlSurface(cornerRadius: 18, interactive: false))
@@ -47,22 +47,22 @@ struct NotchAgentCardHeader<Accessory: View>: View {
     @ViewBuilder var accessory: Accessory
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             if let provider {
                 // A mark is finer than a symbol and needs more room to read.
                 NotchAgentMark(provider: provider, size: 13, tint: tint)
                     .frame(width: 17, height: 17)
             } else {
                 Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(tint)
                     .frame(width: 13)
             }
             Text(title)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(DS.Font.panelFloorEmphasis)
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(1)
-            Spacer(minLength: 4)
+            Spacer(minLength: DS.Space.xxSmall)
             accessory
         }
         .frame(height: 17)

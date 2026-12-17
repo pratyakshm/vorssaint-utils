@@ -8,7 +8,7 @@ import SwiftUI
 /// The pointer lifts a control slightly and a press settles it back, which is
 /// what makes the panel feel physical rather than painted on.
 struct NotchButtonStyle: ButtonStyle {
-    var cornerRadius: CGFloat = 10
+    var cornerRadius: CGFloat = DS.Radius.row
     var lifts = true
     /// A light wash under the pointer.
     var highlights = true
@@ -335,7 +335,7 @@ struct NotchRail<Item: Identifiable, Content: View>: View {
     let width: CGFloat
     var spacing: CGFloat = DS.Space.small
     var leastSpacing: CGFloat? = nil
-    var rowSpacing: CGFloat = 8
+    var rowSpacing: CGFloat = DS.Space.small
     var scrollTarget: Item.ID? = nil
     @ViewBuilder let content: (Item) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -495,13 +495,13 @@ struct NotchBandRow<Leading: View, Trailing: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             side(covered == .leading) {
-                HStack(spacing: 6) { leading() }
+                HStack(spacing: DS.Space.xSmall) { leading() }
             }
             .frame(width: band.besideCamera ? band.side : nil, alignment: .leading)
             .frame(maxWidth: band.besideCamera ? nil : .infinity, alignment: .leading)
-            Spacer(minLength: band.besideCamera ? 0 : 12)
+            Spacer(minLength: band.besideCamera ? 0 : DS.Space.medium)
             side(covered == .trailing) {
-                HStack(spacing: 6) { trailing() }
+                HStack(spacing: DS.Space.xSmall) { trailing() }
             }
             .frame(width: band.besideCamera ? band.side : nil, alignment: .trailing)
             // Across the top the trailing controls take what they need first,
@@ -830,7 +830,7 @@ struct NotchMenuItem {
 struct NotchMenuButton<Label: View>: View {
     let title: String
     let items: [NotchMenuItem]
-    var cornerRadius: CGFloat = 6
+    var cornerRadius: CGFloat = DS.Radius.menuRow
     @ViewBuilder let label: () -> Label
     @State private var anchor = NotchMenuAnchor()
 
@@ -851,12 +851,12 @@ struct NotchBandBackButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: DS.Space.xxSmall) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(DS.Font.panelBody.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.55))
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(DS.Font.resultRowTitle.weight(.semibold))
                     .lineLimit(1)
             }
             .padding(.horizontal, 7)
@@ -878,14 +878,14 @@ struct NotchBandMenuLabel: View {
     var truncation: Text.TruncationMode = .tail
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: DS.Space.xxSmall) {
             if let symbol {
                 Image(systemName: symbol).foregroundStyle(.white.opacity(0.55))
             }
             Text(title).lineLimit(1).truncationMode(truncation)
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            Image(systemName: "chevron.down").font(DS.Font.disclosure)
         }
-        .font(.system(size: 12, weight: .medium))
+        .font(DS.Font.bar)
         .foregroundStyle(.white.opacity(0.85))
         .padding(.horizontal, 7)
         .frame(height: 28)
@@ -913,7 +913,7 @@ struct NotchDeviceMenu: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: width, alignment: frameAlignment)
                 .padding(.horizontal, DS.Space.xxSmall)
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
         }
         .help(current)
         .accessibilityValue(current)

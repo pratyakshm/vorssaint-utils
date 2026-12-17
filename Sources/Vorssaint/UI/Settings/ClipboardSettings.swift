@@ -89,7 +89,7 @@ struct ClipboardSettings: View {
                     }
                     .disabled(!enabled)
                     Text(retentionText.caption)
-                        .font(.caption)
+                        .font(DS.Font.caption)
                         .foregroundStyle(.secondary)
                 }
 

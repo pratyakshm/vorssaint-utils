@@ -28,19 +28,19 @@ struct NotchCameraView: View {
     }
 
     private var startCard: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: DS.Space.large) {
             Image(systemName: "web.camera").font(.system(size: 30, weight: .light))
                 .foregroundStyle(.secondary).accessibilityHidden(true)
                 .frame(width: 56, height: 56)
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            VStack(alignment: .leading, spacing: 8) {
-                Text(text.cameraHint).font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                Text(text.cameraHint).font(DS.Font.panelBody).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(text.startCamera, action: service.showEmbedded)
                     .buttonStyle(.borderedProminent)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DS.Space.medium)
     }
 }
 

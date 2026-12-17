@@ -60,7 +60,7 @@ struct KeepAwakeAutomationEditor: View {
             if connectedToPower {
                 HStack(alignment: .firstTextBaseline) {
                     Text(strings.powerDisconnectDelay)
-                        .font(.system(size: compact ? 10 : 12, weight: .medium))
+                        .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.bar)
                     Spacer()
                     Picker(strings.powerDisconnectDelay, selection: powerDisconnectDelaySelection) {
                         ForEach(Defaults.allowedKeepAwakePowerDisconnectDelays, id: \.self) { seconds in

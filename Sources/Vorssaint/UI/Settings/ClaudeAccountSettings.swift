@@ -35,7 +35,7 @@ struct ClaudeAccountSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             SettingsMenuRow(symbol: "person.crop.circle", title: text.title, selection: $selected) {
                 ForEach(options) { entry in
                     Text(entry.label(defaultName: text.defaultAccount)).tag(entry.id)
@@ -43,20 +43,20 @@ struct ClaudeAccountSettings: View {
             }
             if let entry = entries.first(where: { $0.id == selected }) {
                 if !entry.available {
-                    Text(text.invalidFolder).font(.caption).foregroundStyle(.orange)
+                    Text(text.invalidFolder).font(DS.Font.caption).foregroundStyle(.orange)
                 } else if entry.identity == nil {
-                    Text(text.unknownAccount).font(.caption).foregroundStyle(.secondary)
+                    Text(text.unknownAccount).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
                 if !selected.isEmpty {
-                    Text(selected).font(.caption2).foregroundStyle(.secondary)
+                    Text(selected).font(DS.Font.footnote).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).help(selected)
                 }
             }
             Button(text.chooseFolder) { chooseFolder() }
-            Text(text.explanation).font(.caption).foregroundStyle(.secondary)
+            Text(text.explanation).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Link(text.signInHelp, destination: URL(string: "https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts")!)
-                .font(.caption)
+                .font(DS.Font.caption)
         }
         .onAppear { refresh() }
         .onChange(of: selected) { _, _ in refresh() }

@@ -123,12 +123,12 @@ struct NotchFilesView: View {
     }
 
     private func dropDestination(_ title: String, symbol: String, selected: Bool, available: Bool = true) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DS.Space.medium) {
             Image(systemName: symbol).font(.system(size: 28, weight: .light))
-            Text(title).font(.callout.weight(.medium)).multilineTextAlignment(.center)
-            if !available { Text(l10n.s.mediaRunning).font(.caption).foregroundStyle(.secondary) }
+            Text(title).font(DS.Font.bar).multilineTextAlignment(.center)
+            if !available { Text(l10n.s.mediaRunning).font(DS.Font.caption).foregroundStyle(.secondary) }
         }
-        .padding(12)
+        .padding(DS.Space.medium)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.white.opacity(selected ? 0.14 : 0.04), in: RoundedRectangle(cornerRadius: 20))
         .overlay {
@@ -148,7 +148,7 @@ struct NotchFilesView: View {
             Button(l10n.s.uninstallerCancel, role: .cancel) {}
         } label: {
             Image(systemName: "trash")
-                .font(.system(size: 12, weight: .medium))
+                .font(DS.Font.bar)
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 28, height: 28)
                 .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -162,11 +162,11 @@ struct NotchFilesView: View {
     }
 
     private var fileActions: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             Button { showingActions = false; chooseArchiveDestination() } label: {
                 Label(text.archive, systemImage: "doc.zipper")
             }
-            Text(text.archiveHint).font(.caption).foregroundStyle(.secondary)
+            Text(text.archiveHint).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !supportedTools.isEmpty {
                 Divider()
@@ -186,16 +186,16 @@ struct NotchFilesView: View {
     @ViewBuilder private var shelfHint: some View {
         if shelf.selection.isEmpty {
             Text(l10n.s.shelfHint)
-                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                .font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(2)
                 .help(l10n.s.shelfHint)
         } else {
             Text(String(format: l10n.s.shelfSelectedFormat, shelf.selection.count))
-                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                .font(DS.Font.panelBody).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
     private var shelfActions: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             if AppFeature.mediaTools.isAvailable {
                 NotchIconButton(symbol: "wand.and.stars", title: l10n.s.mediaName) {
                     // Resolution touches the disk; ask the shelf for it off
@@ -209,7 +209,7 @@ struct NotchFilesView: View {
                     }
                 }
                 .disabled(!shelf.hasFilesForActions || !archives.canAcceptMediaDrop)
-                .popover(isPresented: $showingActions) { fileActions.padding(14).frame(width: 270) }
+                .popover(isPresented: $showingActions) { fileActions.padding(DS.Space.rowGap).frame(width: 270) }
             }
             NotchIconButton(symbol: "square.and.arrow.up", title: l10n.s.shelfActionShare) {
                 guard let origin = shareAnchor.origin else { return }
@@ -236,13 +236,13 @@ struct NotchFilesView: View {
     /// The count alone where the whole status would be cut beside the camera.
     private var archiveProgress: some View {
         let count = "\(archives.completed)/\(archives.total)"
-        return HStack(spacing: 6) {
+        return HStack(spacing: DS.Space.xSmall) {
             ProgressView().controlSize(.small)
             ViewThatFits(in: .horizontal) {
                 Text("\(text.archive) · \(count)")
                 Text(count)
             }
-            .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            .font(DS.Font.panelBody).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             NotchIconButton(symbol: "xmark", title: l10n.s.uninstallerCancel, action: archives.cancel)
                 .disabled(archives.wasCancelled)
         }
@@ -255,7 +255,7 @@ struct NotchFilesView: View {
         if archives.isRunning {
             EmptyView()
         } else if let failure = archives.failure {
-            Text(failure).font(.caption).foregroundStyle(.orange).lineLimit(3)
+            Text(failure).font(DS.Font.caption).foregroundStyle(.orange).lineLimit(3)
         } else if !archives.outputURLs.isEmpty {
             HStack {
                 Label(text.saved, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -263,9 +263,9 @@ struct NotchFilesView: View {
                 Button(l10n.s.mediaOpenInFinder) {
                     NSWorkspace.shared.activateFileViewerSelecting(archives.outputURLs)
                 }
-            }.font(.caption).controlSize(.small)
+            }.font(DS.Font.caption).controlSize(.small)
         } else if archives.wasCancelled {
-            Text(l10n.s.mediaCancelled).font(.caption).foregroundStyle(.secondary)
+            Text(l10n.s.mediaCancelled).font(DS.Font.caption).foregroundStyle(.secondary)
         }
     }
 

@@ -57,7 +57,7 @@ struct NotchMascotSettings: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 header
                 if !islandOn { islandNote }
                 NotchMascotStageCard(look: look, side: restingSide, awake: enabled, canGreet: enabled && islandOn,
@@ -75,10 +75,10 @@ struct NotchMascotSettings: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(text.title).font(.title2.bold())
-                Text(text.hint).font(.callout).foregroundStyle(.secondary)
+                Text(text.hint).font(DS.Font.panelBody).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: DS.Space.medium)
             Toggle(text.title, isOn: $enabled).labelsHidden().toggleStyle(.switch)
                 .accessibilityLabel(text.title)
         }
@@ -89,19 +89,19 @@ struct NotchMascotSettings: View {
     private var islandNote: some View {
         let installed = features.isAvailable(.notch)
         let notch = FeatureStrings.notch(l10n.language)
-        return HStack(spacing: 12) {
+        return HStack(spacing: DS.Space.medium) {
             Image(systemName: AppFeature.notch.symbolName)
-                .font(.system(size: 13, weight: .semibold))
+                .font(DS.Font.rowIcon)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 26, height: 26)
                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
                 Text(text.livesInIsland)
                 if !installed {
-                    Text(AppFeature.notch.enableReason(l10n)).font(.caption).foregroundStyle(.secondary)
+                    Text(AppFeature.notch.enableReason(l10n)).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: DS.Space.medium)
             if installed {
                 Button(notch.enable) {
                     islandEnabled = true
@@ -111,8 +111,8 @@ struct NotchMascotSettings: View {
                 Button(editor.openFeatures) { AppFeature.notch.showInFeatures() }
             }
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(DS.Space.medium)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
     }
 
     // MARK: Appearance
@@ -120,7 +120,7 @@ struct NotchMascotSettings: View {
     private var appearance: some View {
         SettingsCard(title: text.appearance) {
             SettingsRow(symbol: "paintpalette", title: text.style) { EmptyView() }
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.rowIconGap) {
                 ForEach(NotchMascotStyle.allCases) { item in
                     NotchMascotChoiceTile(title: text.style(item), selected: look.style == item) {
                         style = item.rawValue
@@ -151,7 +151,7 @@ struct NotchMascotSettings: View {
     }
 
     private var shapes: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             ForEach(NotchMascotShape.allCases) { item in
                 let selected = look.shape == item
                 Button { shape = item.rawValue } label: {
@@ -159,8 +159,8 @@ struct NotchMascotSettings: View {
                                     size: 24, idles: false)
                         .frame(width: 24, height: 24)
                         .frame(width: 58, height: 40)
-                        .background(Color.black, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(2)
+                        .background(Color.black, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+                        .padding(DS.Space.micro)
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
                         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -176,7 +176,7 @@ struct NotchMascotSettings: View {
     }
 
     private var swatches: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             ForEach(NotchMascotPalette.allCases) { item in
                 let selected = look.palette == item
                 Button { palette = item.rawValue } label: {
@@ -205,7 +205,7 @@ struct NotchMascotSettings: View {
         SettingsCard(title: text.behavior) {
             if restsBesideCamera {
                 SettingsRow(symbol: "arrow.left.and.right", title: text.side) { EmptyView() }
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.rowIconGap) {
                     ForEach(NotchMascotSide.allCases) { item in
                         NotchMascotChoiceTile(title: text.side(item), selected: restingSide == item) {
                             side = item.rawValue
@@ -244,7 +244,7 @@ struct NotchMascotSettings: View {
             if available, commandBarInIsland {
                 SettingsRow(symbol: "drop", title: text.opensAs) { EmptyView() }
                     .transition(.opacity)
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.rowIconGap) {
                     ForEach(NotchCommandBarStyle.allCases) { item in
                         NotchMascotChoiceTile(title: text.commandBarStyle(item),
                                               selected: (NotchCommandBarStyle(rawValue: commandBarStyle) ?? .droplet) == item) {
@@ -299,7 +299,7 @@ private struct NotchMascotStageCard: View {
     private static let reactions = NotchMascotMoment.allCases.filter { $0.reaction != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.rowGap) {
             GeometryReader { proxy in
                 NotchMascotStage(look: look, side: side, awake: awake, visit: visit, reaction: reaction,
                                  caption: playing.map { (text.moment($0, language: language), $0.symbol) },
@@ -314,8 +314,8 @@ private struct NotchMascotStageCard: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { playNext() }
             HStack(alignment: .firstTextBaseline) {
-                Text(text.momentsTitle).font(.headline)
-                Spacer(minLength: 12)
+                Text(text.momentsTitle).font(DS.Font.cardTitle)
+                Spacer(minLength: DS.Space.medium)
                 Button {
                     // Out of room in the island just now, it says hello here instead.
                     if !NotchService.shared.greetMascot() { play(.visit) }
@@ -326,7 +326,7 @@ private struct NotchMascotStageCard: View {
                 .disabled(!canGreet)
                 .help(text.sayHiHint)
             }
-            FlowLayoutLite(spacing: 6) {
+            FlowLayoutLite(spacing: DS.Space.xSmall) {
                 ForEach(NotchMascotMoment.allCases) { moment in
                     NotchMascotMomentChip(title: text.moment(moment, language: language), symbol: moment.symbol,
                                           playing: playing == moment) { play(moment) }
@@ -338,15 +338,15 @@ private struct NotchMascotStageCard: View {
             // Said here rather than as a tooltip, which came up over the
             // companion just as a resting pointer pets it.
             Label(text.previewHint + " " + text.petTip, systemImage: "hand.point.up.left")
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 // Asleep while it is switched off, it answers none of this,
                 // so the tip dims with the moments.
                 .opacity(awake ? 1 : 0.45)
         }
-        .padding(16)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(DS.Space.large)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: DS.Radius.menuPanel, style: .continuous))
         .onChange(of: awake) { _, awake in
             // A moment still playing ends; switched on, it wakes up with a
             // stretch, and off, it yawns and dozes off. Hidden a moment ago
@@ -513,13 +513,13 @@ private struct NotchMascotStage: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: awake)
             if let caption {
                 Label(caption.title, systemImage: caption.symbol)
-                    .font(.caption.weight(.semibold))
+                    .font(DS.Font.panelTitle)
                     .lineLimit(1)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, DS.Space.rowIconGap)
                     .padding(.vertical, 5)
                     .background(.regularMaterial, in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, DS.Space.rowIconGap)
                     .id(caption.title)
                     .transition(.opacity.combined(with: .offset(y: 4)))
             }
@@ -708,7 +708,7 @@ private struct NotchMascotMomentChip: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .font(.caption.weight(.medium))
+                .font(DS.Font.captionEmphasis)
                 .lineLimit(1)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
@@ -739,12 +739,12 @@ private struct NotchMascotChoiceTile<Preview: View>: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: DS.Space.small) {
                 preview()
-                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
+                Text(title).font(DS.Font.sectionHeader).lineLimit(2).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 68)
-            .padding(8)
+            .padding(DS.Space.small)
             .foregroundStyle(selected ? Color.accentColor : .primary)
             .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))

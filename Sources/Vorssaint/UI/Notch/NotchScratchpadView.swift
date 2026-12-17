@@ -109,14 +109,14 @@ struct NotchScratchpadView: View {
             if loadFailed {
                 NotchEmptyView(symbol: "exclamationmark.triangle", message: text.loadFailed)
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: DS.Space.xSmall) {
                     // The marks open under the row, above the text they format.
                     if pad.marksExpanded {
                         markRow
                     }
                     if pad.saveFailed {
                         Label(text.saveFailed, systemImage: "exclamationmark.triangle")
-                            .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.6))
+                            .font(DS.Font.panelFloor).foregroundStyle(.white.opacity(0.6))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -236,7 +236,7 @@ struct NotchScratchpadView: View {
     private var tabStrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 4) {
+                HStack(spacing: DS.Space.xxSmall) {
                     ForEach(pad.pads) { entry in tab(entry).id(entry.id) }
                 }
             }
@@ -269,7 +269,7 @@ struct NotchScratchpadView: View {
             .help(text.padActions)
             .accessibilityValue(pad.selectedPadName)
         } else {
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.xSmall) {
                 tabStrip
                 NotchIconButton(symbol: "plus", title: newPadTitle) {
                     pad.createPad(defaultName: text.pageTitle)
@@ -280,7 +280,7 @@ struct NotchScratchpadView: View {
     }
 
     private var noteActions: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             NotchIconButton(symbol: "textformat",
                             title: text.formatMarks,
                             selected: pad.marksExpanded) {
@@ -365,17 +365,17 @@ struct NotchScratchpadView: View {
 
     private func tabLabel(_ entry: ScratchpadPad, selected: Bool) -> some View {
         let showsClose = !selected && pad.canClosePad && hoveredPadID == entry.id
-        return HStack(spacing: 4) {
+        return HStack(spacing: DS.Space.xxSmall) {
             Text(entry.name)
-                .font(.system(size: 11, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .lineLimit(1)
             if selected {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(DS.Font.disclosure)
             } else if showsClose {
                 Button { requestClose(entry) } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(DS.Font.disclosure)
                         .foregroundStyle(.white.opacity(0.6))
                         .frame(width: 14, height: 14)
                         .contentShape(Rectangle())

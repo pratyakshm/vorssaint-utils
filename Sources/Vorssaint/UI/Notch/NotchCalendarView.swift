@@ -28,13 +28,13 @@ struct NotchCalendarView: View {
                 TimelineView(.everyMinute) { context in
                     Group {
                         if showsMonth {
-                            HStack(alignment: .top, spacing: 16) {
+                            HStack(alignment: .top, spacing: DS.Space.large) {
                                 ScrollView { monthView(now: context.date) }
                                     .scrollIndicators(.automatic)
                                     .frame(width: 196)
                                 Rectangle().fill(.white.opacity(0.12)).frame(width: 1)
                                     .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 12) {
+                                VStack(alignment: .leading, spacing: DS.Space.medium) {
                                     agendaHeader
                                     agenda(now: context.date)
                                 }
@@ -119,7 +119,7 @@ struct NotchCalendarView: View {
             Text(focus, format: .dateTime.month(.wide).year())
             Text(focus, format: .dateTime.month(.abbreviated).year())
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(DS.Font.resultRowTitle.weight(.semibold))
         .lineLimit(1)
         // The row is drawn by the island, outside this page's own locale.
         .environment(\.locale, l10n.language.formattingLocale())
@@ -153,7 +153,7 @@ struct NotchCalendarView: View {
     /// around the way back to today, as Calendar's own toolbar does.
     private var navigation: some View {
         let byWeek = !showsMonth && !showingMonth
-        return HStack(spacing: 6) {
+        return HStack(spacing: DS.Space.xSmall) {
             HStack(spacing: 0) {
                 NotchIconButton(symbol: "chevron.left", title: byWeek ? text.previousWeek : text.previousMonth) {
                     byWeek ? moveWeek(-1) : moveMonth(-1)
@@ -196,7 +196,7 @@ struct NotchCalendarView: View {
     }
 
     private var agendaHeader: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             Group {
                 if let selectedDay {
                     Text(selectedDay, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
@@ -204,7 +204,7 @@ struct NotchCalendarView: View {
                     Text(text.week)
                 }
             }
-            .font(.system(size: 13, weight: .semibold))
+            .font(DS.Font.resultRowTitle.weight(.semibold))
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             if selectedDay != nil {
@@ -258,7 +258,7 @@ struct NotchCalendarView: View {
         } else if groups.isEmpty {
             emptyAgenda.frame(maxWidth: .infinity, minHeight: 72)
         } else {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: DS.Space.rowGap) {
                 ForEach(groups, id: \.day) { group in
                     VStack(alignment: .leading, spacing: 7) {
                         if selectedDay == nil { dayLabel(group.day, now: now) }
@@ -275,7 +275,7 @@ struct NotchCalendarView: View {
                     }
                 }
             }
-            .padding(.bottom, 2)
+            .padding(.bottom, DS.Space.micro)
         }
     }
 
@@ -291,14 +291,14 @@ struct NotchCalendarView: View {
     }
 
     private var emptyAgenda: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.medium) {
             Image(systemName: "calendar.badge.checkmark")
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(.white.opacity(0.45))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Space.small) {
                 Text(selectedDay == nil ? text.empty : text.emptyDay)
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                    .font(DS.Font.panelBody).foregroundStyle(.white.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
                 // With no card to open it from and no room for it in the row.
                 if !rowOpensCalendar {
@@ -306,7 +306,7 @@ struct NotchCalendarView: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DS.Space.medium)
     }
 
     private var permissionCard: some View {
@@ -314,7 +314,7 @@ struct NotchCalendarView: View {
             Image(systemName: "calendar.badge.clock").font(.system(size: 28))
             Text(permissions.calendarAccess == .denied || permissions.calendarAccess == .restricted
                  ? text.denied : text.permission)
-                .font(.callout).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+                .font(DS.Font.panelBody).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 if permissions.calendarAccess == .denied || permissions.calendarAccess == .restricted {
@@ -329,12 +329,12 @@ struct NotchCalendarView: View {
                 if permissions.requestingCalendar { ProgressView().controlSize(.small) }
             }
             if permissions.calendarRequestFailed {
-                Text(text.requestFailed).font(.caption).foregroundStyle(.orange)
+                Text(text.requestFailed).font(DS.Font.caption).foregroundStyle(.orange)
             }
         }
         .buttonStyle(.bordered)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DS.Space.medium)
     }
 
     /// Calendar itself gets the link: another app claiming the `ical` scheme
@@ -369,7 +369,7 @@ private struct NotchCalendarDayLabel: View {
             }
             Text(day, format: .dateTime.day().month(.abbreviated))
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(DS.Font.sectionHeader)
         .foregroundStyle(.white.opacity(0.5))
         .lineLimit(1)
     }
@@ -402,15 +402,15 @@ private struct NotchCalendarEventRow: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
             if ongoing || isNext {
                 Text(ongoing ? text.ongoing : text.next)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(ongoing ? .mint : .white.opacity(0.7))
                     .lineLimit(1)
             }
             Text(event.title.isEmpty ? text.untitled : event.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(DS.Font.panelTitle)
                 .foregroundStyle(.white.opacity(ended ? 0.65 : 1))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -437,17 +437,17 @@ private struct NotchCalendarEventRow: View {
                         .accessibilityLabel(text.joinMeeting)
                 }
             }
-            .font(.system(size: 11)).monospacedDigit()
+            .font(DS.Font.panelFloor).monospacedDigit()
             .foregroundStyle(.white.opacity(0.75))
             Text(event.calendar)
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                .font(DS.Font.panelFloor).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             if !event.location.isEmpty {
                 Label(event.location, systemImage: "mappin")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    .font(DS.Font.panelFloor).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 12)
+        .padding(.leading, DS.Space.medium)
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2).fill(event.color.color)
                 .frame(width: 3)

@@ -194,7 +194,7 @@ struct NotchLockScreenPlayer: View {
     private func player(_ playback: NotchPlayback, artwork: CGFloat) -> some View {
         VStack(spacing: 0) {
             cover(size: artwork, playback: playback)
-                .padding(.bottom, 14)
+                .padding(.bottom, DS.Space.rowGap)
             Text(playback.track.title ?? text.mediaNowPlaying)
                 .font(.system(size: 18, weight: .bold))
                 .lineLimit(1)
@@ -203,10 +203,10 @@ struct NotchLockScreenPlayer: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
-                    .padding(.top, 2)
+                    .padding(.top, DS.Space.micro)
             }
             NotchMusicTimeline(playback: playback, service: music, tint: accent)
-                .padding(.top, 16)
+                .padding(.top, DS.Space.large)
             transport(playback)
         }
         .pane()
@@ -216,9 +216,9 @@ struct NotchLockScreenPlayer: View {
     /// player does.
     private func compact(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: DS.Space.medium) {
                 cover(size: 52, playback: playback)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DS.Space.micro) {
                     Text(playback.track.title ?? text.mediaNowPlaying)
                         .font(.system(size: 16, weight: .bold))
                     if let artist = playback.track.artist ?? playback.track.album {
@@ -229,7 +229,7 @@ struct NotchLockScreenPlayer: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             NotchMusicTimeline(playback: playback, service: music, tint: accent)
-                .padding(.top, 12)
+                .padding(.top, DS.Space.medium)
             transport(playback)
         }
         .pane()
@@ -273,9 +273,9 @@ struct NotchLockScreenPlayer: View {
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: symbol)
                 .frame(width: 48, height: 44)
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+                .contentShape(RoundedRectangle(cornerRadius: DS.Radius.card))
         }
-        .buttonStyle(NotchButtonStyle(cornerRadius: 14))
+        .buttonStyle(NotchButtonStyle(cornerRadius: DS.Radius.card))
         .disabled(!music.canPerform(command))
         .accessibilityLabel(title)
     }
@@ -287,7 +287,7 @@ private extension View {
         foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 26)
-            .padding(.vertical, 20)
+            .padding(.vertical, DS.Space.xLarge)
             .frame(width: NotchLockScreenLayout.paneWidth)
             .modifier(NotchLockScreenGlass(cornerRadius: 34))
             .fixedSize(horizontal: false, vertical: true)
@@ -347,7 +347,7 @@ struct NotchLockScreenActivities: View {
                     .transition(.opacity)
             }
         }
-        .font(.system(size: 15, weight: .semibold))
+        .font(DS.Font.cardTitle)
         .monospacedDigit()
         .foregroundStyle(.white.opacity(0.92))
         .lineLimit(1)

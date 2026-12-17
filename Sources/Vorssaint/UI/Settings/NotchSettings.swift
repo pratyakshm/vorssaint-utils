@@ -156,18 +156,18 @@ struct NotchSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(text.title).font(.title2.bold())
                     Text(text.description).font(DS.Font.panelBody).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 12)
+                Spacer(minLength: DS.Space.medium)
                 Toggle(text.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
                     .disabled(!AppFeature.notch.isAvailable).accessibilityLabel(text.enable)
             }
             if enabled, AppFeature.notch.isAvailable, !(hover && hideUntilHover && !hiddenShowsActivity), !notch.geometry.isNotched, !permissions.accessibility {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: DS.Space.small) {
                     Text(text.menuBarAccessHint)
                         .font(DS.Font.panelBody).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -234,19 +234,19 @@ struct NotchSettings: View {
     }
 
     private var layoutPage: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             NotchLayoutEditor(configuration: access, size: $size, width: $customWidth, height: $customHeight) {
                 selectedModule = .controls; tab = .content
             }
             SettingsCard(title: text.size) {
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.rowIconGap) {
                     choice(text.compact, symbol: "rectangle.compress.vertical", selected: size == NotchSize.compact.rawValue) { size = NotchSize.compact.rawValue }
                     choice(text.spacious, symbol: "rectangle.expand.vertical", selected: size == NotchSize.spacious.rawValue) { size = NotchSize.spacious.rawValue }
                     choice(text.custom, symbol: "arrow.up.left.and.arrow.down.right", selected: size == NotchSize.custom.rawValue) { size = NotchSize.custom.rawValue }
                 }
                 if size == NotchSize.custom.rawValue {
                     // One grid starts both sliders at the same edge in every language.
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
                         dimensionSlider(text.width, value: $customWidth, range: NotchSize.widthRange, fallback: NotchSize.defaultWidth)
                         dimensionSlider(text.maximumHeight, value: $customHeight, range: NotchSize.heightRange, fallback: NotchSize.defaultHeight)
                     }
@@ -276,7 +276,7 @@ struct NotchSettings: View {
             // Only a display without a camera can float the island.
             if NotchSupport.hasDisplayWithoutNotch {
                 SettingsCard(title: text.withoutNotch) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.rowIconGap) {
                         silhouetteChoice(.capsule, title: text.capsuleShape)
                         silhouetteChoice(.notch, title: text.notchShape)
                     }
@@ -290,7 +290,7 @@ struct NotchSettings: View {
                 }
                 if NotchSilhouette(rawValue: silhouette) ?? .capsule == .capsule {
                     SettingsCard(title: text.capsuleFit) {
-                        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                        Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
                             // Even widths keep the capsule centred on whole points.
                             fitSlider(text.width, card: text.capsuleFit, value: $capsuleFitWidth,
                                       range: NotchCapsuleFit.widthRange, step: 2)
@@ -311,7 +311,7 @@ struct NotchSettings: View {
                 SettingsCard(title: text.cameraFit) {
                     switchRow("rectangle.topthird.inset.filled", text.hideMenuBarGap,
                               caption: text.hideMenuBarGapHint, isOn: $hideMenuBarGap)
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
                         // Whole points keep the island centred on the camera's pixels.
                         fitSlider(text.width, card: text.cameraFit, value: $cameraFitWidth,
                                   range: NotchCameraFit.widthRange, step: 1)
@@ -343,11 +343,11 @@ struct NotchSettings: View {
         let listWidth: CGFloat = wide ? 216 : 196
         let previewWidth = wide ? min(560, ((size.width - listWidth - 32) * 0.5).rounded()) : 0
         let detailWidth = max(0, size.width - listWidth - 16 - (wide ? previewWidth + 16 : 0))
-        return HStack(alignment: .top, spacing: 16) {
+        return HStack(alignment: .top, spacing: DS.Space.large) {
             sectionList
                 .frame(width: listWidth, height: size.height, alignment: .top)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: DS.Space.large) {
                     let module = selectedModule
                     let available = module.isAvailable()
                     NotchSectionHeader(module: module, shown: isShown(module),
@@ -379,16 +379,16 @@ struct NotchSettings: View {
 
     /// Every section in the island's order, each with the switch that shows it.
     private var sectionList: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(editor.sections).font(DS.Font.cardTitle)
                 Text(editor.sectionsHint).font(DS.Font.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, DS.Space.xSmall)
             ScrollViewReader { reader in
                 ScrollView {
-                    VStack(spacing: 2) {
+                    VStack(spacing: DS.Space.micro) {
                         ForEach(orderedModules) { module in
                             NotchSectionListRow(module: module, included: moduleBinding(module), available: module.isAvailable(),
                                                 selected: selectedModule == module,
@@ -407,8 +407,8 @@ struct NotchSettings: View {
                 }
             }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(DS.Space.rowIconGap)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: DS.Radius.menuPanel, style: .continuous))
     }
 
     private func isShown(_ module: NotchModule) -> Bool {
@@ -424,7 +424,7 @@ struct NotchSettings: View {
         switch module {
         case .controls:
             let primary = [NotchControlItem.music, .volume, .brightness, .keyboardLight]
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.rowIconGap) {
                 ForEach(primary) { item in
                     toggleCard(item.title(l10n), symbol: item.symbol, value: controlBinding(item), available: item.isAvailable(),
                                reason: controlReason(item), reservesReason: !primary.allSatisfy { $0.isAvailable() },
@@ -432,7 +432,7 @@ struct NotchSettings: View {
                 }
             }
             Text(text.controlShortcuts).font(DS.Font.sectionHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: DS.Space.small)], spacing: DS.Space.small) {
                 ForEach(orderedShortcuts) { item in
                     PanelReorderableItem(item: item,
                         order: Binding(get: { orderedShortcuts }, set: { controlOrder = $0.map(\.rawValue).joined(separator: ",") }),
@@ -541,7 +541,7 @@ struct NotchSettings: View {
             switchRow("doc.on.clipboard", text.clipboardActivity, caption: text.privacy, isOn: $clipboard)
             if clipboardWindow, AppFeature.clipboardHistory.isAvailable {
                 let size = FeatureStrings.notchClipboardSize(l10n.language)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                     // Read as the page reads it, so a value it does not know shows comfortable here too.
                     SettingsChoiceRow(symbol: "rectangle.compress.vertical", title: size.entrySize,
                                       selection: Binding(get: { NotchClipboardCardSize(stored: clipboardCardSize) },
@@ -575,9 +575,9 @@ struct NotchSettings: View {
     }
 
     private var activityPage: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             SettingsCard(title: editor.resting) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: DS.Space.rowIconGap) {
                     // With the companion on, the island rests with it when it
                     // has nothing else to show, so that choice is the companion,
                     // unless it hides in the island when idle.
@@ -616,7 +616,7 @@ struct NotchSettings: View {
                 let reserves = ![volumeAvailable, brightnessAvailable, keyboardLightAvailable, microphoneAvailable,
                                  batteryAvailable || !hasBattery, accessoriesAvailable, clipboardAvailable, capturesAvailable,
                                  musicAvailable].allSatisfy { $0 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: DS.Space.rowIconGap)], spacing: DS.Space.rowIconGap) {
                     toggleCard(text.volume, symbol: "speaker.wave.2", value: $volume, available: volumeAvailable,
                                reason: AppFeature.mixer.enableReason(l10n), reservesReason: reserves,
                                unavailableAction: { AppFeature.mixer.showInFeatures() })
@@ -686,9 +686,9 @@ struct NotchSettings: View {
     }
 
     private var behaviorPage: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             SettingsCard(title: editor.opening) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: DS.Space.small) {
                     choice(editor.clickOpen, symbol: "cursorarrow", selected: !hover) { hideUntilHover = false; hover = false }
                     choice(editor.hoverPreview, symbol: "rectangle.topthird.inset.filled", selected: hover && !hoverExpand && !hideUntilHover) { hideUntilHover = false; hover = true; hoverExpand = false }
                     choice(editor.hoverExpand, symbol: "arrow.up.left.and.arrow.down.right", selected: hover && hoverExpand && !hideUntilHover) { hideUntilHover = false; hover = true; hoverExpand = true }
@@ -759,7 +759,7 @@ struct NotchSettings: View {
                     switchRow("cursorarrow", text.hoverInFullscreen, isOn: $hoverInFullscreen)
                         .padding(.leading, settingsRowTextInset)
                 }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: DS.Space.small) {
                     // A mode this version no longer offers is treated as automatic, as the island does.
                     choice(text.automatic, symbol: "display.2",
                            selected: (NotchDisplay(rawValue: display) ?? .automatic) == .automatic) { display = NotchDisplay.automatic.rawValue }
@@ -817,7 +817,7 @@ struct NotchSettings: View {
     private func levelSlider(_ title: String, range: ClosedRange<Int>, value: Binding<Int>) -> some View {
         let formatted = "\(value.wrappedValue)%"
         let slider = Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int($0.rounded()) })
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             HStack {
                 Text(title)
                 Spacer()
@@ -843,7 +843,7 @@ struct NotchSettings: View {
                               range: ClosedRange<Double>, sanitize: @escaping (Double) -> Double) -> some View {
         let value = Binding(get: { sanitize(stored.wrappedValue) }, set: { stored.wrappedValue = sanitize($0) })
         let formatted = String(format: editor.activationTimeFormat, locale: Locale(identifier: l10n.language.rawValue), value.wrappedValue)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             HStack {
                 Text(title)
                 Spacer()
@@ -859,10 +859,10 @@ struct NotchSettings: View {
 
     private func choice(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: DS.Space.small) {
                 Image(systemName: symbol).font(DS.Font.headerIcon)
                 Text(title).font(DS.Font.sectionHeader).lineLimit(2).multilineTextAlignment(.center)
-            }.frame(maxWidth: .infinity, minHeight: 68).padding(8)
+            }.frame(maxWidth: .infinity, minHeight: 68).padding(DS.Space.small)
                 .foregroundStyle(selected ? Color.accentColor : .primary)
                 .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1) }
@@ -873,10 +873,10 @@ struct NotchSettings: View {
     private func silhouetteChoice(_ item: NotchSilhouette, title: String) -> some View {
         let selected = (NotchSilhouette(rawValue: silhouette) ?? .capsule) == item
         return Button { silhouette = item.rawValue } label: {
-            VStack(spacing: 10) {
+            VStack(spacing: DS.Space.rowIconGap) {
                 NotchSilhouetteSample(silhouette: item)
                 Text(title).font(DS.Font.sectionHeader).lineLimit(2).multilineTextAlignment(.center)
-            }.frame(maxWidth: .infinity, minHeight: 68).padding(8)
+            }.frame(maxWidth: .infinity, minHeight: 68).padding(DS.Space.small)
                 .foregroundStyle(selected ? Color.accentColor : .primary)
                 .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1) }
@@ -1002,7 +1002,7 @@ struct NotchSettings: View {
                             reason: String? = nil, fix: @escaping () -> Void = {}) -> some View {
         let waits = reason != nil && !NotchSupport.canRest(with: item)
         let marked = restingChoice == item || (waits && idle == item.rawValue)
-        return VStack(spacing: 6) {
+        return VStack(spacing: DS.Space.xSmall) {
             Button { idle = item.rawValue } label: {
                 VStack(spacing: 14) {
                     HStack(spacing: 14) {
@@ -1016,7 +1016,7 @@ struct NotchSettings: View {
                         } else { Color.clear.frame(width: 50, height: 12) }
                     }.foregroundStyle(.white).padding(10).background(.black, in: Capsule())
                     Text(title).font(DS.Font.sectionHeader)
-                }.frame(maxWidth: .infinity).padding(.vertical, 14)
+                }.frame(maxWidth: .infinity).padding(.vertical, DS.Space.rowGap)
                     .background(marked ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
             }.buttonStyle(.plain).accessibilityAddTraits(restingChoice == item ? .isSelected : [])
                 // VoiceOver selects what the island rests with. A saved choice
@@ -1046,7 +1046,7 @@ struct NotchSettings: View {
     private func restingGlassSlider(_ title: String, hint: String, value: Binding<Double>) -> some View {
         let formatted = value.wrappedValue.formatted(.percent.precision(.fractionLength(0))
             .locale(Locale(identifier: l10n.language.rawValue)))
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             HStack {
                 Text(title)
                 Spacer()
@@ -1144,7 +1144,7 @@ private struct NotchMediaExposureSettings: View {
     var body: some View {
         SettingsRow(symbol: "eye.slash", title: FeatureStrings.notchEditor(L10n.shared.language).hiddenApps,
                     caption: "Never show playback from these apps in the island.") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Space.small) {
                 if !music.sources.isEmpty {
                     ForEach(music.sources, id: \.pid) { source in
                         let hidden = hiddenApps.contains(source.bundleIdentifier)
@@ -1159,7 +1159,7 @@ private struct NotchMediaExposureSettings: View {
                             .help(source.bundleIdentifier)
                     }
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     Button("Hide browsers") {
                         var current = Set(hiddenApps)
                         for browser in NotchMediaExposure.knownBrowsers { current.insert(browser) }
@@ -1182,9 +1182,9 @@ private struct NotchMediaExposureSettings: View {
                 .buttonStyle(.link)
                 if !hiddenApps.isEmpty {
                     ForEach(hiddenApps, id: \.self) { bundle in
-                        HStack(spacing: 6) {
+                        HStack(spacing: DS.Space.xSmall) {
                             Text(bundle).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer(minLength: 4)
+                            Spacer(minLength: DS.Space.xxSmall)
                             Button("Show") {
                                 NotchMediaExposureStore.setHidden(false, bundleIdentifier: bundle)
                                 hiddenApps = UserDefaults.standard.stringArray(forKey: DefaultsKey.notchMediaHiddenApps) ?? []

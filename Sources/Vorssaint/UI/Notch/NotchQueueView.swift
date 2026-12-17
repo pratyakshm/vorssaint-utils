@@ -12,7 +12,7 @@ struct NotchQueueView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
             HStack {
-                Text(text.queue).font(.callout.weight(.semibold))
+                Text(text.queue).font(DS.Font.panelTitle)
                 Spacer()
                 if service.queueLoading || service.queueActionPending { ProgressView().controlSize(.mini) }
                 Button { service.refreshQueue() } label: { Image(systemName: "arrow.clockwise") }
@@ -20,7 +20,7 @@ struct NotchQueueView: View {
                     .help(text.refresh).accessibilityLabel(text.refresh)
             }
             if service.queueActionFailed {
-                Text(text.actionFailed).font(.caption).foregroundStyle(.orange)
+                Text(text.actionFailed).font(DS.Font.caption).foregroundStyle(.orange)
             }
             if let queue = service.upcoming, !service.upcomingRows.isEmpty {
                 ScrollView {
@@ -29,8 +29,8 @@ struct NotchQueueView: View {
                             HStack(spacing: DS.Space.medium) {
                                 NotchArtwork(image: service.upcomingArtwork[item.id], size: 34)
                                 VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
-                                    Text(item.title).font(.callout.weight(.medium)).lineLimit(1)
-                                    if !item.artist.isEmpty { Text(item.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                    Text(item.title).font(DS.Font.captionEmphasis).lineLimit(1)
+                                    if !item.artist.isEmpty { Text(item.artist).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1) }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                                 if queue.canPlay {
                                     Button { service.playQueued(item) } label: {

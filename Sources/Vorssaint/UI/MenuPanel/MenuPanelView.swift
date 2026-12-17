@@ -184,7 +184,7 @@ struct MenuPanelView: View {
     /// host already supplies the title and material; one native scroll view
     /// keeps long sections usable without nesting two scroll regions.
     private func embeddedPanel(size: CGSize) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DS.Space.medium) {
             Group {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
                 else { sectionNavigation }
@@ -206,14 +206,14 @@ struct MenuPanelView: View {
     }
 
     private var navigablePanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
             UpdateBanner()
                 .reportHeight($updateBannerHeight)
             header
             sectionNavigation
 
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: DS.Space.medium) {
                     section(for: activeSection, collapsible: false)
                 }
                 .frame(width: 308)
@@ -222,13 +222,13 @@ struct MenuPanelView: View {
 
             footer
         }
-        .padding(12)
+        .padding(DS.Space.medium)
         .frame(width: 332, height: navigablePanelHeight)
         .panelGlassSurface()
     }
 
     private var metricPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
             UpdateBanner()
                 .reportHeight($updateBannerHeight)
             header
@@ -244,7 +244,7 @@ struct MenuPanelView: View {
 
             footer
         }
-        .padding(12)
+        .padding(DS.Space.medium)
         .frame(width: 332, height: metricPanelHeight)
         .panelGlassSurface()
     }
@@ -370,7 +370,7 @@ struct MenuPanelView: View {
     }
 
     private var sectionNavigation: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: DS.Space.micro) {
             ForEach(visibleSections) { id in
                 let isActive = activeSection == id
                 Button {
@@ -378,16 +378,16 @@ struct MenuPanelView: View {
                     focusedSection = id
                 } label: {
                     Image(systemName: id.symbolName)
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(DS.Font.rowIcon)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .focused($focusedSection, equals: id)
                 .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.secondary.opacity(0.86))
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous)
                         .fill(isActive ? navigationActiveFill : Color.clear)
                 )
                 .help(id.title(l10n.s))
@@ -397,7 +397,7 @@ struct MenuPanelView: View {
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(DS.Space.xxSmall)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
@@ -414,14 +414,14 @@ struct MenuPanelView: View {
     }
 
     private func metricNavigationHeader(_ kind: MetricDetailKind) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             Button {
                 selectedMetric = nil
                 selectedSection = kind.panelSection
                 MenuPanelFocus.shared.clearMetricFocus()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DS.Font.panelFloorEmphasis)
                     .frame(width: 24, height: 24)
                     .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
@@ -437,7 +437,7 @@ struct MenuPanelView: View {
             )
 
             Label(kind.title(l10n.s), systemImage: kind.symbolName)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(DS.Font.panelTitle)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -457,7 +457,7 @@ struct MenuPanelView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             footerButton(l10n.s.panelSettings,
                          systemImage: "gearshape",
                          horizontalPadding: 7) {
@@ -475,7 +475,7 @@ struct MenuPanelView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 30)
-        .padding(.top, 4)
+        .padding(.top, DS.Space.xxSmall)
     }
 
     private func footerButton(_ title: String, systemImage: String,
@@ -483,7 +483,7 @@ struct MenuPanelView: View {
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 11, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .minimumScaleFactor(0.78)
@@ -518,9 +518,9 @@ private struct MenuPanelHeader: View {
             if AppInfo.isBeta {
                 HStack {
                     Text(l10n.s.betaBadgeLabel.uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .padding(.horizontal, DS.Space.xSmall)
+                        .padding(.vertical, DS.Space.micro)
                         .background(Color.orange.opacity(0.18))
                         .foregroundStyle(.orange)
                         .clipShape(Capsule())
@@ -531,9 +531,9 @@ private struct MenuPanelHeader: View {
                         appDelegate()?.openFeedbackWindow()
                     } label: {
                         Image(systemName: "bubble.left.and.text.bubble.right")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(DS.Font.sectionHeader)
                             .foregroundStyle(.secondary)
-                            .padding(4)
+                            .padding(DS.Space.xxSmall)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -542,7 +542,7 @@ private struct MenuPanelHeader: View {
             }
         }
         .frame(height: 28)
-        .padding(.vertical, 4)
+        .padding(.vertical, DS.Space.xxSmall)
         .frame(maxWidth: .infinity)
     }
 
@@ -1253,7 +1253,7 @@ struct QuickControlsSection: View {
         PanelSection(.controls, title: l10n.s.quickControlsSection, collapsible: collapsible,
                      supportsEditing: true,
                      resetAction: resetPanelDefaults) { editing in
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
                 ForEach(ControlCategory.allCases) { category in
                     categoryView(category, editing: editing)
                 }
@@ -1295,18 +1295,18 @@ struct QuickControlsSection: View {
                 setExpanded(category, !isExpanded(category))
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.xSmall) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(editing || isExpanded(category) ? 90 : 0))
                 Text(title(for: category).uppercased())
-                    .font(.system(size: 10, weight: .bold))
+                    .font(DS.Font.section)
                     .foregroundStyle(.secondary)
                     .tracking(0.5)
                 Spacer(minLength: 0)
                 Text("\(enabledCount)/\(categoryItems.count)")
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .font(DS.Font.resultRowValue)
                     .foregroundStyle(enabledCount > 0 ? Color.accentColor : Color.secondary)
                     .monospacedDigit()
             }
@@ -1968,13 +1968,13 @@ struct QuickControlsSection: View {
         Stepper(value: keyDebounceWindowBinding,
                 in: Defaults.allowedKeyboardDebounceWindowRange,
                 step: Defaults.keyboardDebounceWindowStep) {
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.xSmall) {
                 Text(l10n.s.keyDebounceGlobalWindow)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Text("\(Defaults.sanitizedKeyboardDebounceWindow(keyDebounceWindow)) ms")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -2015,10 +2015,10 @@ struct QuickControlsSection: View {
     }
 
     private var switcherIconRowOption: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             let title = String(format: l10n.s.switcherIconRowMode, switcherShortcutDisplayString)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2153,7 +2153,7 @@ struct UtilityActionButton: View {
         if let accessoryTitle, let accessoryAction {
             Button(action: accessoryAction) {
                 Label(accessoryTitle, systemImage: accessorySystemImage ?? "clock")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(DS.Font.panelFloorEmphasis)
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
@@ -2166,13 +2166,13 @@ struct UtilityActionButton: View {
                 PanelDragHandle()
             }
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(DS.Font.cardTitle)
                 .foregroundStyle(iconColor)
                 .frame(width: PanelRowMetrics.iconWidth)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(DS.Font.panelTitle)
                         .foregroundStyle(isHiddenInEditor ? Color.secondary : Color.primary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2182,7 +2182,7 @@ struct UtilityActionButton: View {
                 }
                 if showsCaption {
                     Text(caption)
-                        .font(.system(size: 10))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(captionColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -2196,10 +2196,10 @@ struct UtilityActionButton: View {
             } else {
                 if let shortcutHint {
                     Text(shortcutHint)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
+                        .padding(.vertical, DS.Space.micro)
                         .background(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(Color.primary.opacity(0.06))
@@ -2207,7 +2207,7 @@ struct UtilityActionButton: View {
                 }
                 if showChevron {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -2219,7 +2219,7 @@ struct UtilityActionButton: View {
             permissionAction?()
         } label: {
             Label(permissionButtonTitle ?? "", systemImage: "hand.raised.fill")
-                .font(.system(size: 10, weight: .semibold))
+                .font(DS.Font.panelFloorEmphasis)
         }
         .buttonStyle(.bordered)
         .controlSize(.mini)
@@ -2280,13 +2280,13 @@ struct PanelToggleRow: View {
                 PanelDragHandle()
             }
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(DS.Font.cardTitle)
                 .foregroundStyle(iconColor)
                 .frame(width: PanelRowMetrics.iconWidth)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
                 HStack(spacing: 5) {
                     Text(title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(DS.Font.panelTitle)
                         .foregroundStyle(isHiddenInEditor ? Color.secondary : Color.primary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2296,13 +2296,13 @@ struct PanelToggleRow: View {
                 }
                 if showsCaption {
                     Text(caption)
-                        .font(.system(size: 10))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(captionColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if isActive, let activeText {
                     Label(activeText, systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(DS.Font.sectionHeader)
                         .foregroundStyle(.green)
                         .lineLimit(1)
                 }
@@ -2311,7 +2311,7 @@ struct PanelToggleRow: View {
                         permissionAction()
                     } label: {
                         Label(permissionButtonTitle ?? "", systemImage: "hand.raised.fill")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(DS.Font.panelFloorEmphasis)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -2321,7 +2321,7 @@ struct PanelToggleRow: View {
                         accessoryAction()
                     } label: {
                         Label(accessoryTitle, systemImage: "arrow.up.forward.square")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(DS.Font.panelFloorEmphasis)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -2425,10 +2425,10 @@ struct PanelRowHighlight: View {
     @Environment(\.notchPresentation) private var notchPresentation
 
     var body: some View {
-        RoundedRectangle(cornerRadius: notchPresentation ? 14 : 7, style: .continuous)
+        RoundedRectangle(cornerRadius: notchPresentation ? DS.Radius.card : 7, style: .continuous)
             .fill((notchPresentation ? Color.white : Color.primary)
                 .opacity(isVisible ? (notchPresentation ? 0.08 : 0.06) : 0))
-            .padding(notchPresentation ? 4 : 3)
+            .padding(notchPresentation ? DS.Space.xxSmall : 3)
     }
 }
 
@@ -2480,7 +2480,7 @@ struct PanelBetaBadge: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .bold))
+            .font(DS.Font.panelFloorEmphasis)
             .tracking(0.4)
             .foregroundStyle(.orange)
             .padding(.horizontal, 5)
@@ -2643,31 +2643,31 @@ struct UpdateBanner: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 16))
+                        .font(DS.Font.cardTitle)
                         .foregroundStyle(.white)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(l10n.s.updateBannerTitle)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(DS.Font.panelTitle)
                             .foregroundStyle(.white)
                         // The title above already says an update is waiting,
                         // so this line carries the version instead of saying
                         // the same words a second time.
                         Text("\(l10n.s.versionPrefix) \(version)")
-                            .font(.system(size: 10.5))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer()
                     Text(l10n.s.updateBannerAction)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(tintColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, DS.Space.rowIconGap)
+                        .padding(.vertical, DS.Space.xxSmall)
                         .background(Capsule().fill(.white))
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.medium)
                 .padding(.vertical, 9)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
                         .fill(tintColor)
                 )
             }
@@ -2684,26 +2684,26 @@ struct UpdateBanner: View {
     /// With a known fraction the row shows a real bar and percentage; while
     /// the size is unknown (or for the install step) it keeps the spinner.
     private func progressRow(_ text: String, fraction: Double? = nil) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             if fraction == nil {
                 ProgressView().controlSize(.small)
             }
-            Text(text).font(.system(size: 11.5, weight: .medium))
+            Text(text).font(DS.Font.sectionHeader)
             if let fraction {
                 ProgressView(value: fraction)
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
                 Text("\(Int(fraction * 100))%")
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    .font(DS.Font.sectionHeader.monospacedDigit())
                     .foregroundStyle(.secondary)
             } else {
                 Spacer()
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DS.Space.medium)
         .padding(.vertical, 9)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
                 .fill(Color.primary.opacity(0.06))
         )
     }
@@ -2750,7 +2750,7 @@ struct KeepAwakeCard: View {
         // The collapsible header supplies the "Keep awake" title, so the card's
         // first row is just the live status and the on/off switch.
         PanelSection(.keepAwake, title: l10n.s.keepAwakeTitle, collapsible: collapsible) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
                 HStack {
                     if awake.isActive, awake.endDate != nil {
                         // Beside the extend chips a narrow panel has no room for the
@@ -2761,7 +2761,7 @@ struct KeepAwakeCard: View {
                             Color.clear.frame(width: 0, height: 0)
                         }
                         Spacer(minLength: 4)
-                        HStack(spacing: 4) {
+                        HStack(spacing: DS.Space.xxSmall) {
                             ForEach([15, 30, 60], id: \.self) { minutes in
                                 Button("+" + DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language)) {
                                     awake.extend(minutes: minutes)
@@ -2786,15 +2786,15 @@ struct KeepAwakeCard: View {
                 // The menu bar panel is narrower than the island, so the row
                 // folds into two rows of four when a single row would truncate.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xxSmall) {
                         ForEach(DurationPicker.choices, id: \.self, content: durationChip)
                         untilChip
                     }
-                    VStack(spacing: 4) {
-                        HStack(spacing: 4) {
+                    VStack(spacing: DS.Space.xxSmall) {
+                        HStack(spacing: DS.Space.xxSmall) {
                             ForEach(DurationPicker.choices.prefix(4), id: \.self, content: durationChip)
                         }
-                        HStack(spacing: 4) {
+                        HStack(spacing: DS.Space.xxSmall) {
                             ForEach(DurationPicker.choices.dropFirst(4), id: \.self, content: durationChip)
                             untilChip
                         }
@@ -2808,11 +2808,11 @@ struct KeepAwakeCard: View {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     if let percent = awake.batteryProtectionPercent() {
                         Label(batteryNote(percent), systemImage: "battery.25percent")
-                            .font(.system(size: 10))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.orange)
                     } else {
                         Text(chipHint)
-                            .font(.system(size: 10))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -2838,17 +2838,17 @@ struct KeepAwakeCard: View {
     }
 
     private var optionsDisclosure: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             Button {
                 optionsExpanded.toggle()
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: optionsExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.secondary)
                         .frame(width: 12)
                     Text(l10n.s.keepAwakeOptions)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                 }
@@ -2857,7 +2857,7 @@ struct KeepAwakeCard: View {
             .buttonStyle(.plain)
 
             if optionsExpanded {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: DS.Space.small) {
                     KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
                                         tintValue: $keepAwakeIconTint,
                                         compact: true)
@@ -2901,17 +2901,17 @@ struct KeepAwakeCard: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "bolt.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.secondary)
                         .frame(width: 15)
                     Text(automationStrings.automationSection)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(DS.Font.sectionHeader)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     automationSummaryBadges
                     Image(systemName: automationExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.tertiary)
                 }
                 .contentShape(Rectangle())
@@ -2919,7 +2919,7 @@ struct KeepAwakeCard: View {
             .buttonStyle(.plain)
 
             if automationExpanded {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: DS.Space.small) {
                     KeepAwakeAutomationEditor(compact: true)
                     compactOptionToggle(
                         icon: "lock.fill",
@@ -2939,10 +2939,10 @@ struct KeepAwakeCard: View {
            !keepAwakeRunningApps,
            !keepAwakePauseWhenLocked {
             Text(automationStrings.automationOff)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .foregroundStyle(.tertiary)
         } else {
-            HStack(spacing: 4) {
+            HStack(spacing: DS.Space.xxSmall) {
                 if keepAwakeExternalDisplay {
                     automationSystemBadge("display")
                 }
@@ -2961,7 +2961,7 @@ struct KeepAwakeCard: View {
 
     private func automationSystemBadge(_ icon: String) -> some View {
         Image(systemName: icon)
-            .font(.system(size: 11, weight: .semibold))
+            .font(DS.Font.panelFloorEmphasis)
             .foregroundStyle(Color.accentColor)
             .frame(width: 17, height: 17)
             .background(Circle().fill(Color.accentColor.opacity(0.12)))
@@ -2974,11 +2974,11 @@ struct KeepAwakeCard: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .foregroundStyle(.secondary)
                     .frame(width: 15)
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -2989,7 +2989,7 @@ struct KeepAwakeCard: View {
             }
             if let errorText {
                 Text(errorText)
-                    .font(.system(size: 11.5))
+                    .font(DS.Font.footnote)
                     .foregroundStyle(.red)
                     .padding(.leading, 22)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2998,9 +2998,9 @@ struct KeepAwakeCard: View {
     }
 
     private var mouseJiggleIntervalRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             Text(l10n.s.keepAwakeMouseJiggleInterval)
-                .font(.system(size: 11))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             KeepAwakeMouseJiggleIntervalPicker(selection: $keepAwakeMouseJiggleInterval)
@@ -3034,7 +3034,7 @@ struct KeepAwakeCard: View {
                 Text(l10n.s.keepAwakeNormalRules)
             }
         }
-        .font(.system(size: 11))
+        .font(DS.Font.panelFloor)
         .foregroundStyle(.secondary)
     }
 
@@ -3187,10 +3187,10 @@ struct KeepAwakeCard: View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 12))
+                    .font(DS.Font.panelBody)
                 if let caption {
                     Text(caption)
-                        .font(.system(size: 10))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(captionIsError ? Color.red : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -3254,11 +3254,11 @@ struct KeepAwakeChipStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11, weight: .medium))
+            .font(DS.Font.sectionHeader)
             .monospacedDigit()
             .lineLimit(1)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DS.Space.small)
             .frame(minHeight: 22)
             .frame(maxWidth: .infinity)
             .background(Capsule().fill(isSelected

@@ -14,12 +14,12 @@ struct GeneralToolSettings: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 switch anchor {
                 case .panelConfiguration:
                     SettingsCard(title: l10n.s.menuBarSection) {
                         Text(text.panelIntro)
-                            .font(.callout)
+                            .font(DS.Font.panelBody)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         PanelLayoutEditor()
@@ -80,13 +80,13 @@ private struct MenuBarIconSymbolRow: View {
     var body: some View {
         let name = Defaults.sanitizedMenuBarIconSymbol(savedName)
         let otherName = name.isEmpty || Self.symbols.contains(name) ? "" : name
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             SettingsRow(symbol: nil, title: text.menuBarIconTitle, caption: text.menuBarIconCaption) {
                 EmptyView()
             }
             // Eager, so the cell the name popover hangs from is never
             // released while the page scrolls.
-            FlowLayoutLite(spacing: 6) {
+            FlowLayoutLite(spacing: DS.Space.xSmall) {
                 cell(selected: name.isEmpty) {
                     savedName = ""
                 } label: {
@@ -172,10 +172,10 @@ private struct MenuBarIconNameField: View {
 
     var body: some View {
         let name = Defaults.sanitizedMenuBarIconSymbol(draft)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             Text(text.menuBarIconOther)
-                .font(.headline)
-            HStack(spacing: 6) {
+                .font(DS.Font.cardTitle)
+            HStack(spacing: DS.Space.xSmall) {
                 TextField(text.menuBarIconOther, text: $draft, prompt: Text(verbatim: "bolt.fill"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -198,17 +198,17 @@ private struct MenuBarIconNameField: View {
                 .accessibilityHidden(draft.isEmpty)
             }
             Text(text.menuBarIconOtherCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !name.isEmpty, BlackHoleGlyph.customMark(named: name) == nil {
                 Text(text.menuBarIconUnknown)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
+        .padding(DS.Space.large)
         .frame(width: 280)
         .onAppear {
             openingName = BlackHoleGlyph.chosenSymbolName
@@ -251,12 +251,12 @@ private struct MusicBlockingSettings: View {
                         .padding(.leading, settingsRowTextInset)
                 } else if !musicBlocker.isMonitoring {
                     Text(l10n.s.musicBlockUnavailable)
-                        .font(.caption)
+                        .font(DS.Font.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, settingsRowTextInset)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     Text(l10n.s.musicBlockReplacementLabel)
                     Spacer()
                     Text(replacementName)
@@ -280,7 +280,7 @@ private struct MusicBlockingSettings: View {
                 }
                 if replacementRejected {
                     Text(l10n.s.musicBlockReplacementBlocked)
-                        .font(.caption)
+                        .font(DS.Font.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, settingsRowTextInset)

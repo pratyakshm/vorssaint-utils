@@ -53,7 +53,7 @@ struct NotchAgentsView: View {
             if !usage.snapshot.loaded && codexAccounts.isEmpty {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(text.loading).font(DS.Font.panelFloor).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if providers.isEmpty {
@@ -178,7 +178,7 @@ private struct NotchAgentChip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9, weight: .semibold))
+            .font(DS.Font.badge)
             .foregroundStyle(tint.opacity(0.9))
             .lineLimit(1)
             .padding(.horizontal, 5)
@@ -204,17 +204,17 @@ private struct NotchAgentLimitReading: View {
                 if let countdown {
                     Label(countdown, systemImage: "arrow.clockwise")
                         .labelStyle(NotchAgentInlineLabel())
-                        .font(.system(size: 9.5))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.secondary)
                         .fixedSize()
                         .accessibilityIdentifier("notch.agentLimitCountdown")
                 }
-                Spacer(minLength: 2)
+                Spacer(minLength: DS.Space.micro)
                 reading
             }
             HStack(spacing: 5) {
                 heading.minimumScaleFactor(0.8)
-                Spacer(minLength: 2)
+                Spacer(minLength: DS.Space.micro)
                 reading
             }
         }
@@ -222,14 +222,14 @@ private struct NotchAgentLimitReading: View {
 
     private var heading: some View {
         Text(title)
-            .font(.system(size: 10, weight: .medium))
+            .font(DS.Font.sectionHeader)
             .foregroundStyle(.white.opacity(0.85))
             .lineLimit(1)
     }
 
     private var reading: some View {
         Text(share)
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .font(DS.Font.resultRowValue)
             .monospacedDigit()
             .foregroundStyle(tint)
             .fixedSize()
@@ -283,11 +283,11 @@ private struct NotchAgentLimitsCard: View {
     var body: some View {
         let windows = windows
         NotchAgentCardChrome {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 NotchAgentCardHeader(title: (account?.name ?? accountName).map { provider.displayName + " · " + $0 }
                                         ?? provider.displayName,
                                      symbol: provider.symbol, tint: provider.tint, provider: provider) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xxSmall) {
                         if let account {
                             if let plan = account.plan { NotchAgentChip(text: plan, tint: provider.tint) }
                             // A check waiting its turn shows as one under way.
@@ -295,7 +295,7 @@ private struct NotchAgentLimitsCard: View {
                                 ProgressView().controlSize(.mini).scaleEffect(0.65).frame(width: 12, height: 12)
                             } else {
                                 Button(action: account.refresh) {
-                                    Image(systemName: "arrow.clockwise").font(.system(size: 10))
+                                    Image(systemName: "arrow.clockwise").font(DS.Font.panelFloor)
                                 }
                                 .buttonStyle(.plain)
                                 .help(account.checkLabel)
@@ -315,13 +315,13 @@ private struct NotchAgentLimitsCard: View {
                         updated: limits.map { text.updated($0.observedAt.formatted(
                             .relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))) })
                     if let placeholder = notes.placeholder {
-                        Text(placeholder).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(placeholder).font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(2)
                     }
                     if !windows.isEmpty { meters(windows) }
                     // What went wrong since the reading shown, or how old it is.
                     if let note = notes.caption {
                         Text(note)
-                            .font(.system(size: 8.5))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(account.failure == nil && !stale ? Color.secondary : Color.orange)
                             .lineLimit(1)
                     }
@@ -348,7 +348,7 @@ private struct NotchAgentLimitsCard: View {
         if let observed = limits?.observedAt, now.timeIntervalSince(observed) > 600 {
             Text(text.updated(observed.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)
                 .locale(locale))))
-                .font(.system(size: 9.5))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
         }
@@ -364,7 +364,7 @@ private struct NotchAgentLimitsCard: View {
         let reset = AgentLimitSupport.displayedReset(window, now: now).map {
             (window.estimatedResetsAt == nil ? "" : "≈ ") + countdown(to: $0)
         }
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: DS.Space.micro) {
             NotchAgentLimitReading(title: label(window),
                                   share: NotchAgentSupport.limitShare(window, display: display, text: text),
                                   countdown: reset, tint: tint == provider.tint ? Color.white : tint)
@@ -412,18 +412,18 @@ private struct NotchAgentLimitsCard: View {
         if provider == .claude, let block = snapshot.claudeBlock {
             let length = block.end.timeIntervalSince(block.start)
             let amount = AgentFormat.cost(block.totals)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
                 HStack(spacing: 5) {
                     Text(text.session)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(DS.Font.sectionHeader)
                         .foregroundStyle(.white.opacity(0.85))
                     Label(countdown(to: block.end), systemImage: "arrow.clockwise")
                         .labelStyle(NotchAgentInlineLabel())
-                        .font(.system(size: 9.5))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 2)
+                    Spacer(minLength: DS.Space.micro)
                     Text(amount)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(DS.Font.resultRowValue)
                         .monospacedDigit()
                         .accessibilityLabel(text.costDescription(amount, partial: block.totals.hasPartialCost))
                 }
@@ -433,7 +433,7 @@ private struct NotchAgentLimitsCard: View {
             .help(text.costDescription(text.estimated, partial: block.totals.hasPartialCost))
             setUpLimits
         } else if provider == .claude {
-            Text(text.noSession).font(.system(size: 10.5)).foregroundStyle(.secondary)
+            Text(text.noSession).font(DS.Font.panelFloor).foregroundStyle(.secondary)
             setUpLimits
         } else if provider == .opencode {
             let todayUsage = snapshot.usage(.today).byProvider[.opencode]
@@ -442,22 +442,22 @@ private struct NotchAgentLimitsCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
                         Text(text.period(.today))
-                            .font(.system(size: 10, weight: .medium))
+                            .font(DS.Font.sectionHeader)
                             .foregroundStyle(.white.opacity(0.85))
-                        Spacer(minLength: 2)
+                        Spacer(minLength: DS.Space.micro)
                         Text(amount)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .font(DS.Font.resultRowValue)
                             .monospacedDigit()
                             .accessibilityLabel(text.costDescription(amount, partial: todayUsage.hasPartialCost))
                     }
                     .help(todayUsage.hasPartialCost ? text.partialCostNote : text.valueNote)
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xxSmall) {
                         Text(AgentFormat.tokens(todayUsage.tokens.total))
-                            .font(.system(size: 9.5))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.secondary)
                         if let rate = todayUsage.tokens.cacheHitRate, rate > 0 {
                             Text("· " + text.cached(AgentFormat.percent(rate)))
-                                .font(.system(size: 9.5))
+                                .font(DS.Font.panelFloor)
                                 .foregroundStyle(.tertiary)
                         }
                         Spacer()
@@ -465,11 +465,11 @@ private struct NotchAgentLimitsCard: View {
                     }
                 }
             } else {
-                Text(text.noSession).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                Text(text.noSession).font(DS.Font.panelFloor).foregroundStyle(.secondary)
                 lastUsed
             }
         } else {
-            Text(text.waitingForLimits).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
+            Text(text.waitingForLimits).font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(2)
             lastUsed
         }
     }
@@ -482,7 +482,7 @@ private struct NotchAgentLimitsCard: View {
         } label: {
             Label(text.claudeLimitsHint, systemImage: "arrow.up.forward")
                 .labelStyle(NotchAgentInlineLabel())
-                .font(.system(size: 9.5, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .foregroundStyle(provider.tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -494,7 +494,7 @@ private struct NotchAgentLimitsCard: View {
     @ViewBuilder private var lastUsed: some View {
         if let last = snapshot.lastActivity[provider] {
             Text(last.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale)))
-                .font(.system(size: 9.5))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(.tertiary)
         }
     }
@@ -503,7 +503,7 @@ private struct NotchAgentLimitsCard: View {
 /// A glyph and its words, closer together than a stock label.
 private struct NotchAgentInlineLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: DS.Space.micro) {
             configuration.icon.imageScale(.small)
             configuration.title
         }
@@ -537,7 +537,7 @@ private struct NotchAgentSpendCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(text.apiValue)
-                        .font(.system(size: 9.5))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -548,7 +548,7 @@ private struct NotchAgentSpendCard: View {
                 .help(partial ? text.partialCostNote : text.valueNote)
                 split(usage)
                 Text(footer(usage))
-                    .font(.system(size: 10))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -619,7 +619,7 @@ private struct NotchAgentLiveCard: View {
             VStack(alignment: .leading, spacing: 7) {
                 NotchAgentCardHeader(title: text.liveCard, symbol: NotchAgentCard.live.symbol,
                                      tint: live.first?.provider.tint ?? .secondary) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xxSmall) {
                         if live.count > 2 { NotchAgentChip(text: "+\(live.count - 2)") }
                         if let first = live.first { NotchAgentPulse(tint: first.provider.tint, size: 5) }
                     }
@@ -641,15 +641,15 @@ private struct NotchAgentLiveCard: View {
 
     private func row(_ session: AgentLiveSession, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
+            HStack(spacing: DS.Space.xxSmall) {
                 NotchAgentGlyph(provider: session.provider, size: 9)
                 Text(session.project.isEmpty ? session.provider.displayName : session.project)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DS.Font.panelFloorEmphasis)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: 4)
+                Spacer(minLength: DS.Space.xxSmall)
                 Text(AgentFormat.clock(now.timeIntervalSince(session.started)))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .monospacedDigit()
                     .foregroundStyle(session.provider.tint)
             }
@@ -661,7 +661,7 @@ private struct NotchAgentLiveCard: View {
                       session.tokens.output > 0 ? text.written(AgentFormat.tokens(session.tokens.output)) : "",
                       session.cost > 0 ? AgentFormat.cost(session.cost) : ""]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.system(size: 9.5))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -673,12 +673,12 @@ private struct NotchAgentLiveCard: View {
     private func idleRow(_ provider: AgentProvider) -> some View {
         HStack(spacing: 5) {
             NotchAgentGlyph(provider: provider, size: 9, working: false)
-            Text(provider.displayName).font(.system(size: 10.5, weight: .medium))
-            Spacer(minLength: 4)
+            Text(provider.displayName).font(DS.Font.sectionHeader)
+            Spacer(minLength: DS.Space.xxSmall)
             Text(snapshot.lastActivity[provider].map {
                 $0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))
             } ?? text.idle)
-                .font(.system(size: 9.5))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -703,10 +703,10 @@ private struct NotchAgentTrendCard: View {
         let byCost = snapshot.usage(period).fullyPriced
         let caption = self.caption(byCost: byCost)
         NotchAgentCardChrome {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 NotchAgentCardHeader(title: text.trendCard, symbol: NotchAgentCard.trend.symbol) {
                     Text(caption.reading)
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(DS.Font.sectionHeader)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -752,7 +752,7 @@ private struct NotchAgentTrendCard: View {
                 }
             } else {
                 ForEach(Array(marks.enumerated()), id: \.offset) { position, index in
-                    if position > 0 { Spacer(minLength: 4) }
+                    if position > 0 { Spacer(minLength: DS.Space.xxSmall) }
                     Text(label(buckets[index].start, long: false))
                 }
             }
@@ -777,10 +777,10 @@ private struct NotchAgentShareCard: View {
         let shown = Array(shares.prefix(3))
         let peak = max(shown.map { $0.totals.weight(byCost: byCost) }.max() ?? 0, .leastNonzeroMagnitude)
         NotchAgentCardChrome {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 NotchAgentCardHeader(title: title, symbol: symbol)
                 if shown.isEmpty {
-                    Text(text.noActivity).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Text(text.noActivity).font(DS.Font.panelFloor).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: 5) {
                         ForEach(shown) { share in row(share, peak: peak) }
@@ -797,9 +797,9 @@ private struct NotchAgentShareCard: View {
         let amount = AgentFormat.cost(share.totals)
         let reading = text.costDescription([share.name, text.tokens(tokens), amount].joined(separator: " · "),
                                            partial: share.totals.hasPartialCost)
-        return HStack(spacing: 6) {
+        return HStack(spacing: DS.Space.xSmall) {
             Text(share.name)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -808,7 +808,7 @@ private struct NotchAgentShareCard: View {
                 .frame(width: max(3, 44 * weight / peak), height: 4)
                 .frame(width: 44, alignment: .leading)
             Text(byCost ? amount : tokens)
-                .font(.system(size: 10, weight: .medium))
+                .font(DS.Font.sectionHeader)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 40, alignment: .trailing)
@@ -845,12 +845,12 @@ private struct NotchAgentActivityCard: View {
         let total = snapshot.historyTotal
         let byCost = total.unpriced == 0
         NotchAgentCardChrome {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 NotchAgentCardHeader(title: text.activityCard, symbol: NotchAgentCard.activity.symbol) {
                     if streak > 1 {
                         Label("\(streak)", systemImage: "flame.fill")
                             .labelStyle(NotchAgentInlineLabel())
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(DS.Font.panelFloorEmphasis)
                             .foregroundStyle(.orange)
                             .help(text.streak)
                             .accessibilityLabel(text.streak)
@@ -859,7 +859,7 @@ private struct NotchAgentActivityCard: View {
                 }
                 GeometryReader { proxy in
                     let map = NotchAgentHeatmap.width(height: proxy.size.height, days: snapshot.days)
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: DS.Space.rowGap) {
                         NotchAgentHeatmap(days: snapshot.days, byCost: byCost, hovered: $hovered)
                             .frame(width: map, height: proxy.size.height)
                         figures(total: total, byCost: byCost)
@@ -879,7 +879,7 @@ private struct NotchAgentActivityCard: View {
         let pointed = hovered.flatMap { date in snapshot.days.first { $0.start == date } }
         let partial = byCost && total.hasPartialCost
         let amount = value(total, byCost: byCost, partial: partial)
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: DS.Space.micro) {
             Text(amount)
                 .font(.system(size: 17, weight: .medium, design: .rounded))
                 .monospacedDigit()
@@ -887,8 +887,8 @@ private struct NotchAgentActivityCard: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityLabel(text.costDescription(amount, partial: partial))
             Text(AgentFormat.span(days: snapshot.days.count, locale: locale))
-                .font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 4)
+                .font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: DS.Space.xxSmall)
             figure(text.activeDays, "\(activeDays)")
             if let day = pointed ?? busiest {
                 let dayPartial = byCost && day.total.hasPartialCost
@@ -900,13 +900,13 @@ private struct NotchAgentActivityCard: View {
     }
 
     private func figure(_ label: String, _ value: String, partial: Bool = false) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.xSmall) {
             Text(label).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 4)
+            Spacer(minLength: DS.Space.xxSmall)
             Text(value).monospacedDigit().lineLimit(1)
                 .accessibilityLabel(text.costDescription(value, partial: partial))
         }
-        .font(.system(size: 10, weight: .medium))
+        .font(DS.Font.sectionHeader)
         .minimumScaleFactor(0.85)
     }
 
@@ -939,7 +939,7 @@ private struct NotchAgentResetsCard: View {
 
     var body: some View {
         NotchAgentCardChrome {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 NotchAgentCardHeader(title: text.resetsCard, symbol: NotchAgentCard.resets.symbol, tint: tint,
                                      provider: .codex) {
                     if let summary = resets.summary, summary.available > 0 {
@@ -950,7 +950,7 @@ private struct NotchAgentResetsCard: View {
                 }
                 if showsDefaultAccount {
                     Text("Codex · " + FeatureStrings.codexAccounts(l10n.language).defaultAccount)
-                        .font(.system(size: 8.5)).foregroundStyle(.secondary).lineLimit(1)
+                        .font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(1)
                 }
                 content
             }
@@ -980,7 +980,7 @@ private struct NotchAgentResetsCard: View {
                 // Trying again repeats the same use, which never spends a second reset.
                 VStack(alignment: .leading, spacing: 0) {
                     outcome(nil)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: DS.Space.xxSmall)
                     useButton
                 }
             } else {
@@ -1020,8 +1020,8 @@ private struct NotchAgentResetsCard: View {
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 6) { buttons() }
+            Spacer(minLength: DS.Space.xxSmall)
+            HStack(spacing: DS.Space.xSmall) { buttons() }
         }
     }
 
@@ -1054,11 +1054,11 @@ private struct NotchAgentResetsCard: View {
     }
 
     private func line(_ message: String, symbol: String? = nil, tint: Color = .secondary) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxSmall) {
             if let symbol { Image(systemName: symbol).foregroundStyle(tint) }
             Text(message).foregroundStyle(symbol == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.9)))
         }
-        .font(.system(size: 10.5, weight: .medium))
+        .font(DS.Font.sectionHeader)
         .lineLimit(2)
         .minimumScaleFactor(0.85)
         .fixedSize(horizontal: false, vertical: true)
@@ -1072,7 +1072,7 @@ private struct NotchAgentResetsCard: View {
                 // A narrow island shrinks a long label before cutting it.
                 Text(title).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(DS.Font.panelFloorEmphasis)
             .foregroundStyle(prominent ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.85)))
             .padding(.horizontal, 9)
             .frame(height: 20)

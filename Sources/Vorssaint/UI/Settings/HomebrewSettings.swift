@@ -18,8 +18,8 @@ struct HomebrewSettings: View {
     var body: some View {
         VStack(spacing: 0) {
             pageHeader
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, DS.Space.large)
+                .padding(.vertical, DS.Space.medium)
             Divider()
             Group {
                 if homebrew.brewPath == nil {
@@ -61,9 +61,9 @@ struct HomebrewSettings: View {
     }
 
     private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
             Label(l10n.s.homebrewName, systemImage: "shippingbox")
-                .font(.system(size: 14, weight: .semibold))
+                .font(DS.Font.cardTitle)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -71,13 +71,13 @@ struct HomebrewSettings: View {
     private var content: some View {
         VStack(spacing: 0) {
             toolbar
-                .padding([.horizontal, .top], 16)
-                .padding(.bottom, 12)
+                .padding([.horizontal, .top], DS.Space.large)
+                .padding(.bottom, DS.Space.medium)
             if !homebrew.isShellConfigured {
                 Divider()
                 shellSetupBanner
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, DS.Space.large)
+                    .padding(.vertical, DS.Space.rowIconGap)
             }
             Divider()
             HStack(spacing: 0) {
@@ -96,19 +96,19 @@ struct HomebrewSettings: View {
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: 9) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     searchField
                     packageKindPicker
                     searchButton
                     refreshButton
                     updateHomebrewButton
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: DS.Space.small) {
+                    HStack(spacing: DS.Space.small) {
                         searchField
                         packageKindPicker
                     }
-                    HStack(spacing: 8) {
+                    HStack(spacing: DS.Space.small) {
                         searchButton
                         refreshButton
                         updateHomebrewButton
@@ -117,7 +117,7 @@ struct HomebrewSettings: View {
                 }
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 Picker("", selection: $installedFilter) {
                     Text("\(l10n.s.homebrewAll) \(homebrew.installed.count)").tag(HomebrewInstalledFilter.all)
                     Text("\(l10n.s.homebrewCasks) \(installedCaskCount)").tag(HomebrewInstalledFilter.cask)
@@ -130,7 +130,7 @@ struct HomebrewSettings: View {
             HStack {
                 Spacer(minLength: 0)
                 Toggle(l10n.s.homebrewGroupDependencies, isOn: $homebrewGroupDependencies)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .controlSize(.small)
             }
         }
@@ -190,13 +190,13 @@ struct HomebrewSettings: View {
                 ProgressView()
                     .controlSize(.mini)
                 Text(l10n.s.homebrewUpdates)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
             }
         } else if homebrew.outdatedCount > 0 {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 Label("\(l10n.s.homebrewUpdates) \(homebrew.outdatedCount)", systemImage: "arrow.up.circle.fill")
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.orange)
                 Button {
                     pendingAction = HomebrewPendingAction(action: .upgradeAll)
@@ -210,16 +210,16 @@ struct HomebrewSettings: View {
     }
 
     private var shellSetupBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: DS.Space.rowIconGap) {
             Image(systemName: "terminal")
-                .font(.system(size: 15, weight: .semibold))
+                .font(DS.Font.cardTitle)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                 Text(l10n.s.homebrewShellSetupTitle)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(DS.Font.panelTitle)
                 Text(homebrew.didOpenShellConfig ? l10n.s.homebrewShellSetupOpened : l10n.s.homebrewShellSetupBody)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -244,15 +244,15 @@ struct HomebrewSettings: View {
     private var packageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: DS.Space.rowGap) {
                     Color.clear
                         .frame(height: 0)
                         .id(Self.packageListTopID)
                     searchResultsSection
                     installedPackagesSection
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 12)
+                .padding(.horizontal, DS.Space.rowIconGap)
+                .padding(.vertical, DS.Space.medium)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onChange(of: homebrew.operationStatus?.result) { _, result in
@@ -271,7 +271,7 @@ struct HomebrewSettings: View {
             }
         } else if !homebrew.searchResults.isEmpty {
             packageSection(l10n.s.homebrewSearchResults, count: homebrew.searchResults.count) {
-                LazyVStack(alignment: .leading, spacing: 4) {
+                LazyVStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                     ForEach(homebrew.searchResults) { package in
                         packageRow(package)
                     }
@@ -295,11 +295,11 @@ struct HomebrewSettings: View {
             } else if folded.rows.isEmpty && folded.orphans.isEmpty {
                 packageMessage(l10n.s.homebrewNoPackages)
             } else {
-                LazyVStack(alignment: .leading, spacing: 4) {
+                LazyVStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                     ForEach(folded.rows) { package in
                         let dependencies = folded.dependencies[package.id] ?? []
                         let isExpanded = expandedPackageIDs.contains(package.id)
-                        HStack(spacing: 2) {
+                        HStack(spacing: DS.Space.micro) {
                             Button {
                                 if isExpanded {
                                     expandedPackageIDs.remove(package.id)
@@ -308,7 +308,7 @@ struct HomebrewSettings: View {
                                 }
                             } label: {
                                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(DS.Font.disclosure)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 12, height: 20)
                                     .contentShape(Rectangle())
@@ -336,7 +336,7 @@ struct HomebrewSettings: View {
         if !homebrew.isLoadingInstalled && !folded.orphans.isEmpty {
             packageSection(l10n.s.homebrewOrphans, count: folded.orphans.count) {
                 packageMessage(l10n.s.homebrewOrphansNote)
-                LazyVStack(alignment: .leading, spacing: 4) {
+                LazyVStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                     ForEach(folded.orphans) { package in
                         packageRow(package)
                     }
@@ -349,16 +349,16 @@ struct HomebrewSettings: View {
                                                count: Int? = nil,
                                                @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.xSmall) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DS.Font.section)
                     .foregroundStyle(.secondary)
                 if let count {
                     countBadge(count)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, DS.Space.xSmall)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,7 +366,7 @@ struct HomebrewSettings: View {
 
     private func countBadge(_ count: Int) -> some View {
         Text("\(count)")
-            .font(.system(size: 9, weight: .semibold, design: .rounded))
+            .font(DS.Font.badge)
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
@@ -375,51 +375,51 @@ struct HomebrewSettings: View {
     }
 
     private func loadingRow(_ text: String) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             ProgressView()
                 .controlSize(.small)
             Text(text)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, DS.Space.xSmall)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func packageMessage(_ text: String) -> some View {
         Text(text)
-            .font(.caption)
+            .font(DS.Font.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, DS.Space.xSmall)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func packageRow(_ package: HomebrewPackage, dependencyUpdates: Int = 0) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.small) {
             Button {
                 homebrew.select(package)
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     Image(systemName: package.kind == .formula ? "terminal" : "app")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(DS.Font.rowIcon)
                         .foregroundStyle(.secondary)
                         .frame(width: 16)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: DS.Space.micro) {
                         Text(package.displayName)
                             .font(.system(size: 12, weight: homebrew.selectedPackage?.id == package.id ? .semibold : .regular))
                             .lineLimit(1)
                         Text(package.versionText ?? package.name)
-                            .font(.system(size: 10))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     if dependencyUpdates > 0 {
                         Text(String(format: l10n.s.homebrewDependencyUpdatesFormat, dependencyUpdates))
-                            .font(.system(size: 10))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(.orange)
                             .lineLimit(1)
                     }
@@ -440,16 +440,16 @@ struct HomebrewSettings: View {
             } else if package.isInstalled {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                    .font(.system(size: 11))
+                    .font(DS.Font.panelFloor)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 6)
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, DS.Space.xSmall)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous)
                 .fill(homebrew.selectedPackage?.id == package.id ? Color.accentColor.opacity(0.12) : Color.clear)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
         .contextMenu {
             packageContextMenu(package)
         }
@@ -460,7 +460,7 @@ struct HomebrewSettings: View {
             pendingAction = HomebrewPendingAction(action: .upgrade, package: package)
         } label: {
             Image(systemName: "arrow.up.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(DS.Font.rowIcon)
                 .foregroundStyle(.orange)
                 .frame(width: 22, height: 20)
                 .contentShape(Rectangle())
@@ -507,7 +507,7 @@ struct HomebrewSettings: View {
     private var detailPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DS.Space.rowGap) {
                     if homebrew.isLoadingDetails {
                         ProgressView(l10n.s.homebrewLoading)
                     }
@@ -521,12 +521,12 @@ struct HomebrewSettings: View {
                     }
                     if let error = homebrew.errorMessage, !error.isEmpty {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
+                            .font(DS.Font.caption)
                             .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(16)
+                .padding(DS.Space.large)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             operationLog
@@ -534,8 +534,8 @@ struct HomebrewSettings: View {
     }
 
     private func packageDetail(_ package: HomebrewPackage) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.small) {
                 Text(package.displayName)
                     .font(.system(size: 18, weight: .semibold))
                     .lineLimit(2)
@@ -548,11 +548,11 @@ struct HomebrewSettings: View {
 
             if let desc = package.desc, !desc.isEmpty {
                 Text(desc)
-                    .font(.callout)
+                    .font(DS.Font.panelBody)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 detailRow(l10n.s.homebrewVersion,
                           package.update?.installedText.isEmpty == false
                             ? package.update?.installedText ?? "-"
@@ -569,9 +569,9 @@ struct HomebrewSettings: View {
                     Link(l10n.s.homebrewHomepage, destination: url)
                 }
             }
-            .font(.caption)
+            .font(DS.Font.caption)
 
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 if let status = activeStatus(for: package) {
                     Label(activeActionTitle(for: status), systemImage: "hourglass")
                         .foregroundStyle(.secondary)
@@ -607,20 +607,20 @@ struct HomebrewSettings: View {
         if let output = homebrew.operationOutput {
             Divider()
             HomebrewOperationOutputView(homebrew: homebrew, output: output, compact: false)
-                .padding(12)
+                .padding(DS.Space.medium)
         }
     }
 
     private var missingState: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DS.Space.medium) {
             Spacer()
             Image(systemName: "shippingbox")
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(.secondary)
             Text(l10n.s.homebrewMissingTitle)
-                .font(.system(size: 16, weight: .semibold))
+                .font(DS.Font.cardTitle)
             Text(l10n.s.homebrewMissingBody)
-                .font(.callout)
+                .font(DS.Font.panelBody)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
@@ -631,13 +631,13 @@ struct HomebrewSettings: View {
             }
             .buttonStyle(.borderedProminent)
             Text(homebrew.didOpenInstaller ? l10n.s.homebrewInstallHomebrewOpened : l10n.s.homebrewInstallHomebrewCaption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
             if let error = homebrew.errorMessage, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.orange)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
@@ -653,7 +653,7 @@ struct HomebrewSettings: View {
     }
 
     private var emptyDetail: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             Label(l10n.s.homebrewDetailsTitle, systemImage: "shippingbox")
                 .font(.system(size: 18, weight: .semibold))
             Text(l10n.s.homebrewNoSelection)
@@ -670,7 +670,7 @@ struct HomebrewSettings: View {
                 : (package.isInstalled ? l10n.s.homebrewInstalledBadge : l10n.s.homebrewNotInstalledBadge))
         let color: Color = active != nil ? .accentColor : (package.update != nil ? .orange : (package.isInstalled ? .green : .secondary))
         return Text(title)
-            .font(.system(size: 10, weight: .semibold))
+            .font(DS.Font.badge)
             .foregroundStyle(color)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -692,10 +692,10 @@ struct HomebrewSettings: View {
 
     private func popularityBadge(_ popularity: HomebrewPopularity) -> some View {
         Text(popularity.compactCount)
-            .font(.system(size: 10, weight: .semibold))
+            .font(DS.Font.badge)
             .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .padding(.horizontal, DS.Space.xSmall)
+            .padding(.vertical, DS.Space.micro)
             .background(Capsule().fill(Color.accentColor.opacity(0.12)))
             .help(popularityDescription(popularity))
     }
@@ -854,11 +854,11 @@ struct HomebrewTrustCard: View {
     var compact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+        VStack(alignment: .leading, spacing: compact ? DS.Space.xSmall : DS.Space.small) {
             Label(l10n.s.homebrewTrustTitle, systemImage: "checkmark.shield")
-                .font(compact ? .system(size: 11, weight: .semibold) : .headline)
+                .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.cardTitle)
             Text(String(format: l10n.s.homebrewTrustCaption, tap))
-                .font(compact ? .system(size: 9.5) : .caption)
+                .font(compact ? DS.Font.panelFloor : DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
@@ -876,9 +876,9 @@ struct HomebrewTrustCard: View {
             .controlSize(compact ? .small : .regular)
             .disabled(homebrew.isTrustingTap)
         }
-        .padding(compact ? 8 : 12)
+        .padding(compact ? DS.Space.small : DS.Space.medium)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.09)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.orange.opacity(0.22), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: DS.Radius.row).fill(Color.orange.opacity(0.09)))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).stroke(Color.orange.opacity(0.22), lineWidth: 1))
     }
 }

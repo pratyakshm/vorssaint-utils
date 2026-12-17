@@ -101,12 +101,12 @@ struct MonitorAlertsControls: View {
             .disabled(!repeatSettingApplies)
             if notificationsDenied, anyAlertEnabled {
                 Text(text.notificationsDenied)
-                    .font(.caption)
+                    .font(DS.Font.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(text.caption)
-                .font(.caption)
+                .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

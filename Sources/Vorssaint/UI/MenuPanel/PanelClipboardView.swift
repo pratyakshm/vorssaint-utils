@@ -246,8 +246,7 @@ struct PanelClipboardView: View {
             }
             if let note = entry.note {
                 SearchHighlightText.text(note, tokens: searchTokens, fontSize: 10)
-                    .font(.system(size: 10))
-                    .fontWeight(.semibold)
+                    .font(DS.Font.panelFloorEmphasis)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }

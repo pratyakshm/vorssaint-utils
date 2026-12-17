@@ -17,7 +17,7 @@ struct HomebrewOperationOutputView: View {
             card(status, archived: false)
                 .onAppear { showingLastLog = false }
         case .lastLog(let status):
-            VStack(alignment: .leading, spacing: compact ? 5 : 8) {
+            VStack(alignment: .leading, spacing: compact ? 5 : DS.Space.small) {
                 Button {
                     showingLastLog.toggle()
                 } label: {
@@ -28,7 +28,7 @@ struct HomebrewOperationOutputView: View {
                             Text(package.displayName).lineLimit(1)
                         }
                     }
-                    .font(.caption)
+                    .font(DS.Font.caption)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -66,7 +66,7 @@ private struct HomebrewOperationStatusView: View {
             progressArea
             if let activity = status.lastActivity, !activity.isEmpty {
                 Text(activity)
-                    .font(.system(size: compact ? 9.5 : 11))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
                     .lineLimit(compact ? 2 : 3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -87,22 +87,22 @@ private struct HomebrewOperationStatusView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: DS.Space.small) {
             ZStack {
                 Circle()
                     .fill(iconColor.opacity(0.14))
                 Image(systemName: iconName)
-                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                    .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.rowIcon)
                     .foregroundStyle(iconColor)
             }
             .frame(width: compact ? 22 : 28, height: compact ? 22 : 28)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
                 Text(title)
-                    .font(.system(size: compact ? 11.5 : 13, weight: .semibold))
+                    .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.panelTitle)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.xSmall) {
                     if status.isActive {
                         Text(phaseText)
                         Text("|")
@@ -117,7 +117,7 @@ private struct HomebrewOperationStatusView: View {
                         }
                     }
                 }
-                .font(.system(size: compact ? 9.5 : 11))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -144,7 +144,7 @@ private struct HomebrewOperationStatusView: View {
             } else {
                 HomebrewIndeterminateProgressBar()
                 Text(l10n.s.homebrewOperationProgressUnknown)
-                    .font(.system(size: compact ? 9 : 10))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
@@ -155,13 +155,13 @@ private struct HomebrewOperationStatusView: View {
     }
 
     private var terminalFallback: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             Label(l10n.s.homebrewTerminalFallback, systemImage: "terminal")
-                .font(.system(size: compact ? 9.5 : 11))
+                .font(DS.Font.panelFloor)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if terminalFallbackCommand != nil {
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.small) {
                     Button(l10n.s.homebrewOpenTerminal) {
                         onOpenTerminal()
                     }
@@ -182,7 +182,7 @@ private struct HomebrewOperationStatusView: View {
         } label: {
             Label(showDetails ? l10n.s.homebrewOperationHideDetails : l10n.s.homebrewOperationShowDetails,
                   systemImage: showDetails ? "chevron.up" : "chevron.down")
-                .font(.system(size: compact ? 10 : 11, weight: .medium))
+                .font(DS.Font.sectionHeader)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
@@ -191,9 +191,9 @@ private struct HomebrewOperationStatusView: View {
 
     private var technicalLog: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.small) {
                 Text(l10n.s.homebrewOperationTechnicalLog)
-                    .font(.system(size: compact ? 9.5 : 11, weight: .semibold))
+                    .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
                 Button {

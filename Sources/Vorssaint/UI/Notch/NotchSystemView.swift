@@ -129,21 +129,21 @@ struct NotchSystemView: View {
 
     private func cardButton(_ card: Card) -> some View {
         Button { select(card.kind) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 Label(card.title, systemImage: card.symbol)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(DS.Font.sectionHeader)
                     .foregroundStyle(.secondary).lineLimit(1)
                 Text(card.value ?? "…")
                     .font(.system(size: card.detail == nil ? 22 : 15, weight: .medium, design: .rounded))
                     .monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.75)
                     .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: card.value)
                 if let detail = card.detail {
-                    Text(detail).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(DS.Font.panelFloor).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 } else if let level = card.level {
                     NotchMeter(value: level, tint: card.wantsAttention ? .orange : .white)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DS.Space.medium)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: NotchLayout.systemCardHeight)
             .modifier(NotchControlSurface(cornerRadius: 18))

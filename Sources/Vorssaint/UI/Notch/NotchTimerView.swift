@@ -58,7 +58,7 @@ struct NotchTimerView: View {
         let rulerHeight = NotchLayout.timerRulerHeight(mode: mode, height: size.height)
         let locale = Locale(identifier: l10n.language.rawValue)
         return VStack(spacing: NotchLayout.timerRowSpacing) {
-            HStack(spacing: 12) {
+            HStack(spacing: DS.Space.medium) {
                 switch mode {
                 case .timer:
                     NotchTimerRuler(minutes: timerMinutes, label: text.timer, locale: locale)
@@ -121,12 +121,12 @@ struct NotchTimerView: View {
                         .font(.system(size: NotchTimerSupport.ModePicker.labelSize, weight: .medium))
                 }
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(DS.Font.disclosure)
             }
             .foregroundStyle(.white.opacity(0.85))
             .padding(.horizontal, NotchTimerSupport.ModePicker.labelPadding)
             .frame(height: 28)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
         }
         .help(current)
         .accessibilityValue(current)
@@ -162,9 +162,9 @@ struct NotchTimerView: View {
                                     .matchedGeometryEffect(id: "selection", in: modeSelection)
                             }
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
                 }
-                .buttonStyle(NotchButtonStyle(cornerRadius: 6, lifts: false))
+                .buttonStyle(NotchButtonStyle(cornerRadius: DS.Radius.menuRow, lifts: false))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -184,7 +184,7 @@ struct NotchTimerView: View {
     /// The primary button and the clock; the phase and the way out are in
     /// the top row.
     private var activeTimer: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: DS.Space.large) {
             if !service.session.completed {
                 roundButton(symbol: service.session.isPaused ? "play.fill" : "pause.fill",
                             title: service.session.isPaused ? text.resume : l10n.s.actionPause,
@@ -216,10 +216,10 @@ struct NotchTimerView: View {
         let progress = service.session.mode == .pomodoro
             ? String(format: text.sessionProgress, service.session.sessionNumber, service.session.configuration.totalSessions)
             : nil
-        let phase = Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.orange)
-        let place = progress.map { Text($0).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary) }
+        let phase = Text(title).font(DS.Font.panelTitle).foregroundStyle(.orange)
+        let place = progress.map { Text($0).font(DS.Font.panelBody).monospacedDigit().foregroundStyle(.secondary) }
         return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.xSmall) {
                 phase
                 place
             }
@@ -254,7 +254,7 @@ struct NotchTimerView: View {
                 ForEach(readouts) { readout($0).frame(maxWidth: .infinity, alignment: .leading) }
             }
             ScrollView(.horizontal) {
-                HStack(spacing: 14) {
+                HStack(spacing: DS.Space.rowGap) {
                     ForEach(readouts) { readout($0) }
                 }
             }
@@ -271,17 +271,17 @@ struct NotchTimerView: View {
         }) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
+                    .font(DS.Font.panelFloor).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
                 HStack(spacing: 3) {
                     Text(display(option, current))
-                        .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.orange)
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(.secondary)
+                        .font(DS.Font.panelTitle).monospacedDigit().foregroundStyle(.orange)
+                    Image(systemName: "chevron.down").font(DS.Font.disclosure).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Space.xxSmall)
             .frame(height: NotchLayout.timerSettingsRowHeight)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
         }
         .help(title)
         .accessibilityValue(display(option, current))

@@ -15,6 +15,42 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-17 — sixth slice (used features, sidebar & remaining notch views)
+
+Done (`swiftc -parse` OK on all 50 modified files; builds and tests skipped
+at the maintainer's request):
+
+- **Settings shell & sidebar pages (19 files):** `SettingsView`,
+  `NotchSettings`, `FeatureHubSettings`, `NotchMascotSettings`,
+  `NotchContentEditor`, `MonitorToken`, `GeneralToolSettings`,
+  `EnergySettings`, `CommandBarAppShortcutsView`, `MonitorSettings`,
+  `PanelLayoutEditor`, `ScreenCaptureSettings`, `ClaudeAccountSettings`,
+  `CodexAccountsSettings`, `NotchEditorItem`, `NotchCalendarSelection`,
+  `MonitorAlertsControls`, `ClipboardSettings`, `MonitorPanelConfig`
+  (`CommandBarTransitionEditor` already clean).
+- **Homebrew & Menu Panel (8 files):** `HomebrewSettings`,
+  `HomebrewOperationStatusView`, `PanelHomebrewView`, `MenuPanelView`,
+  `FanControlSection`, `AudioPrioritySection`, `PanelClipboardView`,
+  `KeepAwakeAutomationView` (`ClipboardEntryPreviewSidebar`,
+  `ClipboardQuickPanelView`, `CPUCoreMatrix`, `MetricDetailView`,
+  `KeepAwakeEndTimePicker` already clean / kept on purpose).
+- **Dynamic Island / Notch (22 files):** `NotchAgentsView`,
+  `NotchAgentComponents`, `NotchMusicView`, `NotchLyricsView`,
+  `NotchQueueView`, `NotchMixerView`, `NotchControlsView`,
+  `NotchComponents`, `NotchSystemView`, `NotchNoticeView`,
+  `NotchNotificationsView`, `NotchCalendarView`, `NotchCalendarMonthView`,
+  `NotchTimerView`, `NotchWatchView`, `NotchCameraView`,
+  `NotchCaptureControlsView`, `NotchDownloadsView`, `NotchFilesView`,
+  `NotchLockScreenView`, `NotchScratchpadView`, `NotchUpdateControl`
+  (strips, `NotchCapsuleViews`, `NotchSectionsView`, `NotchQuickAccessView`
+  kept on purpose for pinned/dynamic capsule geometry).
+- **Command Bar (1 file):** `CommandBarView` (remaining raw text/caption/
+  spacing/radius literals swapped to `DS.*`; Tinycast palette metrics,
+  emoji glyph sizes, and legacy calculator/chip display styles kept).
+- **Color picker:** `ScreenCaptureSettings` migrated; the live Color
+  Picker / capture loupe overlay lives under `Services/QuickTools/`
+  (AppKit drawing geometry, not in `UI/Screenshot/`).
+
 ### 2026-12-17 — upstream merge (463 commits to `9f09804e`): DS held on touched panels
 
 Merged `upstream/main` (`9f09804e`, covering 3.4.4–3.4.6 + Unreleased) into
@@ -418,11 +454,16 @@ Done — all migrated (`PanelClipboardView` + previews,
 Done — `CommandBarView.swift` floor plus `CommandBarDroplet.swift`
 reviewed (no SwiftUI literals).
 
-### Dynamic Island / Notch (core + strips done)
+### Dynamic Island / Notch
 
-- `NotchMusicView`, `NotchControlsView`, `NotchMixerView`,
-  `NotchSystemView`, rest of `UI/Notch/`. `NotchComponents` re-picked up 5
-  literals in the 2026-10-18 upstream merge — re-migrate with these.
+Done — core, strips (pinned geometry kept), and module views migrated
+(`NotchAgentsView`, `NotchMusicView`, `NotchLyricsView`, `NotchQueueView`,
+`NotchMixerView`, `NotchControlsView`, `NotchComponents`, `NotchSystemView`,
+`NotchNoticeView`, `NotchNotificationsView`, `NotchCalendarView`,
+`NotchCalendarMonthView`, `NotchTimerView`, `NotchWatchView`,
+`NotchCameraView`, `NotchCaptureControlsView`, `NotchDownloadsView`,
+`NotchFilesView`, `NotchLockScreenView`, `NotchScratchpadView`,
+`NotchUpdateControl`).
 
 ### Other active-feature UI
 

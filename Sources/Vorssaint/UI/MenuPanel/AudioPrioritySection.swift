@@ -23,21 +23,21 @@ struct AudioPriorityDisclosure: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
             if showsHeader {
                 Button {
                     expanded.toggle()
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "list.number")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(DS.Font.panelFloorEmphasis)
                             .foregroundStyle(.secondary)
                         Text(l10n.s.audioPrioritySection)
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(DS.Font.panelFloorEmphasis)
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(DS.Font.disclosure)
                             .foregroundStyle(.secondary)
                             .frame(width: 12)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
@@ -48,9 +48,9 @@ struct AudioPriorityDisclosure: View {
             }
 
             if expanded {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
                     Text(l10n.s.audioPriorityCaption)
-                        .font(.system(size: 9.5))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     outputPrioritySubsection
@@ -87,7 +87,7 @@ struct AudioPriorityDisclosure: View {
                                 help: String) -> some View {
         HStack(spacing: 7) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 11, weight: .semibold))
+                .font(DS.Font.panelFloorEmphasis)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)
             Toggle(help, isOn: enabled)
@@ -153,13 +153,13 @@ private struct PriorityDeviceList: View {
     @State private var draggingUID: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
             if priorityUIDs.isEmpty {
                 Text(emptyText)
-                    .font(.system(size: 10.5))
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
             } else {
-                VStack(spacing: 2) {
+                VStack(spacing: DS.Space.micro) {
                     ForEach(Array(priorityUIDs.enumerated()), id: \.element) { index, uid in
                         priorityRow(uid: uid, index: index)
                     }
@@ -173,30 +173,30 @@ private struct PriorityDeviceList: View {
         let name = displayName(uid) ?? uid
         let isCurrent = uid == currentUID
 
-        return HStack(spacing: 8) {
+        return HStack(spacing: DS.Space.small) {
             Text("\(index + 1)")
-                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .font(DS.Font.sectionHeader)
                 .foregroundStyle(.secondary)
                 .frame(width: 16, alignment: .center)
 
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
+                HStack(spacing: DS.Space.xxSmall) {
                     Text(name)
-                        .font(.system(size: 10.5))
+                        .font(DS.Font.panelFloor)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(available ? .primary : .secondary)
                     if isCurrent {
                         Text(l10n.s.audioPriorityCurrent)
-                            .font(.system(size: 9))
+                            .font(DS.Font.panelFloor)
                             .foregroundStyle(Color.accentColor)
                             .fixedSize()
                     }
                 }
                 if !available {
                     Text(l10n.s.audioPriorityUnavailable)
-                        .font(.system(size: 9))
+                        .font(DS.Font.panelFloor)
                         .foregroundStyle(.orange)
                         .lineLimit(1)
                 }
@@ -208,7 +208,7 @@ private struct PriorityDeviceList: View {
                     onRemove(uid)
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.secondary)
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
@@ -220,14 +220,14 @@ private struct PriorityDeviceList: View {
             }
 
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .semibold))
+                .font(DS.Font.panelFloorEmphasis)
                 .foregroundStyle(.tertiary)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
         }
-        .font(.system(size: 9, weight: .semibold))
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .font(DS.Font.panelFloorEmphasis)
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, DS.Space.xxSmall)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isCurrent ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.035))
@@ -247,7 +247,7 @@ private struct PriorityDeviceList: View {
             // two copies look like a slow settle. Keep native drag/drop, but
             // preview only the affordance so there is no duplicate row.
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .semibold))
+                .font(DS.Font.panelFloorEmphasis)
                 .foregroundStyle(.secondary)
                 .frame(width: 28, height: 28)
                 .background(.regularMaterial,

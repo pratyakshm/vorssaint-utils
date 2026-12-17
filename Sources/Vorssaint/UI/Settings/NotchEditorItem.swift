@@ -20,20 +20,20 @@ struct NotchEditorItem: View {
             Button {
                 if available { select() } else { unavailableAction?() }
             } label: {
-                VStack(spacing: 8) {
-                    Image(systemName: symbol).font(.system(size: 20, weight: .medium))
+                VStack(spacing: DS.Space.small) {
+                    Image(systemName: symbol).font(DS.Font.headerIcon)
                         .foregroundStyle(included && available ? Color.accentColor : .secondary)
-                    Text(title).font(.system(size: 11, weight: .medium)).lineLimit(2)
+                    Text(title).font(DS.Font.sectionHeader).lineLimit(2)
                         .multilineTextAlignment(.center).frame(height: 28)
                     if unavailableReason != nil || reservesReason {
                         // A fixed area leaves every card in a row the same height;
                         // the full reason is also in the tooltip.
-                        Text(unavailableReason ?? " ").font(.caption2)
+                        Text(unavailableReason ?? " ").font(DS.Font.footnote)
                             .foregroundStyle(unavailableAction == nil ? Color.secondary : Color.accentColor)
                             .multilineTextAlignment(.center).lineLimit(3, reservesSpace: true)
                             .accessibilityHidden(unavailableReason == nil)
                     }
-                }.frame(maxWidth: .infinity, minHeight: 76).padding(10)
+                }.frame(maxWidth: .infinity, minHeight: 76).padding(DS.Space.rowIconGap)
                     .background(selected ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor.opacity(0.55) : .clear, lineWidth: 1) }
             }.buttonStyle(.plain).disabled(!available && unavailableAction == nil)

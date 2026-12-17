@@ -18,7 +18,7 @@ struct NotchCalendarMonthView: View {
     private var columns: [GridItem] { NotchCalendarWeekNumber.columns(numbered: weekNumbers) }
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 4) {
+        LazyVGrid(columns: columns, spacing: DS.Space.xxSmall) {
             if weekNumbers { Color.clear.frame(height: 18).accessibilityHidden(true) }
             ForEach(0..<7, id: \.self) { column in
                 let index = (Calendar.current.firstWeekday - 1 + column) % 7
@@ -54,7 +54,7 @@ struct NotchCalendarMonthView: View {
             if result.count < 3 && !result.contains(event.color) { result.append(event.color) }
         }
         return Button { select(date) } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: DS.Space.micro) {
                 // The number alone: a formatted day carries the language's suffix,
                 // as 28日 or 28일, which the circle cuts off.
                 Text(calendar.component(.day, from: date), format: .number)
@@ -65,7 +65,7 @@ struct NotchCalendarMonthView: View {
                     .overlay {
                         Circle().strokeBorder(.white.opacity(selected && isToday ? 0.8 : 0), lineWidth: 1.5)
                     }
-                HStack(spacing: 2) {
+                HStack(spacing: DS.Space.micro) {
                     ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
                         Circle().fill(color.color).frame(width: 3, height: 3)
                     }
@@ -100,7 +100,7 @@ struct NotchCalendarWeekStrip: View {
     private let accent = Color(red: 1, green: 0.36, blue: 0.39)
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: DS.Space.xxSmall) {
             ForEach(NotchCalendarSupport.weekDays(containing: focus), id: \.self) { date in
                 dayButton(date)
             }
@@ -127,7 +127,7 @@ struct NotchCalendarWeekStrip: View {
         }
         // A second tap on the selected day returns to the coming week.
         return Button { selected ? week() : select(date) } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: DS.Space.micro) {
                 Text(weekdaySymbols[calendar.component(.weekday, from: date) - 1])
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(.white.opacity(0.45))
@@ -139,7 +139,7 @@ struct NotchCalendarWeekStrip: View {
                     .overlay {
                         Circle().strokeBorder(.white.opacity(selected && isToday ? 0.8 : 0), lineWidth: 1.5)
                     }
-                HStack(spacing: 2) {
+                HStack(spacing: DS.Space.micro) {
                     ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
                         Circle().fill(color.color).frame(width: 3, height: 3)
                     }
@@ -150,7 +150,7 @@ struct NotchCalendarWeekStrip: View {
             .frame(height: Self.height)
             .contentShape(Rectangle())
         }
-        .buttonStyle(NotchButtonStyle(cornerRadius: 10, lifts: false))
+        .buttonStyle(NotchButtonStyle(cornerRadius: DS.Radius.row, lifts: false))
         .help(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(locale)))
         .accessibilityLabel(Text(date, format: .dateTime.weekday(.wide).day().month(.wide).year()))
         .accessibilityValue([isToday ? text.today : "", dayEvents.isEmpty ? "" : text.hasEvents]
@@ -228,7 +228,7 @@ struct NotchCalendarMonthGrid: View {
                     .overlay {
                         Circle().strokeBorder(.white.opacity(selected && isToday ? 0.8 : 0), lineWidth: 1.5)
                     }
-                HStack(spacing: 2) {
+                HStack(spacing: DS.Space.micro) {
                     ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
                         Circle().fill(color.color).frame(width: 3, height: 3)
                     }

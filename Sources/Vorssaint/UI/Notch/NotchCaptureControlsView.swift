@@ -17,11 +17,11 @@ struct NotchCaptureControlsView: View {
     @FocusState private var focusedControl: NotchCaptureControl?
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DS.Space.medium) {
             header
                 .padding(.horizontal, NotchLayout.horizontalInset)
                 .frame(height: layout.headerHeight)
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.xSmall) {
                 ForEach(options.showsCaptureMenu ? options.availableTools : [options.selectedTool], id: \.self) { tool in
                     let title = tool.settingsTitle(l10n.s, language: l10n.language)
                     NotchActionTile(symbol: tool.systemImageName, title: title,
@@ -31,7 +31,7 @@ struct NotchCaptureControlsView: View {
                         .focused($focusedControl, equals: .tool(tool))
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, DS.Space.card)
             if options.selectedTool.capturesAudio {
                 NotchRecordingAudioOptions(options: options.recorderAudio, focusedControl: $focusedControl)
             }
@@ -80,10 +80,10 @@ struct NotchCaptureControlsView: View {
                 // A narrow side of the camera keeps only the key.
                 ViewThatFits(in: .horizontal) {
                     Label("R", systemImage: "rectangle.dashed")
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, DS.Space.small)
                     Text("R").frame(width: 28)
                 }
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .font(DS.Font.panelFloorEmphasis)
                 .foregroundStyle(.secondary)
                 .frame(height: 26)
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
@@ -102,7 +102,7 @@ private struct NotchRecordingAudioOptions: View {
     @ObservedObject private var l10n = L10n.shared
     var focusedControl: FocusState<NotchCaptureControl?>.Binding
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: DS.Space.large) {
             Toggle(FeatureStrings.recorder(l10n.language).systemAudioTrackLabel, isOn: $options.systemAudio)
                 .focused(focusedControl, equals: .systemAudio)
             Toggle(FeatureStrings.recorder(l10n.language).microphoneTrackLabel, isOn: $options.microphone)
