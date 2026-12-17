@@ -34,8 +34,6 @@ struct NotchCameraView: View {
                 .frame(width: 56, height: 56)
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             VStack(alignment: .leading, spacing: DS.Space.small) {
-                Text(text.cameraHint).font(DS.Font.panelBody).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Button(text.startCamera, action: service.showEmbedded)
                     .buttonStyle(.borderedProminent)
             }

@@ -90,11 +90,8 @@ struct NotchLyricsView: View {
 
     private func update() { service.update(playback: playback, visible: true) }
 
-    /// An import that read no timed lines fails even with online lookup off,
-    /// so the failure stays above the disclosure the next step needs.
     private var emptyMessage: String {
-        let reason: String? = service.state == .failed ? text.failed : online ? text.unavailable : nil
-        return [reason, online ? nil : text.onlineHint].compactMap { $0 }.joined(separator: "\n")
+        service.state == .failed ? text.failed : text.unavailable
     }
 
     @ViewBuilder private var nextStep: some View {

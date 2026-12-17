@@ -22,9 +22,6 @@ struct AutoQuitSettings: View {
                     .onChange(of: enabled) { _, _ in
                         AutoQuitService.shared.syncWithPreferences()
                     }
-                Text(l10n.s.autoQuitEnableCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 if enabled, service.isRunning {
                     Label(l10n.s.autoQuitActiveNow, systemImage: "checkmark.circle.fill")
                         .font(DS.Font.caption)
@@ -35,9 +32,6 @@ struct AutoQuitSettings: View {
             Section(l10n.s.autoQuitHowTitle) {
                 bullet("rectangle.badge.xmark", l10n.s.autoQuitStep1)
                 bullet("bolt.fill", l10n.s.autoQuitStep2)
-                Text(l10n.s.autoQuitPredictableNote)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 Label(l10n.s.autoQuitOngoingWorkNote, systemImage: "exclamationmark.triangle.fill")
                     .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
@@ -82,10 +76,6 @@ struct AutoQuitSettings: View {
                     Label(l10n.s.autoQuitAddApp, systemImage: "plus")
                 }
                 .disabled(!enabled)
-
-                Text(l10n.s.autoQuitExceptionsCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section(dockAppsText.listTitle) {
@@ -113,10 +103,6 @@ struct AutoQuitSettings: View {
                     Label(dockAppsText.addButton, systemImage: "plus")
                 }
                 .disabled(!enabled)
-
-                Text(dockAppsText.caption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
             }
 
             if enabled, !permissions.accessibility {

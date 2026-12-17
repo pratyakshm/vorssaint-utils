@@ -44,9 +44,6 @@ struct WindowLayoutSettings: View {
             if AppFeature.windowLayout.isAvailable {
                 Section {
                     Toggle(text.showInPanel, isOn: $showInPanel)
-                    Text(text.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     Label(text.permissionCaption, systemImage: "hand.raised")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -70,9 +67,6 @@ struct WindowLayoutSettings: View {
                 Section {
                     Toggle(WindowStageManagerStrings.localized(l10n.language).title,
                            isOn: $reserveStageManagerSpace)
-                    Text(WindowStageManagerStrings.localized(l10n.language).caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -82,9 +76,6 @@ struct WindowLayoutSettings: View {
                         .onChange(of: edgeSnapEnabled) { _, _ in
                             WindowLayoutService.shared.syncWithPreferences()
                         }
-                    Text(text.edgeSnapCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     WindowEdgeSnapZonePicker(disabledZonesStorage: $edgeSnapDisabledZones,
                                              zoneActionsStorage: $edgeSnapZoneActions,
                                              text: text,
@@ -97,9 +88,6 @@ struct WindowLayoutSettings: View {
                     Toggle(WindowEdgeSnapRestoreStrings.localized(l10n.language).title,
                            isOn: $edgeSnapRestoreOnDrag)
                         .disabled(!edgeSnapEnabled)
-                    Text(WindowEdgeSnapRestoreStrings.localized(l10n.language).caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if systemTilingEnabled {
                         Label(text.edgeSnapSystemConflict, systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
@@ -118,9 +106,6 @@ struct WindowLayoutSettings: View {
                         .onChange(of: gestureEnabled) { _, _ in
                             WindowLayoutService.shared.syncWithPreferences()
                         }
-                    Text(text.gestureCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if gestureEnabled {
                         WindowGestureModifierPicker(storageValue: $gestureModifiers,
                                                     title: text.gestureModifiers)
@@ -130,9 +115,6 @@ struct WindowLayoutSettings: View {
                         WindowGestureHints(modifierStorage: gestureModifiers,
                                            moveText: text.gestureMove,
                                            resizeText: text.gestureResize)
-                        Text(text.gestureResizeHint)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                         Toggle(text.gestureRaiseWindow, isOn: $gestureRaiseWindow)
                     }
                 }
@@ -144,9 +126,6 @@ struct WindowLayoutSettings: View {
                 Section(text.gapsSection) {
                     gapPicker(text.windowGap, selection: $windowGap)
                     gapPicker(text.screenGap, selection: $screenGap)
-                    Text(text.gapsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section(text.shortcuts) {
@@ -154,9 +133,6 @@ struct WindowLayoutSettings: View {
                         .onChange(of: shortcutsEnabled) { _, _ in
                             WindowLayoutService.shared.syncWithPreferences()
                         }
-                    Text(text.shortcutsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if !service.failedShortcutActions.isEmpty {
                         Text(l10n.s.shortcutUnavailable)
                             .font(.caption)
@@ -165,9 +141,6 @@ struct WindowLayoutSettings: View {
                     Toggle(WindowDirectionalStrings.localized(l10n.language).title,
                            isOn: $directionalEnabled)
                         .onChange(of: directionalEnabled) { _, _ in service.syncWithPreferences() }
-                    Text(WindowDirectionalStrings.localized(l10n.language).caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if directionalEnabled {
                         ShortcutRecorderButton(shortcut: directionalKeyShortcut,
                                                isEnabled: permissions.accessibility,
@@ -202,9 +175,6 @@ struct WindowLayoutSettings: View {
                             // watching app switches for Ignore apps.
                             service.syncWithPreferences()
                         }
-                    Text(PointerDisplayStrings.localized(l10n.language).caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     ShortcutPreferenceRow(role: .pointerNextDisplay,
                                           isEnabled: pointerDisplayEnabled,
                                           additionalConflict: {
@@ -224,9 +194,6 @@ struct WindowLayoutSettings: View {
                         .onChange(of: dockClickCycleWindows) { _, _ in
                             DockClickService.shared.syncWithPreferences()
                         }
-                    Text(l10n.s.dockClickCycleWindowsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 placementSections
@@ -262,9 +229,6 @@ struct WindowLayoutSettings: View {
                 .onChange(of: maximizeEnabled) { _, _ in
                     WindowMaximizer.shared.syncWithPreferences()
                 }
-            Text(l10n.s.windowMaximizeCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if maximizeEnabled, maximizer.isRunning {
                 Label(l10n.s.windowMaximizeActiveNow, systemImage: "checkmark.circle.fill")
                     .font(.caption)
@@ -374,9 +338,6 @@ struct WindowLayoutSettings: View {
                 actionRow(action)
             }
             Toggle(text.sideRepeatCycle, isOn: $sideRepeatCyclesThirds)
-            Text(text.sideRepeatCycleCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         actionSection(text.thirds, Self.thirdActions)
         actionSection(text.quarterRows, Self.quarterRowActions)

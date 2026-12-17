@@ -64,9 +64,6 @@ struct NotchSpringTunerPopover: View {
             slider("Damping", value: $damping, in: NotchMotion.springDampingRange, step: 0.5,
                    formatted: String(format: "%.1f", locale: locale, sanitized.damping))
             HStack {
-                Text("Snappy at the defaults, like the phone's island; lower damping bounces more.")
-                    .font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Reset") {
                     mass = NotchMotion.defaultSpringMass

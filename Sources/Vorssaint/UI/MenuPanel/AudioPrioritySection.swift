@@ -49,10 +49,6 @@ struct AudioPriorityDisclosure: View {
 
             if expanded {
                 VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-                    Text(l10n.s.audioPriorityCaption)
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     outputPrioritySubsection
                     Divider()
                     inputPrioritySubsection

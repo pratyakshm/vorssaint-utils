@@ -341,10 +341,6 @@ struct NotchSectionHeader: View {
             NotchSectionTile(module: module, shown: shown, side: 38)
             VStack(alignment: .leading, spacing: 3) {
                 Text(module.title(l10n.language)).font(.title3.weight(.semibold))
-                Text(editor.summary(module))
-                    .font(DS.Font.panelBody)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if let reason {
                     HStack(spacing: DS.Space.rowIconGap) {
                         Text(reason)

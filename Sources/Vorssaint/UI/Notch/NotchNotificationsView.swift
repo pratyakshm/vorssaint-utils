@@ -14,21 +14,13 @@ struct NotchNotificationsView: View {
     var body: some View {
         Group {
             if !permissions.accessibility {
-                VStack(alignment: .leading, spacing: 10) {
-                    PermissionRow(kind: .accessibility)
-                    Text(text.privacy).font(DS.Font.panelBody).foregroundStyle(.white.opacity(0.7))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                PermissionRow(kind: .accessibility)
             } else if service.items.isEmpty {
                 HStack(spacing: DS.Space.rowGap) {
                     Image(systemName: "bell").font(.system(size: 26, weight: .light)).foregroundStyle(.white.opacity(0.6))
                         .frame(width: 56, height: 56)
                         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                        Text(service.monitoring ? text.empty : text.waiting).font(DS.Font.cardTitle)
-                        Text(text.privacy).font(DS.Font.caption).foregroundStyle(.white.opacity(0.65))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(service.monitoring ? text.empty : text.waiting).font(DS.Font.cardTitle)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

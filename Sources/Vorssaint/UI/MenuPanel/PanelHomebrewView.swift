@@ -97,11 +97,6 @@ struct PanelHomebrewView: View {
                 .foregroundStyle(.secondary)
             Text(l10n.s.homebrewMissingTitle)
                 .font(DS.Font.panelTitle)
-            Text(l10n.s.homebrewMissingBody)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
             Button {
                 homebrew.openHomebrewInstaller()
             } label: {
@@ -110,11 +105,13 @@ struct PanelHomebrewView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            Text(homebrew.didOpenInstaller ? l10n.s.homebrewInstallHomebrewOpened : l10n.s.homebrewInstallHomebrewCaption)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if homebrew.didOpenInstaller {
+                Text(l10n.s.homebrewInstallHomebrewOpened)
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let error = homebrew.errorMessage, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(DS.Font.panelFloor)
@@ -150,10 +147,12 @@ struct PanelHomebrewView: View {
             VStack(alignment: .leading, spacing: 7) {
                 Label(l10n.s.homebrewShellSetupTitle, systemImage: "terminal")
                     .font(DS.Font.panelFloorEmphasis)
-                Text(homebrew.didOpenShellConfig ? l10n.s.homebrewShellSetupOpened : l10n.s.homebrewShellSetupBody)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if homebrew.didOpenShellConfig {
+                    Text(l10n.s.homebrewShellSetupOpened)
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: 7) {
                     Button {
                         homebrew.openShellConfiguration()
@@ -200,11 +199,6 @@ struct PanelHomebrewView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            Text(l10n.s.homebrewKeyboardHint)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.tertiary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .panelCard()
     }
@@ -530,12 +524,6 @@ struct PanelHomebrewView: View {
                 .disabled(homebrew.isBusy)
             }
             .panelCard()
-        } else {
-            Text(l10n.s.homebrewNoSelection)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .panelCard()
         }
     }
 

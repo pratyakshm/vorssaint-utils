@@ -73,11 +73,7 @@ struct NotchMascotSettings: View {
 
     private var header: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(text.title).font(.title2.bold())
-                Text(text.hint).font(DS.Font.panelBody).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(text.title).font(.title2.bold())
             Spacer(minLength: DS.Space.medium)
             Toggle(text.title, isOn: $enabled).labelsHidden().toggleStyle(.switch)
                 .accessibilityLabel(text.title)
@@ -335,15 +331,6 @@ private struct NotchMascotStageCard: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: visit == nil)
-            // Said here rather than as a tooltip, which came up over the
-            // companion just as a resting pointer pets it.
-            Label(text.previewHint + " " + text.petTip, systemImage: "hand.point.up.left")
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                // Asleep while it is switched off, it answers none of this,
-                // so the tip dims with the moments.
-                .opacity(awake ? 1 : 0.45)
         }
         .padding(DS.Space.large)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: DS.Radius.menuPanel, style: .continuous))

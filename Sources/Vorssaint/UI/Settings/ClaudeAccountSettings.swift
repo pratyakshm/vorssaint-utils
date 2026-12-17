@@ -53,8 +53,6 @@ struct ClaudeAccountSettings: View {
                 }
             }
             Button(text.chooseFolder) { chooseFolder() }
-            Text(text.explanation).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Link(text.signInHelp, destination: URL(string: "https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts")!)
                 .font(DS.Font.caption)
         }

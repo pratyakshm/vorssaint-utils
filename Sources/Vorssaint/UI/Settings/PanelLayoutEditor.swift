@@ -42,18 +42,12 @@ struct PanelLayoutEditor: View {
         .onChange(of: showFanControl) { _, _ in order = PanelLayout.order }
     }
 
-    /// The picture with its one-line caption under it.
+    /// The miniature preview of the panel.
     private var miniature: some View {
-        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-            MenuBarPanelMiniature(sections: visibleSections, active: previewSection) { id in
-                selected = id
-            }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: visibleSections)
-            Text(text.panelReorderHint)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        MenuBarPanelMiniature(sections: visibleSections, active: previewSection) { id in
+            selected = id
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: visibleSections)
         .frame(width: MenuBarPanelMiniature.width)
     }
 
@@ -63,7 +57,6 @@ struct PanelLayoutEditor: View {
             ForEach(ids) { id in
                 PanelSectionRow(id: id,
                                 title: id.title(l10n.s),
-                                description: id.description(text),
                                 isActive: previewSection == id,
                                 isHovered: hovered == id,
                                 isDragging: dragging == id,
@@ -117,32 +110,12 @@ struct PanelLayoutEditor: View {
     }
 }
 
-private extension PanelSectionID {
-    func description(_ text: GeneralSettingsStrings) -> String {
-        switch self {
-        case .keepAwake: return text.sectionKeepAwake
-        case .brightness: return text.sectionDisplays
-        case .mixer: return text.sectionMixer
-        case .system: return text.sectionSystem
-        case .network: return text.sectionNetwork
-        case .disk: return text.sectionDisks
-        case .power: return text.sectionPower
-        case .fanControl: return text.sectionFanControl
-        case .utilities: return text.sectionUtilities
-        case .controls: return text.sectionControls
-        case .toggles: return text.sectionToggles
-        case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).panelDescription
-        }
-    }
-}
-
-/// One section of the panel: drag handle, icon, name, what it shows, and the
+/// One section of the panel: drag handle, icon, name, and the
 /// switch backed by that section's own visibility key so the live panel
 /// updates immediately.
 private struct PanelSectionRow: View {
     let id: PanelSectionID
     let title: String
-    let description: String
     let isActive: Bool
     let isHovered: Bool
     let isDragging: Bool
@@ -154,13 +127,12 @@ private struct PanelSectionRow: View {
     let onVisibilityChange: () -> Void
     @AppStorage private var shown: Bool
 
-    init(id: PanelSectionID, title: String, description: String, isActive: Bool, isHovered: Bool,
+    init(id: PanelSectionID, title: String, isActive: Bool, isHovered: Bool,
          isDragging: Bool, showsSwitch: Bool, canHide: Bool, dragProvider: @escaping () -> NSItemProvider,
          onSelect: @escaping () -> Void, onHover: @escaping (Bool) -> Void,
          onVisibilityChange: @escaping () -> Void) {
         self.id = id
         self.title = title
-        self.description = description
         self.isActive = isActive
         self.isHovered = isHovered
         self.isDragging = isDragging
@@ -186,15 +158,9 @@ private struct PanelSectionRow: View {
                     .frame(width: 26, height: 26)
                     .background((shown ? Color.accentColor : Color.secondary).opacity(0.12),
                                 in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(DS.Font.bar)
-                        .foregroundStyle(shown ? .primary : .secondary)
-                    Text(description)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(title)
+                    .font(DS.Font.bar)
+                    .foregroundStyle(shown ? .primary : .secondary)
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())

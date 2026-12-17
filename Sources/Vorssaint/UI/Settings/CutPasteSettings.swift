@@ -37,17 +37,11 @@ struct CutPasteSettings: View {
                         .onChange(of: enabled) { _, _ in
                             FinderCutPaste.shared.syncWithPreferences()
                         }
-                    Text(l10n.s.cutPasteEnableCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if enabled {
                         Toggle(l10n.s.cutPasteShowHUD, isOn: $showHUD)
                             .onChange(of: showHUD) { _, _ in
                                 FinderCutPaste.shared.syncWithPreferences()
                             }
-                        Text(l10n.s.cutPasteShowHUDCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                     if enabled, service.isRunning {
                         Label(l10n.s.cutPasteActiveNow, systemImage: "checkmark.circle.fill")
@@ -60,9 +54,6 @@ struct CutPasteSettings: View {
                 Section(l10n.s.cutPasteHowTitle) {
                     howRow(keys: ["⌘", "X"], text: l10n.s.cutPasteStep1)
                     howRow(keys: ["⌘", "V"], text: l10n.s.cutPasteStep2)
-                    Text(l10n.s.cutPasteTextNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -72,9 +63,6 @@ struct CutPasteSettings: View {
                         .onChange(of: renameEnabled) { _, _ in
                             FinderRenameService.shared.syncWithPreferences()
                         }
-                    Text(renameText.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     HStack(spacing: 8) {
                         Text(renameText.shortcutLabel)
                         Spacer()

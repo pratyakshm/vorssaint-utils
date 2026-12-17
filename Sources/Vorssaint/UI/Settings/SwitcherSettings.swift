@@ -55,13 +55,7 @@ struct SwitcherSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(l10n.s.tabSwitcher).font(.title2.bold())
-                    Text(pages.switcherDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(l10n.s.tabSwitcher).font(.title2.bold())
                 if AppFeature.switcher.isAvailable {
                     switcherCard
                         .settingsSectionAnchor(.switcher, cornerRadius: 16)
@@ -132,15 +126,15 @@ struct SwitcherSettings: View {
                         .font(.subheadline.weight(.medium))
                     HStack(spacing: 10) {
                         SwitcherLayoutChoice(layout: .windows, title: pages.switcherLayoutWindows,
-                                             caption: pages.switcherLayoutWindowsCaption, selected: layout == .windows) {
+                                             selected: layout == .windows) {
                             choose(.windows)
                         }
                         SwitcherLayoutChoice(layout: .icons, title: pages.switcherLayoutIcons,
-                                             caption: l10n.s.switcherIconRowModeCaption, selected: layout == .icons) {
+                                             selected: layout == .icons) {
                             choose(.icons)
                         }
                         SwitcherLayoutChoice(layout: .simple, title: pages.switcherLayoutSimple,
-                                             caption: l10n.s.switcherSimpleModeCaption, selected: layout == .simple) {
+                                             selected: layout == .simple) {
                             choose(.simple)
                         }
                     }
@@ -158,10 +152,6 @@ struct SwitcherSettings: View {
                                       symbolName: "macwindow.on.rectangle") {
                     AppSwitcher.shared.syncWithPreferences()
                 }
-                Text(l10n.s.switcherWindowShortcutCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 SettingsRow(symbol: "macwindow.on.rectangle",
                             title: FeatureStrings.switcherShortcuts(l10n.language).allWindows,
                             caption: FeatureStrings.switcherShortcuts(l10n.language).allWindowsCaption) {
@@ -194,11 +184,6 @@ struct SwitcherSettings: View {
                     SecureInputRow(blocking: .switcher)
                         .padding(.leading, settingsRowTextInset)
                 }
-                Text(String(format: l10n.s.switcherUsageHintFormat,
-                            (GlobalShortcut(storageValue: switcherShortcutStorage) ?? .switcherDefault).displayString))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .disabled(!switcherEnabled)
         }
@@ -305,17 +290,6 @@ struct SwitcherSettings: View {
                               (SwitcherWindowlessApps.finder.rawValue, l10n.s.switcherWindowlessAppsFinder),
                               (SwitcherWindowlessApps.all.rawValue, l10n.s.switcherWindowlessAppsAll)])
                 .disabled(switcherTakeOverSystemShortcuts)
-            // Replacing ⌘Tab keeps every running app in the switcher, as the
-            // system one does, so the choices above hold on All apps. Say why
-            // rather than leave them looking broken.
-            if switcherTakeOverSystemShortcuts {
-                Text(String(format: l10n.s.switcherWindowlessAppsLockedFormat,
-                            l10n.s.switcherTakeOverSystemShortcuts))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, settingsRowTextInset)
-            }
             // Per-app rules can be prepared while the switcher is off, as
             // before the redesign; the card's disabled state stops here.
             SwitcherAppRulesList()
@@ -474,7 +448,6 @@ struct WindowPreviewsCard: View {
 private struct SwitcherLayoutChoice: View {
     let layout: SwitcherLayout
     let title: String
-    let caption: String
     let selected: Bool
     let action: () -> Void
 
@@ -488,11 +461,6 @@ private struct SwitcherLayoutChoice: View {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(selected ? Color.accentColor : .primary)
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(10)
@@ -505,7 +473,7 @@ private struct SwitcherLayoutChoice: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title). \(caption)")
+        .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

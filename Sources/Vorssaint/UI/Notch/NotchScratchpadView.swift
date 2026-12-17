@@ -147,14 +147,6 @@ struct NotchScratchpadView: View {
                                                 pad.isPreviewing && pad.selectedPadID == id
                                             },
                                             onToggleTask: { pad.toggleTask(box: $0, through: editor.view) })
-                        } else if pad.text.isEmpty {
-                            Text(text.placeholder)
-                                .font(.system(size: textSize))
-                                .foregroundStyle(.white.opacity(0.35))
-                                .padding(.leading, Self.editorInset.width + PlainTextEditor.lineFragmentPadding)
-                                .padding(.top, Self.editorInset.height)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

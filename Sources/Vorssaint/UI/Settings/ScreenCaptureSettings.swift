@@ -192,18 +192,9 @@ private struct ScreenTextCaptureSettings: View {
             } label: {
                 Label(l10n.s.ocrName, systemImage: "text.viewfinder")
             }
-            Text(l10n.s.ocrCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             Toggle(l10n.s.ocrRemoveLineBreaksToggle, isOn: $removesLineBreaks)
-            Text(l10n.s.ocrRemoveLineBreaksCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             Toggle(l10n.s.ocrShowCopyConfirmationToggle, isOn: $showsCopyConfirmation)
             Toggle(l10n.s.ocrQRToggle, isOn: $detectsQRCodes)
-            Text(l10n.s.ocrQRCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             if !permissions.screenRecording {
                 PermissionRow(kind: .screenRecording)
             }
@@ -225,9 +216,6 @@ private struct ScreenQRCaptureSettings: View {
             } label: {
                 Label(l10n.s.qrScanName, systemImage: "qrcode")
             }
-            Text(l10n.s.qrScanCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             if !permissions.screenRecording {
                 PermissionRow(kind: .screenRecording)
             }
@@ -250,9 +238,6 @@ private struct ColorCaptureSettings: View {
             } label: {
                 Label(l10n.s.colorPickerPickNow, systemImage: "eyedropper")
             }
-            Text(l10n.s.colorPickerCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             Picker(l10n.s.colorPickerFormatLabel, selection: $format) {
                 ForEach(ColorCopyFormat.allCases) { format in
                     Text(format.label).tag(format.rawValue)

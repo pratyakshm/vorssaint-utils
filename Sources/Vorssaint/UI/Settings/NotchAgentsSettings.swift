@@ -45,10 +45,6 @@ struct NotchAgentsSettingsControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(text.settingsDescription)
-                .font(DS.Font.panelBody)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             providerRow(.claude, isOn: $claude)
             providerRow(.codex, isOn: $codex)
             providerRow(.opencode, isOn: $opencode)
@@ -72,12 +68,6 @@ struct NotchAgentsSettingsControls: View {
                         .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveDown) { moveCard(card, by: 1) }
                     }
                 }
-            }
-            Text(text.cardsHint).font(DS.Font.caption).foregroundStyle(.secondary)
-            // The card that makes Codex ask the default account, said where it is chosen.
-            if codex, cardBinding(.resets).wrappedValue {
-                Text(text.resetsHelp).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             SettingsChoiceRow(symbol: NotchAgentCard.limits.symbol, title: text.limitsAs, selection: $limitDisplay) {
                 Text(text.remaining).tag(NotchAgentLimitDisplay.remaining.rawValue)
@@ -135,8 +125,6 @@ struct NotchAgentsSettingsControls: View {
                     Text(value == 0 ? text.off : AgentFormat.cost(value)).tag(value)
                 }
             }
-            Text(text.valueNote).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             SettingsRow(symbol: "arrow.triangle.2.circlepath", title: text.priceUpdates, caption: priceCaption) {
                 Toggle(text.priceUpdates, isOn: $priceUpdates).labelsHidden().toggleStyle(.switch)
             }
@@ -148,10 +136,6 @@ struct NotchAgentsSettingsControls: View {
                     claudeLimitsStatus(now: context.date)
                 }
                 if usage.claudeAccountChecking { ProgressView().controlSize(.small) }
-                if claudeProfile.isEmpty {
-                    Text(text.claudeLimitsPrivacy).font(DS.Font.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
         .toggleStyle(.switch)

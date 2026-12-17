@@ -153,11 +153,6 @@ private struct WelcomeStep: View {
                     Text(AppInfo.name)
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(l10n.s.obStepWelcomeBody)
-                        .font(DS.Font.panelBody)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 40)
                 }
                 .padding(.top, DS.Space.medium)
             }
@@ -174,21 +169,18 @@ private struct WelcomeStep: View {
                 .pickerStyle(.menu)
 
                 featureRow(icon: "bolt.fill",
-                           title: l10n.s.obWelcomeBullet1Title,
-                           text: l10n.s.obWelcomeBullet1Body)
+                           title: l10n.s.obWelcomeBullet1Title)
                 featureRow(icon: "gauge.with.dots.needle.50percent",
-                           title: l10n.s.obWelcomeBullet2Title,
-                           text: l10n.s.obWelcomeBullet2Body)
+                           title: l10n.s.obWelcomeBullet2Title)
                 featureRow(icon: "rectangle.on.rectangle",
-                           title: l10n.s.obWelcomeBullet3Title,
-                           text: l10n.s.obWelcomeBullet3Body)
+                           title: l10n.s.obWelcomeBullet3Title)
             }
             .padding(24)
         }
     }
 
-    private func featureRow(icon: String, title: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: DS.Space.rowGap) {
+    private func featureRow(icon: String, title: String) -> some View {
+        HStack(spacing: DS.Space.rowGap) {
             ZStack {
                 RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
                     .fill(Theme.spaceGradient)
@@ -197,14 +189,8 @@ private struct WelcomeStep: View {
                     .font(DS.Font.rowIcon)
                     .foregroundStyle(.white)
             }
-            VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
-                Text(title)
-                    .font(DS.Font.rowIcon)
-                Text(text)
-                    .font(DS.Font.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(title)
+                .font(DS.Font.rowIcon)
         }
     }
 }
@@ -226,8 +212,7 @@ private struct PurposeStep: View {
         let installable = Set(AppFeature.allCases.filter { $0.installBlockedReason == nil })
         VStack(spacing: DS.Space.cardStack) {
             StepHeader(icon: "sparkles.rectangle.stack",
-                       title: l10n.s.obPurposeTitle,
-                       subtitle: l10n.s.obPurposeBody)
+                       title: l10n.s.obPurposeTitle)
 
             VStack(spacing: DS.Space.rowTitleGap) {
                 ForEach(FeaturePreset.allCases) { preset in
@@ -272,13 +257,6 @@ private struct PurposeStep: View {
             }
             .padding(.horizontal, 28)
 
-            Text(l10n.s.obPurposeSkip)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
-                .padding(.bottom, DS.Space.medium)
-
             Spacer()
         }
     }
@@ -288,14 +266,6 @@ private struct PurposeStep: View {
         case .essential: return hub.presetEssentialName
         case .windows: return hub.presetWindowsName
         case .battery: return hub.presetBatteryName
-        }
-    }
-
-    private func caption(_ preset: FeaturePreset) -> String {
-        switch preset {
-        case .essential: return hub.presetEssentialDesc
-        case .windows: return hub.presetWindowsDesc
-        case .battery: return hub.presetBatteryDesc
         }
     }
 
@@ -312,15 +282,9 @@ private struct PurposeStep: View {
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 26)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
-                    Text(name(preset))
-                        .font(DS.Font.rowIcon)
-                        .foregroundStyle(.primary)
-                    Text(caption(preset))
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(name(preset))
+                    .font(DS.Font.rowIcon)
+                    .foregroundStyle(.primary)
                 Spacer()
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
@@ -342,7 +306,7 @@ private struct PurposeStep: View {
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(name(preset)). \(caption(preset))")
+        .accessibilityLabel(name(preset))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(.easeOut(duration: 0.15), value: selectedPreset)
     }
@@ -378,16 +342,9 @@ private struct PurposeStep: View {
                             .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                             .accessibilityHidden(true)
                     }
-                VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
-                    Text(feature.hubTitle(l10n.s, hub: hub))
-                        .font(DS.Font.panelTitle)
-                        .foregroundStyle(.primary)
-                    Text(feature.hubDescription(hub))
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(feature.hubTitle(l10n.s, hub: hub))
+                    .font(DS.Font.panelTitle)
+                    .foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(DS.Font.cardTitle)
@@ -406,7 +363,7 @@ private struct PurposeStep: View {
         .disabled(blocked != nil)
         .opacity(blocked == nil ? 1 : 0.4)
         .saturation(blocked == nil ? 1 : 0)
-        .accessibilityLabel("\(feature.hubTitle(l10n.s, hub: hub)). \(feature.hubDescription(hub))"
+        .accessibilityLabel(feature.hubTitle(l10n.s, hub: hub)
                             + (blocked.map { ". \($0)" } ?? ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         // .help() never fires on a disabled control, so the tooltip sits on a
@@ -442,8 +399,7 @@ private struct SelectedPermissionsStep: View {
     var body: some View {
         VStack(spacing: DS.Space.card) {
             StepHeader(icon: "key.horizontal.fill",
-                       title: hub.tabPermissions,
-                       subtitle: hub.permissionsIntro)
+                       title: hub.tabPermissions)
 
             VStack(alignment: .leading, spacing: DS.Space.medium) {
                 Text(hub.onboardingSelectedPermissionsTitle)
@@ -460,9 +416,6 @@ private struct SelectedPermissionsStep: View {
                             VStack(alignment: .leading, spacing: DS.Space.rowTitleGap) {
                                 PermissionRow(kind: permission == .accessibility
                                               ? .accessibility : .screenRecording)
-                                Text(permission.explainer(hub))
-                                    .font(DS.Font.caption)
-                                    .foregroundStyle(.secondary)
                                 Text(String(format: hub.usedByFormat,
                                             featureNames(for: permission)))
                                     .font(DS.Font.caption)
@@ -486,13 +439,8 @@ private struct SelectedPermissionsStep: View {
                 }
                 .padding(.top, DS.Space.medium)
             } label: {
-                VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
-                    Text(hub.onboardingOtherPermissionsTitle)
-                        .font(DS.Font.cardTitle)
-                    Text(hub.onboardingOtherPermissionsCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(hub.onboardingOtherPermissionsTitle)
+                    .font(DS.Font.cardTitle)
             }
             .padding(DS.Space.card)
             .background(
@@ -500,12 +448,6 @@ private struct SelectedPermissionsStep: View {
                     .fill(Color.primary.opacity(0.05))
             )
             .padding(.horizontal, 28)
-
-            Text(l10n.s.permissionRestartNote)
-                .font(DS.Font.caption)
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
 
             Spacer()
         }
@@ -537,24 +479,9 @@ private struct DoneStep: View {
                     Text(l10n.s.obStepDoneTitle)
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(l10n.s.obStepDoneBody)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.white.opacity(0.85))
                 }
             }
             .frame(height: 300)
-
-            VStack(spacing: DS.Space.medium) {
-                Image(systemName: "menubar.arrow.up.rectangle")
-                    .font(.system(size: 26))
-                    .foregroundStyle(.secondary)
-                Text(l10n.s.obDoneHint)
-                    .font(DS.Font.panelBody)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 60)
-            }
-            .padding(.top, 36)
 
             Spacer()
         }
@@ -566,7 +493,6 @@ private struct DoneStep: View {
 private struct StepHeader: View {
     let icon: String
     let title: String
-    let subtitle: String
 
     var body: some View {
         VStack(spacing: DS.Space.medium) {
@@ -580,12 +506,6 @@ private struct StepHeader: View {
             }
             Text(title)
                 .font(.system(size: 19, weight: .bold))
-            Text(subtitle)
-                .font(DS.Font.panelBody)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 48)
         }
         .padding(.top, 30)
     }

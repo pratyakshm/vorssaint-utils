@@ -85,15 +85,6 @@ struct DateVariableBuilder: View {
                 Text(text.dateTimeStyleCustom).tag(TextSnippetSupport.DateVariableStyle.custom)
             }
 
-            // The named styles resolve to the current locale's pattern and
-            // that pattern is what gets saved, so say so: the labels on
-            // their own read as if the token would follow the language.
-            if TextSnippetSupport.DateVariableStyle.localeDependent.contains(style) {
-                Text(text.dateTimeStyleLocaleNote)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
             // Offered for every type, Date included: the calendar date
             // itself differs across zones, and the captions teach the
             // -tz(...) syntax with a date example.

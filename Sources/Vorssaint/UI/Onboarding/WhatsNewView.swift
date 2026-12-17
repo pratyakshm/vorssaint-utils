@@ -104,18 +104,10 @@ struct UpdateShowcaseIntroView: View {
     private var showcaseStep: some View {
         VStack(spacing: 0) {
             VStack(spacing: DS.Space.cardStack) {
-                VStack(spacing: DS.Space.rowTitleGap) {
-                    Text(l10n.s.updateShowcaseTitle)
-                        .font(.system(size: 24, weight: .bold))
-                        .multilineTextAlignment(.center)
-                    Text(l10n.s.updateShowcaseMessage)
-                        .font(DS.Font.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 520)
-                }
-                .padding(.top, DS.Space.rowTextStack)
+                Text(l10n.s.updateShowcaseTitle)
+                    .font(.system(size: 24, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, DS.Space.rowTextStack)
 
                 UpdateShowcaseMediaSurface(state: mediaLoader.state)
                     .frame(width: 592, height: 369)
@@ -202,14 +194,6 @@ struct UpdateSupportIntroView: View {
 private struct UpdateSupportContent: View {
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.openURL) private var openURL
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var donateThanksText: String {
-        let thanks = l10n.s.donateThanks
-        return colorScheme == .dark
-            ? thanks.replacingOccurrences(of: "🖤", with: "🤍")
-            : thanks
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -229,11 +213,6 @@ private struct UpdateSupportContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text(l10n.s.supportIntroMessage)
-                .font(DS.Font.body)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             VStack(alignment: .leading, spacing: 12) {
                 Button {
                     openURL(AppInfo.coffeeURL)
@@ -247,19 +226,13 @@ private struct UpdateSupportContent: View {
                 Button {
                     openURL(AppInfo.repositoryURL)
                 } label: {
-                    Label(l10n.s.supportIntroStarHint, systemImage: "star")
+                    Label(l10n.s.supportIntroStarButton, systemImage: "star")
                         .font(.caption)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help(l10n.s.supportIntroStarButton)
-                .accessibilityLabel(l10n.s.supportIntroStarButton)
             }
-
-            Text(donateThanksText)
-                .font(DS.Font.caption)
-                .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -86,10 +86,6 @@ struct PanelClipboardView: View {
                 .onChange(of: enabled) { _, _ in
                     ClipboardHistoryService.shared.syncWithPreferences()
                 }
-            Text(enabled ? text.caption : text.disabled)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if enabled, shortcutEnabled {
                 Text("\(text.shortcut): \(shortcut.displayString)")
                     .font(DS.Font.panelFloorEmphasis)

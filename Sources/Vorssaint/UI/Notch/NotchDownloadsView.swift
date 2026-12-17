@@ -14,7 +14,6 @@ struct NotchDownloadsSettingsControls: View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
             Toggle(text.downloadsTitle, isOn: $enabled)
                 .disabled(!AppFeature.notchDownloads.isAvailable)
-            Text(text.downloadsHint).font(DS.Font.caption).foregroundStyle(.secondary)
             if downloads.folderUnavailable {
                 Text(text.folderUnavailable).font(DS.Font.caption).foregroundStyle(.orange)
             } else if let name = downloads.folderName {
@@ -43,13 +42,13 @@ private struct NotchDownloadsSetupView: View {
         ViewThatFits(in: .vertical) {
             VStack(spacing: DS.Space.medium) {
                 glyph
-                copy.multilineTextAlignment(.center)
+                if showsCopy { copy.multilineTextAlignment(.center) }
                 actions
             }
             HStack(spacing: DS.Space.large) {
                 glyph
                 VStack(alignment: .leading, spacing: DS.Space.medium) {
-                    copy.multilineTextAlignment(.leading)
+                    if showsCopy { copy.multilineTextAlignment(.leading) }
                     actions
                 }
             }
@@ -68,11 +67,10 @@ private struct NotchDownloadsSetupView: View {
             .accessibilityHidden(true)
     }
 
+    private var showsCopy: Bool { downloads.folderUnavailable || offersSwitchOnly }
+
     private var copy: some View {
-        // Off, the page says what Downloads does beside its switch; on, which
-        // folder to choose.
-        Text(downloads.folderUnavailable ? text.folderUnavailable
-             : offersSwitchOnly ? text.downloadsTitle : enabled ? text.downloadsHint : text.downloadsDescription)
+        Text(downloads.folderUnavailable ? text.folderUnavailable : text.downloadsTitle)
             .font(DS.Font.panelBody)
             .foregroundStyle(downloads.folderUnavailable ? Color.orange : .white.opacity(0.65))
             .fixedSize(horizontal: false, vertical: true)

@@ -189,10 +189,6 @@ struct WhatsNewDigestView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 460)
                 }
-                Text(text.chooseFeatureHint)
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 32)
             .padding(.top, 44)
@@ -245,15 +241,8 @@ private struct WhatsNewFeaturePage: View {
                         .foregroundStyle(.tint)
                         .frame(width: 34)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.title2.bold())
-                        if let feature = row.feature {
-                            Text(feature.hubDescription(hub))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    Text(title)
+                        .font(.title2.bold())
                     Spacer(minLength: 12)
                     action
                 }

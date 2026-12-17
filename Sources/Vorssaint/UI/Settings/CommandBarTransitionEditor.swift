@@ -23,17 +23,11 @@ struct CommandBarTransitionEditor: View {
             VStack(alignment: .leading, spacing: DS.Space.rowGap) {
                 Text("Invoke transition")
                     .font(DS.Font.cardTitle)
-                Text("Layers play together when the bar opens and when it closes. Empty means instant.")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 layerGroup(title: "Open", layers: $draft.openLayers, isOpen: true)
                 layerGroup(title: "Close", layers: $draft.closeLayers, isOpen: false)
                 Toggle("Window follows the scale", isOn: $draft.followWindow)
                     .font(DS.Font.body)
                     .onChange(of: draft.followWindow) { _, _ in save() }
-                Text("Off, the window never moves and only the bar itself animates. On, the window grows around a scale intro and travels home behind it.")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 dropletGroup
                 HStack(spacing: DS.Space.medium) {
                     Button("Preview") { CommandBarService.shared.show() }

@@ -641,21 +641,12 @@ struct UpdatesView: View {
                     UpdateService.shared.autoCheckEnabled = value
                 }
 
-            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                Toggle(l10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
-                    .onChange(of: includeBetas) { _, value in
-                        UpdateService.shared.includeBetaUpdates = value
-                    }
-                SettingsCaptionText(l10n.s.includeBetaUpdatesCaption)
-            }
-
-            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                let whatsNew = FeatureStrings.whatsNew(l10n.language)
-                Toggle(whatsNew.showPreviewToggle, isOn: $showReleaseNotesFirst)
-                if showWhatsNewAfter {
-                    SettingsCaptionText(whatsNew.showPreviewCaption)
+            Toggle(l10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
+                .onChange(of: includeBetas) { _, value in
+                    UpdateService.shared.includeBetaUpdates = value
                 }
-            }
+
+            Toggle(FeatureStrings.whatsNew(l10n.language).showPreviewToggle, isOn: $showReleaseNotesFirst)
 
             Toggle(l10n.s.releaseNotesOnUpdateToggle, isOn: $showWhatsNewAfter)
 
@@ -775,10 +766,6 @@ struct AboutSettings: View {
                         .textSelection(.enabled)
                 }
             }
-            Text(l10n.s.aboutDescription)
-                .font(DS.Font.panelBody)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
             HStack(spacing: DS.Space.medium) {
                 Button(l10n.s.reviewIntro) {
                     appDelegate()?.showOnboarding()
@@ -1019,24 +1006,6 @@ struct SupportSettings: View {
             .padding(.horizontal, 28)
             .padding(.vertical, 26)
         }
-    }
-}
-
-// MARK: - Shared settings rows
-
-private struct SettingsCaptionText: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(DS.Font.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

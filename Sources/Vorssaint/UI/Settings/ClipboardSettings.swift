@@ -46,12 +46,6 @@ struct ClipboardSettings: View {
                         .onChange(of: enabled) { _, _ in
                             ClipboardHistoryService.shared.syncWithPreferences()
                         }
-                    Text(text.caption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                    Text(text.localNote)
-                        .font(DS.Font.footnote)
-                        .foregroundStyle(.tertiary)
                     if enabled, history.isRunning {
                         Label(text.active, systemImage: "checkmark.circle.fill")
                             .font(DS.Font.caption)
@@ -66,14 +60,8 @@ struct ClipboardSettings: View {
                 Section {
                     Toggle(text.includeImagesFiles, isOn: $includeImagesFiles)
                         .disabled(!enabled)
-                    Text(text.includeImagesFilesCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(text.skipSensitive, isOn: $skipSensitive)
                         .disabled(!enabled)
-                    Text(text.skipSensitiveCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     ClipboardIgnoredAppsList()
                         .disabled(!enabled)
                     Picker(text.limit, selection: $limit) {
@@ -88,9 +76,6 @@ struct ClipboardSettings: View {
                         }
                     }
                     .disabled(!enabled)
-                    Text(retentionText.caption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 // Its own section because it is the one setting here that keeps
@@ -110,9 +95,6 @@ struct ClipboardSettings: View {
                         .onChange(of: pasteImageAsFile) { _, _ in
                             FinderCutPaste.shared.syncWithPreferences()
                         }
-                    Text(text.pasteImageAsFileCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     if pasteImageAsFile, !permissions.accessibility {
                         PermissionRow(kind: .accessibility)
                     }
@@ -125,9 +107,6 @@ struct ClipboardSettings: View {
                         .onChange(of: pastePlainEnabled) { _, _ in
                             PastePlainService.shared.syncWithPreferences()
                         }
-                    Text(l10n.s.pastePlainCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     ShortcutPreferenceRow(role: .pastePlain,
                                           isEnabled: pastePlainEnabled) {
                         PastePlainService.shared.syncWithPreferences()
@@ -199,9 +178,6 @@ struct ClipboardSettings: View {
                     .font(DS.Font.caption)
                     .foregroundStyle(.orange)
             }
-            Text(text.shortcutCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             // Not disabled with capture off: the window still opens on the
             // saved items, like the button below.
             Toggle(text.showSourceAppIconsInList, isOn: $showSourceAppIcons)
@@ -230,9 +206,6 @@ struct ClipboardSettings: View {
                     .foregroundStyle(.secondary)
             }
             .disabled(!enabled || !menuBarPreview)
-            Text(text.menuBarPreviewCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -276,9 +249,6 @@ struct ClipboardSettings: View {
                 .onChange(of: autoClearOnScreenLock) { _, _ in
                     ClipboardAutoClearService.shared.syncWithPreferences()
                 }
-            Text(text.autoClearCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
         }
     }
 

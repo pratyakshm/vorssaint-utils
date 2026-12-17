@@ -593,11 +593,6 @@ struct MixerOptionsControls: View {
                 .toggleStyle(.checkbox)
                 .font(DS.Font.footnote)
 
-            Text(l10n.s.mixerLowerOnHeadphonesDisconnectCaption)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             if lowerOnHeadphonesDisconnect {
                 HStack(spacing: DS.Space.rowTitleGap) {
                     Stepper(value: headphonesDisconnectVolumeBinding,
@@ -638,11 +633,6 @@ struct MixerOptionsControls: View {
                     if enabled { permissions.requestAccessibility() }
                     PreciseVolumeRollerService.shared.syncWithPreferences()
                 }
-
-            Text(l10n.s.preciseVolumeRollerCaption)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
             if preciseVolumeRollerEnabled, !permissions.accessibility {
                 Button {
@@ -794,11 +784,6 @@ struct SoundOutputSwitcherControls: View {
                     }
                     outputSwitcher.syncWithPreferences()
                 }
-
-            Text(l10n.s.soundOutputSwitcherCaption)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
             if enabled {
                 ShortcutPreferenceRow(role: .soundOutputSwitcher,

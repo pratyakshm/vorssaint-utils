@@ -92,10 +92,6 @@ struct BrightnessSection: View {
                             if isOn { permissions.requestAccessibility() }
                             service.syncWithPreferences()
                         }
-                    Text(strings.keysCaption)
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     if brightnessKeysEnabled, !permissions.accessibility {
                         Button {
                             permissions.openAccessibilitySettings()

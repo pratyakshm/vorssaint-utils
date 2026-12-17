@@ -32,9 +32,6 @@ struct TextSnippetsSettings: View {
                     .onChange(of: enabled) { _, _ in
                         TextSnippetService.shared.syncWithPreferences()
                     }
-                Text(text.enableCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if enabled, !permissions.accessibility {
                     PermissionRow(kind: .accessibility)
                 }
@@ -43,9 +40,6 @@ struct TextSnippetsSettings: View {
                         .onChange(of: soundEnabled) { _, _ in
                             TextSnippetService.shared.syncExpansionSound()
                         }
-                    Text(text.soundCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if soundEnabled {
                         Picker(text.soundPickerLabel, selection: $soundName) {
                             ForEach(AlertSoundStrings.sortedNames(TextSnippetSupport.alertSoundNames,
@@ -75,9 +69,6 @@ struct TextSnippetsSettings: View {
                     .onChange(of: libraryEnabled) { _, _ in
                         SnippetLibraryService.shared.syncWithPreferences()
                     }
-                Text(text.libraryCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if libraryEnabled {
                     ShortcutPreferenceRow(role: .snippetLibrary,
                                           isEnabled: libraryEnabled) {
@@ -120,14 +111,6 @@ struct TextSnippetsSettings: View {
                 } label: {
                     Label(text.addButton, systemImage: "plus")
                 }
-            } footer: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(text.variablesHint)
-                    Text(text.variablesCaption)
-                    Text(text.variablesFormatCaption)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -368,12 +351,6 @@ private struct SnippetEditor: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.12))
                         )
-                    Text(text.variablesHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(text.editorFormatCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.columns)

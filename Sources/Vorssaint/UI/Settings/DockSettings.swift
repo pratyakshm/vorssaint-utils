@@ -32,13 +32,7 @@ struct DockSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                    Text(pages.dockTitle).font(.title2.bold())
-                    Text(pages.dockDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(pages.dockTitle).font(.title2.bold())
                 if AppFeature.dockPreview.isAvailable {
                     dockPreviewCard
                         .settingsSectionAnchor(.dock, cornerRadius: 16)

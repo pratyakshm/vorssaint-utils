@@ -158,10 +158,7 @@ struct NotchSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(text.title).font(.title2.bold())
-                    Text(text.description).font(DS.Font.panelBody).foregroundStyle(.secondary)
-                }
+                Text(text.title).font(.title2.bold())
                 Spacer(minLength: DS.Space.medium)
                 Toggle(text.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
                     .disabled(!AppFeature.notch.isAvailable).accessibilityLabel(text.enable)
@@ -250,7 +247,6 @@ struct NotchSettings: View {
                         dimensionSlider(text.width, value: $customWidth, range: NotchSize.widthRange, fallback: NotchSize.defaultWidth)
                         dimensionSlider(text.maximumHeight, value: $customHeight, range: NotchSize.heightRange, fallback: NotchSize.defaultHeight)
                     }
-                    Text(text.sizeHint).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
                 // Liquid Glass takes the open island's background when it is
                 // on and is already see-through, so the switch reads on and
@@ -263,11 +259,11 @@ struct NotchSettings: View {
                           caption: text.restingGlassHint, isOn: $restingGlass)
                 if restingGlass {
                     // Transparency reads as the opposite of the stored tint.
-                    restingGlassSlider(text.restingGlassTransparency, hint: text.restingGlassTransparencyHint,
+                    restingGlassSlider(text.restingGlassTransparency,
                                        value: Binding(
                                            get: { 1 - NotchRestingGlass.level(restingGlassTint, fallback: NotchRestingGlass.defaultTint) },
                                            set: { restingGlassTint = 1 - NotchRestingGlass.level($0, fallback: 1 - NotchRestingGlass.defaultTint) }))
-                    restingGlassSlider(text.restingGlassFrost, hint: text.restingGlassFrostHint,
+                    restingGlassSlider(text.restingGlassFrost,
                                        value: Binding(
                                            get: { NotchRestingGlass.level(restingGlassFrost, fallback: NotchRestingGlass.defaultFrost) },
                                            set: { restingGlassFrost = NotchRestingGlass.level($0, fallback: NotchRestingGlass.defaultFrost) }))
@@ -299,7 +295,6 @@ struct NotchSettings: View {
                             fitSlider(text.fromTop, card: text.capsuleFit, value: $capsuleFitDrop,
                                       range: NotchCapsuleFit.dropRange, step: 1)
                         }
-                        Text(text.capsuleFitHint).font(DS.Font.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -318,7 +313,6 @@ struct NotchSettings: View {
                         fitSlider(text.height, card: text.cameraFit, value: $cameraFitHeight,
                                   range: NotchCameraFit.heightRange, step: 0.5)
                     }
-                    Text(text.cameraFitHint).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -380,12 +374,8 @@ struct NotchSettings: View {
     /// Every section in the island's order, each with the switch that shows it.
     private var sectionList: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(editor.sections).font(DS.Font.cardTitle)
-                Text(editor.sectionsHint).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, DS.Space.xSmall)
+            Text(editor.sections).font(DS.Font.cardTitle)
+                .padding(.horizontal, DS.Space.xSmall)
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing: DS.Space.micro) {
@@ -522,7 +512,6 @@ struct NotchSettings: View {
             switchRow("speaker.wave.2", activities.soundEnabled, isOn: $timerSoundEnabled)
                 .disabled(!AppFeature.notchTimer.isAvailable)
         case .camera:
-            Text(FeatureStrings.notchActivities(l10n.language).cameraHint).font(DS.Font.panelBody).foregroundStyle(.secondary)
             if permissions.camera == .granted {
                 Label(l10n.s.permissionGranted, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
@@ -532,10 +521,6 @@ struct NotchSettings: View {
         case .files:
             destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable)
             if shelfWindow { switchRow("hand.draw", text.dragReveal, isOn: $dragReveal) }
-            if AppFeature.mediaTools.isAvailable {
-                Text(FeatureStrings.notchFiles(l10n.language).optimizeDropHint)
-                    .font(DS.Font.caption).foregroundStyle(.secondary)
-            }
         case .clipboard:
             destination(FeatureStrings.clipboard(l10n.language).title, symbol: "doc.on.clipboard", value: $clipboardWindow, available: AppFeature.clipboardHistory.isAvailable)
             switchRow("doc.on.clipboard", text.clipboardActivity, caption: text.privacy, isOn: $clipboard)
@@ -549,11 +534,6 @@ struct NotchSettings: View {
                         Text(size.compact).tag(NotchClipboardCardSize.compact)
                         Text(size.comfortable).tag(NotchClipboardCardSize.comfortable)
                     }
-                    Text(size.hint)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, settingsRowTextInset)
                 }
             }
         case .captures:
@@ -664,7 +644,6 @@ struct NotchSettings: View {
                     toggleCard(text.inputSource, symbol: "keyboard", value: $inputSource,
                                available: true, reservesReason: reserves)
                 }
-                if accessoriesEnabled { Text(FeatureStrings.notchActivities(l10n.language).accessoryDescription).font(DS.Font.caption).foregroundStyle(.secondary) }
                 if (volume && volumeAvailable) || (brightness && brightnessAvailable) || (keyboardLight && keyboardLightAvailable) {
                     switchRow("arrow.down.to.line", text.levelBelow, caption: text.levelBelowHint, isOn: $levelBelow)
                 }
@@ -773,7 +752,6 @@ struct NotchSettings: View {
             }
             SettingsCard(title: editor.destinations) {
                 destination(text.panel, symbol: "bubble.middle.top", value: $appPanel)
-                Text(editor.appPanelHint).font(DS.Font.caption).foregroundStyle(.secondary)
                 switchRow("menubar.rectangle", editor.hideMenuBarIcon, caption: editor.hideMenuBarIconHint,
                           isOn: $hidesMenuBarIcon)
                 destination(text.tools, symbol: NotchModule.tools.symbol, value: $quickPanel, available: AppFeature.quickLauncher.isAvailable)
@@ -830,16 +808,16 @@ struct NotchSettings: View {
     }
 
     private var hoverDelayControl: some View {
-        delayControl(editor.activationTime, hint: editor.activationTimeHint, value: $hoverDelay,
+        delayControl(editor.activationTime, value: $hoverDelay,
                      range: NotchSupport.hoverDelayRange, sanitize: NotchSupport.sanitizedHoverDelay)
     }
 
     private var closeDelayControl: some View {
-        delayControl(editor.closeTime, hint: editor.closeTimeHint, value: $closeDelay,
+        delayControl(editor.closeTime, value: $closeDelay,
                      range: NotchSupport.closeDelayRange, sanitize: NotchSupport.sanitizedCloseDelay)
     }
 
-    private func delayControl(_ title: String, hint: String, value stored: Binding<Double>,
+    private func delayControl(_ title: String, value stored: Binding<Double>,
                               range: ClosedRange<Double>, sanitize: @escaping (Double) -> Double) -> some View {
         let value = Binding(get: { sanitize(stored.wrappedValue) }, set: { stored.wrappedValue = sanitize($0) })
         let formatted = String(format: editor.activationTimeFormat, locale: Locale(identifier: l10n.language.rawValue), value.wrappedValue)
@@ -852,8 +830,6 @@ struct NotchSettings: View {
             Slider(value: value, in: range, step: 0.05) {
                 Text(title)
             }.labelsHidden().accessibilityValue(formatted)
-            Text(hint).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1043,7 +1019,7 @@ struct NotchSettings: View {
         }.disabled(!available)
     }
 
-    private func restingGlassSlider(_ title: String, hint: String, value: Binding<Double>) -> some View {
+    private func restingGlassSlider(_ title: String, value: Binding<Double>) -> some View {
         let formatted = value.wrappedValue.formatted(.percent.precision(.fractionLength(0))
             .locale(Locale(identifier: l10n.language.rawValue)))
         return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
@@ -1055,8 +1031,6 @@ struct NotchSettings: View {
             Slider(value: value, in: 0...1, step: 0.05) {
                 Text(title)
             }.labelsHidden().accessibilityValue(formatted)
-            Text(hint).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

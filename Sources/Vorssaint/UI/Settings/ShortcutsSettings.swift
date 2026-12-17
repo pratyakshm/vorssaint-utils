@@ -41,12 +41,6 @@ struct ShortcutsSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                Text(l10n.s.shortcutsPageCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-            }
-
             ForEach(visibleGroups, id: \.self) { group in
                 Section(groupTitle(group)) {
                     ForEach(featuresWithShortcuts(in: group), id: \.self) { feature in
@@ -67,9 +61,6 @@ struct ShortcutsSettings: View {
                         Label(FeatureStrings.commandBar(l10n.language).appCenterTitle,
                               systemImage: "app.badge")
                     }
-                    Text(FeatureStrings.commandBar(l10n.language).appCenterCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
         }

@@ -38,14 +38,16 @@ struct SettingsRow<Accessory: View>: View {
     let title: String
     let badge: String?
     let caption: String?
+    let isWarning: Bool
     let accessory: Accessory
 
     init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil,
-         @ViewBuilder accessory: () -> Accessory) {
+         isWarning: Bool = false, @ViewBuilder accessory: () -> Accessory) {
         self.symbol = symbol
         self.title = title
         self.badge = badge
         self.caption = caption
+        self.isWarning = isWarning
         self.accessory = accessory()
     }
 
@@ -65,7 +67,7 @@ struct SettingsRow<Accessory: View>: View {
                             .accessibilityHidden(true)
                     }
                 }
-                if let caption {
+                if isWarning, let caption {
                     Text(caption)
                         .font(DS.Font.caption)
                         .foregroundStyle(.secondary)
@@ -124,20 +126,8 @@ struct SettingsFeatureSwitchRow: View {
             .saturation(usable ? 1 : 0)
             .opacity(usable ? 1 : 0.45)
             if !installed {
-                HStack(spacing: DS.Space.small) {
-                    Text(feature.enableReason(l10n))
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
-                        .controlSize(.small)
-                }
-                .padding(.leading, settingsRowTextInset)
-            } else if !usable, let caption {
-                Text(caption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
+                    .controlSize(.small)
                     .padding(.leading, settingsRowTextInset)
             }
         }

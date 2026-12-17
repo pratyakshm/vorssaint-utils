@@ -187,12 +187,6 @@ struct NotchMusicView: View {
                     transportRow(leading: { EmptyView() }) { slot in
                         NotchMusicIdleTransport(openTitle: openTitle, slot: slot)
                     }
-                } else {
-                    Text(FeatureStrings.notch(l10n.language).musicHint)
-                        .font(DS.Font.panelBody).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity)
                 }
             }
             .frame(height: NotchLayout.musicTransportHeight)

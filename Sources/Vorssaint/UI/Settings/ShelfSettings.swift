@@ -29,9 +29,6 @@ struct ShelfSettings: View {
                     .onChange(of: enabled) { _, _ in
                         ShelfService.shared.syncWithPreferences()
                     }
-                Text(l10n.s.shelfEnableCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 // Adding the Finder selection asks to control Finder, so the
                 // promise only holds while that option is off.
                 if !(shortcutEnabled && shortcutAddsFinderSelection) {
@@ -39,12 +36,6 @@ struct ShelfSettings: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
-
-            Section(l10n.s.shelfHowTitle) {
-                bullet("1", l10n.s.shelfStep1)
-                bullet("2", l10n.s.shelfStep2)
-                bullet("3", l10n.s.shelfStep3)
             }
 
             if enabled {
@@ -75,9 +66,6 @@ struct ShelfSettings: View {
                     if shortcutEnabled {
                         VStack(alignment: .leading, spacing: 3) {
                             Toggle(l10n.s.shelfShortcutFinderSelection, isOn: $shortcutAddsFinderSelection)
-                            Text(l10n.s.shelfShortcutFinderSelectionCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
                             if shortcutAddsFinderSelection {
                                 Text(l10n.s.cutPasteAutomationNote)
                                     .font(.caption)
@@ -85,60 +73,32 @@ struct ShelfSettings: View {
                             }
                         }
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfShakeToggle, isOn: $shake)
-                            .onChange(of: shake) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(l10n.s.shelfShakeCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfShiftToggle, isOn: $shiftToOpen)
-                            .onChange(of: shiftToOpen) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(l10n.s.shelfShiftCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfDropZoneToggle, isOn: $dropZone)
-                            .onChange(of: dropZone) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(dockPlacement == ShelfDockPlacement.topCenter.rawValue && !islandOn
-                             ? l10n.s.shelfDropZoneCaptionTopCenter : l10n.s.shelfDropZoneCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Toggle(l10n.s.shelfShakeToggle, isOn: $shake)
+                        .onChange(of: shake) { _, _ in
+                            ShelfService.shared.syncDragMonitor()
+                        }
+                    Toggle(l10n.s.shelfShiftToggle, isOn: $shiftToOpen)
+                        .onChange(of: shiftToOpen) { _, _ in
+                            ShelfService.shared.syncDragMonitor()
+                        }
+                    Toggle(l10n.s.shelfDropZoneToggle, isOn: $dropZone)
+                        .onChange(of: dropZone) { _, _ in
+                            ShelfService.shared.syncDragMonitor()
+                        }
                     if dropZone {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Picker(l10n.s.shelfDockPlacement, selection: $dockPlacement) {
-                                Text(l10n.s.shelfDockMenuBar).tag(ShelfDockPlacement.menuBar.rawValue)
-                                Text(l10n.s.shelfDockTopCenter).tag(ShelfDockPlacement.topCenter.rawValue)
-                            }
-                            .disabled(islandOn)
-                            .onChange(of: dockPlacement) { _, _ in
-                                ShelfService.shared.syncDockedShelf()
-                            }
-                            if islandOn {
-                                Text(l10n.s.shelfDockIslandNote)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                        Picker(l10n.s.shelfDockPlacement, selection: $dockPlacement) {
+                            Text(l10n.s.shelfDockMenuBar).tag(ShelfDockPlacement.menuBar.rawValue)
+                            Text(l10n.s.shelfDockTopCenter).tag(ShelfDockPlacement.topCenter.rawValue)
+                        }
+                        .disabled(islandOn)
+                        .onChange(of: dockPlacement) { _, _ in
+                            ShelfService.shared.syncDockedShelf()
                         }
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfEdgeToggle, isOn: $edgeDrag)
-                            .onChange(of: edgeDrag) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(l10n.s.shelfEdgeCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Toggle(l10n.s.shelfEdgeToggle, isOn: $edgeDrag)
+                        .onChange(of: edgeDrag) { _, _ in
+                            ShelfService.shared.syncDragMonitor()
+                        }
                     Button {
                         ShelfService.shared.summon()
                     } label: {
@@ -147,24 +107,9 @@ struct ShelfSettings: View {
                 }
 
                 Section(l10n.s.shelfBehaviorTitle) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfCloseAfterDrop, isOn: $closeAfterDrop)
-                        Text(l10n.s.shelfCloseAfterDropCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfRemoveAfterDrop, isOn: $removeAfterDrop)
-                        Text(l10n.s.shelfRemoveAfterDropCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfClearOnClose, isOn: $clearOnClose)
-                        Text(l10n.s.shelfClearOnCloseCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Toggle(l10n.s.shelfCloseAfterDrop, isOn: $closeAfterDrop)
+                    Toggle(l10n.s.shelfRemoveAfterDrop, isOn: $removeAfterDrop)
+                    Toggle(l10n.s.shelfClearOnClose, isOn: $clearOnClose)
                 }
 
                 Section(l10n.s.shelfExclusionsTitle) {
@@ -195,9 +140,6 @@ struct ShelfSettings: View {
                     } label: {
                         Label(l10n.s.autoQuitAddApp, systemImage: "plus")
                     }
-                    Text(l10n.s.shelfExclusionsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -233,19 +175,6 @@ struct ShelfSettings: View {
             shelf.addAutomaticExclusion(bundleID)
         } loadApps: {
             InstalledApps.installedBundleApplications(excluding: excluded)
-        }
-    }
-
-    private func bullet(_ number: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(number)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(Color.accentColor))
-            Text(text)
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

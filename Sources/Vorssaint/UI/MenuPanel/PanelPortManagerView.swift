@@ -134,9 +134,6 @@ struct PanelPortManagerView: View {
             Text(strings.empty)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text(strings.emptyHint)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 72)

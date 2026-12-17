@@ -21,14 +21,7 @@ struct DisplayBrightnessShortcutControls: View {
                         .toggleStyle(.switch)
                 }
             } else {
-                Toggle(isOn: $enabled) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(strings.displayBrightnessShortcuts)
-                        Text(strings.displayBrightnessShortcutCaption)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Toggle(strings.displayBrightnessShortcuts, isOn: $enabled)
             }
         }
         .onChange(of: enabled) { _, _ in brightness.syncWithPreferences() }

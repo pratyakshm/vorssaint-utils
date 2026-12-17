@@ -99,8 +99,6 @@ struct WhatsAppDownloadsSettings: View {
     private var introductionSection: some View {
         Section {
             Toggle(text.title, isOn: $enabled)
-            Text(organizerEnabled ? organizerText.privacyNote : text.intro)
-                .font(.callout)
             HStack(spacing: 8) {
                 Image(systemName: "folder")
                     .foregroundStyle(.secondary)
@@ -149,9 +147,6 @@ struct WhatsAppDownloadsSettings: View {
     private var automationSection: some View {
         Section {
             Toggle(text.automatic, isOn: automaticBinding)
-            Text(text.automaticCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             Picker(text.retention, selection: $retentionDays) {
                 ForEach(WhatsAppDownloadSupport.allowedRetentionDays, id: \.self) { days in
                     Text(String(format: text.daysFormat, days)).tag(days)
@@ -161,9 +156,6 @@ struct WhatsAppDownloadsSettings: View {
                 retentionDays = WhatsAppDownloadSupport.sanitizedRetentionDays(value)
                 refreshResultsIfVisible()
             }
-            Text(text.retentionCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             Toggle(l10n.s.cleanerScheduleNotifyToggle, isOn: $notify)
                 .onChange(of: notify) { _, enabled in
                     if enabled { Notifier.requestPermission() }
@@ -220,9 +212,6 @@ struct WhatsAppDownloadsSettings: View {
                     .foregroundStyle(.orange)
                     .background(Capsule().fill(Color.orange.opacity(0.14)))
             }
-            Text(organizerText.description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             Toggle(organizerText.enabled, isOn: $organizerEnabled)
                 .onChange(of: organizerEnabled) { _, enabled in
                     if enabled {
@@ -268,9 +257,6 @@ struct WhatsAppDownloadsSettings: View {
                 }
                 .onChange(of: duplicateAction) { _, _ in organizer.syncWithPreferences() }
                 .disabled(organizer.isBusy)
-                Text(organizerText.duplicateCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 Group {
                     DisclosureHeaderRow(isExpanded: $showingOrganizerFileTypes) {
@@ -300,9 +286,6 @@ struct WhatsAppDownloadsSettings: View {
                         .disabled(!organizer.canUndo || organizer.isBusy)
                 }
                 organizerStatus
-                Text(organizerText.privacyNote)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -468,9 +451,6 @@ struct WhatsAppDownloadsSettings: View {
     @ViewBuilder
     private var manualSection: some View {
         Section {
-            Text(text.manualIntro)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             HStack {
                 Button {
                     manager.scan()
@@ -643,9 +623,6 @@ struct WhatsAppDownloadsSettings: View {
         Section {
             Label(organizerEnabled ? organizerText.privacyNote : text.localNote,
                   systemImage: "hand.raised.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(text.trashNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -99,10 +99,6 @@ struct GeneralSettings: View {
                     }
                 }
             }
-            Text(text.appearanceCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 #if compiler(>=6.2)
             if #available(macOS 26.0, *) {
                 Divider()

@@ -18,10 +18,6 @@ struct GeneralToolSettings: View {
                 switch anchor {
                 case .panelConfiguration:
                     SettingsCard(title: l10n.s.menuBarSection) {
-                        Text(text.panelIntro)
-                            .font(DS.Font.panelBody)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                         PanelLayoutEditor()
                         Divider()
                         MenuBarIconSymbolRow()
@@ -197,10 +193,6 @@ private struct MenuBarIconNameField: View {
                 .disabled(draft.isEmpty)
                 .accessibilityHidden(draft.isEmpty)
             }
-            Text(text.menuBarIconOtherCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if !name.isEmpty, BlackHoleGlyph.customMark(named: name) == nil {
                 Text(text.menuBarIconUnknown)
                     .font(DS.Font.caption)

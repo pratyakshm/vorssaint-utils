@@ -314,7 +314,7 @@ private struct NotchAgentLimitsCard: View {
                         hint: account.refreshHint, loading: text.loading,
                         updated: limits.map { text.updated($0.observedAt.formatted(
                             .relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))) })
-                    if let placeholder = notes.placeholder {
+                    if let placeholder = notes.placeholder, account.checking || account.failure != nil {
                         Text(placeholder).font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(2)
                     }
                     if !windows.isEmpty { meters(windows) }

@@ -33,9 +33,6 @@ struct QuitProtectionSettings: View {
     var body: some View {
         Form {
             Section {
-                Text(strings.intro)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Label(strings.accessibilityCaption, systemImage: "hand.raised.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -94,9 +91,6 @@ struct QuitProtectionSettings: View {
         Section(shortcut.symbol) {
             Toggle(strings.enabled, isOn: enabled)
                 .onChange(of: enabled.wrappedValue) { _, _ in service.syncWithPreferences() }
-            Text(strings.enabledCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
             Picker(strings.mode, selection: mode) {
                 Text(strings.hold).tag(QuitProtectionMode.hold.rawValue)

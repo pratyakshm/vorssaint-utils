@@ -58,13 +58,11 @@ struct ScreenRecordingCaptureSettings: View {
                     Button(service.isPaused ? strings.resumeButton : strings.pauseButton) {
                         service.togglePause()
                     }
+                    Text(RecorderSupport.elapsedLabel(seconds: service.elapsedSeconds))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
-                Text(service.isRecording
-                     ? RecorderSupport.elapsedLabel(seconds: service.elapsedSeconds)
-                     : strings.panelCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
                 if !permissions.screenRecording {
                     PermissionRow(kind: .screenRecording)
                 }
@@ -108,38 +106,18 @@ struct ScreenRecordingCaptureSettings: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.systemAudioToggle, isOn: $systemAudio)
-                    Text(strings.systemAudioCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.microphoneToggle, isOn: $microphone)
-                        .onChange(of: microphone) { _, enabled in
-                            if enabled, permissions.microphone == .undetermined {
-                                permissions.requestMicrophone()
-                            }
+                Toggle(strings.systemAudioToggle, isOn: $systemAudio)
+                Toggle(strings.microphoneToggle, isOn: $microphone)
+                    .onChange(of: microphone) { _, enabled in
+                        if enabled, permissions.microphone == .undetermined {
+                            permissions.requestMicrophone()
                         }
-                    Text(strings.microphoneCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if microphone, permissions.microphone != .granted {
-                        PermissionRow(kind: .microphone)
                     }
+                if microphone, permissions.microphone != .granted {
+                    PermissionRow(kind: .microphone)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.openEditorToggle, isOn: $opensEditor)
-                    Text(strings.openEditorCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.automaticZoomToggle, isOn: $automaticZoom)
-                    Text(strings.automaticZoomCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Toggle(strings.openEditorToggle, isOn: $opensEditor)
+                Toggle(strings.automaticZoomToggle, isOn: $automaticZoom)
             }
 
             Section {
@@ -150,19 +128,14 @@ struct ScreenRecordingCaptureSettings: View {
                 }
                 if showsMoreOptions {
                     Group {
-                        VStack(alignment: .leading, spacing: 4) {
-                            // A stored value this version does not know is
-                            // shown as what it is treated as, Balanced.
-                            Picker(strings.qualityLabel, selection: Binding(
-                                get: { RecorderSupport.sanitizedQuality(qualityRaw).rawValue },
-                                set: { qualityRaw = $0 })) {
-                                ForEach(RecorderSupport.Quality.allCases, id: \.rawValue) { quality in
-                                    Text(strings.qualityChoice(quality)).tag(quality.rawValue)
-                                }
+                        // A stored value this version does not know is
+                        // shown as what it is treated as, Balanced.
+                        Picker(strings.qualityLabel, selection: Binding(
+                            get: { RecorderSupport.sanitizedQuality(qualityRaw).rawValue },
+                            set: { qualityRaw = $0 })) {
+                            ForEach(RecorderSupport.Quality.allCases, id: \.rawValue) { quality in
+                                Text(strings.qualityChoice(quality)).tag(quality.rawValue)
                             }
-                            Text(strings.qualityCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
                         }
                         Picker(strings.frameRateLabel, selection: $frameRate) {
                             ForEach(RecorderSupport.frameRates, id: \.self) { rate in
@@ -183,11 +156,6 @@ struct ScreenRecordingCaptureSettings: View {
 
             Section {
                 Toggle(screenshotStrings.shareEnabledToggle, isOn: $sharingEnabled)
-                if sharingEnabled {
-                    Text(shareStrings.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
                 Button {
                     showingSharePrivacy = true
                 } label: {

@@ -43,13 +43,7 @@ struct EnergySettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                    Text(pageTitle).font(.title2.bold())
-                    Text(pageDescription)
-                        .font(DS.Font.panelBody)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(pageTitle).font(.title2.bold())
                 if (focus == nil || focus == .keepAwake), AppFeature.keepAwake.isAvailable {
                     keepAwakeCard
                         .settingsSectionAnchor(.keepAwake, cornerRadius: 16)
@@ -109,16 +103,6 @@ struct EnergySettings: View {
         }
     }
 
-    private var pageDescription: String {
-        switch focus {
-        case .keepAwake: return FeatureStrings.hub(l10n.language).descKeepAwake
-        case .brightness: return FeatureStrings.brightness(l10n.language).hubDescription
-        case .extraBrightness: return FeatureStrings.hub(l10n.language).descExtraBrightness
-        case .bluetoothSleep: return FeatureStrings.bluetoothSleep(l10n.language).hubDescription
-        default: return FeatureStrings.settingsPages(l10n.language).energyDescription
-        }
-    }
-
     // MARK: - Keep awake
 
     /// The feature itself: what it is doing now, the switch, the default
@@ -147,10 +131,6 @@ struct EnergySettings: View {
             VStack(alignment: .leading, spacing: DS.Space.small) {
                 Text(automationStrings.automationSection)
                     .font(DS.Font.sectionHeader)
-                Text(automationStrings.caption(requireAll: keepAwakeAutomationRequireAll))
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 KeepAwakeAutomationEditor()
             }
             SettingsRow(symbol: "lock.fill", title: automationStrings.pauseWhenLockedToggle,
@@ -401,10 +381,6 @@ struct EnergySettings: View {
                            !permissions.accessibility {
                             PermissionRow(kind: .accessibility)
                         }
-                        Text(strings.externalCaption)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

@@ -194,15 +194,9 @@ private struct PermissionGuideCard: View {
             .padding(.top, 2)
 
             if model.stale, !model.granted {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(guide.staleHint)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(guide.startOver, action: onStartOver)
-                        .controlSize(.small)
-                }
-                .padding(.top, 2)
+                Button(guide.startOver, action: onStartOver)
+                    .controlSize(.small)
+                    .padding(.top, 2)
             }
         }
         .padding(14)

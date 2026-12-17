@@ -110,12 +110,6 @@ struct PanelUninstallerView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
 
-            Text(l10n.s.uninstallerEmptyNote)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
             if !permissions.fullDiskAccess {
                 FullDiskAccessNote(compact: true)
             }
@@ -149,10 +143,6 @@ struct PanelUninstallerView: View {
                         .foregroundStyle(dropTargeted ? Color.accentColor : .secondary)
                     Text(l10n.s.uninstallerDropTitle)
                         .font(.system(size: 12, weight: .semibold))
-                    Text(l10n.s.uninstallerDropSubtitle)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 12)
             )

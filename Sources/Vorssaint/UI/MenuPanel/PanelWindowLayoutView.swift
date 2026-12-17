@@ -119,10 +119,6 @@ struct PanelWindowLayoutView: View {
                 .onChange(of: edgeSnapEnabled) { _, _ in
                     WindowLayoutService.shared.syncWithPreferences()
                 }
-            Text(text.edgeSnapCaption)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
             if edgeSnapEnabled {
                 WindowEdgeSnapZonePicker(disabledZonesStorage: $edgeSnapDisabledZones,
                                          zoneActionsStorage: $edgeSnapZoneActions,
@@ -139,12 +135,6 @@ struct PanelWindowLayoutView: View {
                     .font(.system(size: 9.5))
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-                if edgeSnapEnabled {
-                    Text(text.edgeSnapWaitingForSystem)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 Button(text.edgeSnapOpenSystemSettings) {
                     NSWorkspace.shared.open(WindowEdgeSnapSupport.desktopAndDockSettingsURL)
                 }
@@ -152,10 +142,6 @@ struct PanelWindowLayoutView: View {
                 .controlSize(.mini)
             }
             Divider()
-            Text(text.caption)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Toggle(text.shortcuts, isOn: $shortcutsEnabled)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
@@ -163,12 +149,6 @@ struct PanelWindowLayoutView: View {
                 .onChange(of: shortcutsEnabled) { _, _ in
                     WindowLayoutService.shared.syncWithPreferences()
                 }
-            if shortcutsEnabled {
-                Text(text.shortcutsCaption)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             Divider()
             Toggle(text.gestureEnable, isOn: $gestureEnabled)
                 .toggleStyle(.checkbox)
@@ -188,10 +168,6 @@ struct PanelWindowLayoutView: View {
                                    moveText: text.gestureMove,
                                    resizeText: text.gestureResize,
                                    compact: true)
-                Text(text.gestureResizeHint)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if !permissions.accessibility {
                 Button {

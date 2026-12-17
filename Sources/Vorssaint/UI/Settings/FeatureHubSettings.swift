@@ -65,13 +65,7 @@ struct FeatureHubSettings: View {
             VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 // Keep the header's identity stable when the notice changes.
                 VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(hub.pageTitle).font(.title2.bold())
-                        Text(tab == .features ? hub.intro : hub.permissionsIntro)
-                            .font(DS.Font.panelBody)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(hub.pageTitle).font(.title2.bold())
                     Picker(hub.pageTitle, selection: $tab) {
                         Text(hub.tabFeatures).tag(Tab.features)
                         Text(hub.tabPermissions).tag(Tab.permissions)
@@ -100,13 +94,6 @@ struct FeatureHubSettings: View {
                     ForEach(FeatureGroup.allCases.filter { $0 != .dynamicIsland }, id: \.self) { group in
                         groupCard(group)
                     }
-                    VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                        Text(hub.footerNote)
-                        Text(hub.energyHelp)
-                    }
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 } else {
                     SettingsCard {
                         PermissionsPortalSections(hub: hub)
@@ -383,10 +370,6 @@ struct FeatureHubSettings: View {
                             }
                         }
                     }
-                    Text(hub.presetsCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -445,13 +428,6 @@ struct FeatureHubSettings: View {
             )) {
                 if expandedGroups.contains(group) {
                     featureRows(members)
-                    if group == .monitor,
-                       !FeatureVisibilitySupport.monitorFeatures.contains(where: \.isAvailable) {
-                        Text(hub.monitorAllOffNote)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
             } label: {
                 groupHeader(group, installed: installed, total: members.count)

@@ -27,10 +27,6 @@ struct AdvancedSettings: View {
     var body: some View {
         Form {
             Section(backup.title) {
-                Text(backup.description)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 FlowLayoutLite(spacing: 10) {
                     Button {
                         importFailed = false
@@ -77,10 +73,6 @@ struct AdvancedSettings: View {
             }
 
             Section(l10n.s.advancedResetSection) {
-                Text(l10n.s.advancedResetDescription)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Button(role: .destructive) {
                     showClearConfirm = true
                 } label: {
@@ -100,10 +92,6 @@ struct AdvancedSettings: View {
             }
 
             Section(l10n.s.advancedUninstallSection) {
-                Text(l10n.s.advancedUninstallDescription)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Button(role: .destructive) {
                     showUninstallConfirm = true
                 } label: {

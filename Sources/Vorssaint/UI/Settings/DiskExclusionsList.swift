@@ -90,12 +90,6 @@ struct DiskExclusionsList: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-
-            Text(strings.caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             HStack {
                 Text(strings.listTitle)

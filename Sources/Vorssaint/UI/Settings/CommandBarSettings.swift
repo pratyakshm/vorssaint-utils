@@ -93,25 +93,17 @@ struct CommandBarSettings: View {
                     }
                     .disabled(!service.hasCustomPosition)
                 }
-                // One row for the whole explanation. As separate rows the form
-                // drew a divider between every sentence, cutting one paragraph
-                // about one feature into four cards that looked like settings.
-                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                    Text(text.positionCaption)
-                    Text(text.settingsCaption)
-                    Label(text.privacyNote, systemImage: "lock.laptopcomputer")
-                    HStack(spacing: DS.Space.xSmall) {
-                        Text(text.tryTheseLabel)
-                            .foregroundStyle(.tertiary)
-                        ForEach(examples, id: \.self) { example in
-                            Text(example)
-                                .font(DS.Font.panelFloor)
-                                .padding(.horizontal, DS.Space.xSmall)
-                                .padding(.vertical, DS.Space.xxSmall)
-                                .background(Capsule().fill(Color.primary.opacity(0.06)))
-                        }
+                // One row for the try-these examples.
+                HStack(spacing: DS.Space.xSmall) {
+                    Text(text.tryTheseLabel)
+                        .foregroundStyle(.tertiary)
+                    ForEach(examples, id: \.self) { example in
+                        Text(example)
+                            .font(DS.Font.panelFloor)
+                            .padding(.horizontal, DS.Space.xSmall)
+                            .padding(.vertical, DS.Space.xxSmall)
+                            .background(Capsule().fill(Color.primary.opacity(0.06)))
                     }
-                    .padding(.top, DS.Space.xxSmall)
                 }
                 .font(DS.Font.caption)
                 .foregroundStyle(.secondary)
@@ -119,13 +111,7 @@ struct CommandBarSettings: View {
                 // Settings has already hidden it, so the two can never be on
                 // screen with a stale value between them.
                 Toggle(text.compactModeToggle, isOn: $compactMode)
-                Text(text.compactModeCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 Toggle(text.minimalLookToggle, isOn: $minimalLook)
-                Text(text.minimalLookCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 // Like the toggles above this needs no callback: the bar
                 // reads it on every open, and the island flags cannot be
                 // flipped while Settings is up.
@@ -141,9 +127,6 @@ struct CommandBarSettings: View {
                             }
                         }
                     }
-                    Text(text.openingStyleCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 }
                 if CommandBarPreferences.isEnabled(.emoji, disabledRaw: disabledSources) {
                     Picker(text.emojiSkinToneLabel, selection: $emojiSkinTone) {
@@ -152,18 +135,12 @@ struct CommandBarSettings: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text(text.emojiSkinToneCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Picker(text.emojiTileSizeLabel, selection: $emojiTileSize) {
                         Text(text.emojiTileSizeSmall).tag(CommandBarEmojiTileSize.small.rawValue)
                         Text(text.emojiTileSizeMedium).tag(CommandBarEmojiTileSize.medium.rawValue)
                         Text(text.emojiTileSizeLarge).tag(CommandBarEmojiTileSize.large.rawValue)
                     }
                     .pickerStyle(.segmented)
-                    Text(text.emojiTileSizeCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     // The emoji grid's own key, the same row any feature's shortcut
                     // gets: recorded here, offered as a take-over when macOS
                     // answers the combination, and listed on the shortcuts page.
@@ -217,9 +194,6 @@ struct CommandBarSettings: View {
                                 .font(DS.Font.caption)
                                 .foregroundStyle(.orange)
                         }
-                        Text(text.emojiShortcutCaption)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
                 // Not the shared "Global shortcut" label the other feature
@@ -249,9 +223,6 @@ struct CommandBarSettings: View {
                     // the toggle on every open, so there is no live state to
                     // sync.
                     Toggle(text.asciiLayoutToggle, isOn: $asciiLayoutEnabled)
-                    Text(text.asciiLayoutCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 }
             } header: {
                 Text(text.pageTitle)
@@ -267,9 +238,6 @@ struct CommandBarSettings: View {
                     }
                     .disabled(transitionCopied)
                 }
-                Text("How the bar arrives and leaves: stack fade, scale, stretch, slide and blur layers with your own timing. Copy the config to share it back for a tuned default.")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
             } header: {
                 Text("Invoke transition")
             }
@@ -280,9 +248,6 @@ struct CommandBarSettings: View {
                 } label: {
                     Label(text.appCenterTitle, systemImage: "app.badge")
                 }
-                Text(text.appCenterCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -294,16 +259,9 @@ struct CommandBarSettings: View {
                 }
             } header: {
                 Text(text.sourcesTitle)
-            } footer: {
-                Text(text.sourcesCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section {
-                Text(text.filesCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
                 if fileScopes.isEmpty {
                     Text(text.filesEmpty)
                         .font(DS.Font.caption)
@@ -336,9 +294,6 @@ struct CommandBarSettings: View {
                 }
                 if showsFileOptions {
                     Group {
-                        Text(text.filesIgnoreCaption)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
                         ForEach(fileIgnores, id: \.self) { pattern in
                             HStack(spacing: DS.Space.rowTitleGap) {
                                 Image(systemName: "eye.slash")
@@ -764,36 +719,28 @@ private struct CommandBarLinkEditor: View {
             }
 
             if draft.kind != .script {
-                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                    Text(text.linkPlaceholdersHint)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: DS.Space.xSmall) {
-                        ForEach(CommandBarLinkPlaceholder.allCases) { placeholder in
-                            Button {
-                                draft.destination += placeholder.token
-                            } label: {
-                                VStack(spacing: DS.Space.rowTextStack) {
-                                    Text(placeholder.token)
-                                        .font(DS.Font.panelFloorEmphasis)
-                                    Text(meaning(of: placeholder))
-                                        .font(DS.Font.panelFloor)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, DS.Space.rowTitleGap)
-                                .padding(.vertical, DS.Space.xxSmall)
-                                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                HStack(spacing: DS.Space.xSmall) {
+                    ForEach(CommandBarLinkPlaceholder.allCases) { placeholder in
+                        Button {
+                            draft.destination += placeholder.token
+                        } label: {
+                            VStack(spacing: DS.Space.rowTextStack) {
+                                Text(placeholder.token)
+                                    .font(DS.Font.panelFloorEmphasis)
+                                Text(meaning(of: placeholder))
+                                    .font(DS.Font.panelFloor)
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.plain)
-                            .help(meaning(of: placeholder))
+                            .padding(.horizontal, DS.Space.rowTitleGap)
+                            .padding(.vertical, DS.Space.xxSmall)
+                            .background(Capsule().fill(Color.primary.opacity(0.06)))
                         }
+                        .buttonStyle(.plain)
+                        .help(meaning(of: placeholder))
                     }
                 }
             } else {
                 VStack(alignment: .leading, spacing: DS.Space.rowTitleGap) {
-                    Text(text.scriptHint)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(text.scriptRunsWithoutArgument, isOn: $draft.runsWithoutArgument)
                         .font(DS.Font.caption)
                     Toggle(text.scriptRunsDirectly, isOn: $draft.runsDirectly)

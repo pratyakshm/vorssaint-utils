@@ -47,13 +47,7 @@ struct MonitorSettings: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(l10n.s.tabMonitor).font(.title2.bold())
-                        Text(FeatureStrings.settingsPages(l10n.language).monitorDescription)
-                            .font(DS.Font.panelBody)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(l10n.s.tabMonitor).font(.title2.bold())
                     groupHeading(l10n.s.monitorMenuBarSection, symbol: "menubar.rectangle")
                     menuBarCard
                     menuBarStyleCard
@@ -108,14 +102,7 @@ struct MonitorSettings: View {
     /// appear there.
     private var menuBarCard: some View {
         SettingsCard {
-            Text(l10n.s.monitorMenuBarCaption)
-                .font(DS.Font.panelBody)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             MenuBarMetricTiles()
-            Text(FeatureStrings.notchEditor(l10n.language).reorderHint)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -127,10 +114,6 @@ struct MonitorSettings: View {
                 MenuBarStyleChoice(appearance: .bars, title: appearanceStrings.bars,
                                    selected: appearance == .bars) { metricAppearance = "bars" }
             }
-            Text(appearanceStrings.caption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if appearance == .bars {
                 MenuBarUsageBarSettings(strings: appearanceStrings)
             } else {
@@ -244,9 +227,6 @@ struct MonitorSettings: View {
     private var panelCard: some View {
         SettingsCard {
             MonitorPanelConfig(tiles: true)
-            Text(l10n.s.monitorPanelConfigHint)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
             SettingsRow(symbol: "arrow.up.to.line", title: GraphScaleStrings.localized(l10n.language).title) {
                 Toggle(GraphScaleStrings.localized(l10n.language).title, isOn: $graphScale).labelsHidden()
             }

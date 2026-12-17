@@ -335,7 +335,6 @@ struct HomebrewSettings: View {
         }
         if !homebrew.isLoadingInstalled && !folded.orphans.isEmpty {
             packageSection(l10n.s.homebrewOrphans, count: folded.orphans.count) {
-                packageMessage(l10n.s.homebrewOrphansNote)
                 LazyVStack(alignment: .leading, spacing: DS.Space.xxSmall) {
                     ForEach(folded.orphans) { package in
                         packageRow(package)
@@ -619,22 +618,19 @@ struct HomebrewSettings: View {
                 .foregroundStyle(.secondary)
             Text(l10n.s.homebrewMissingTitle)
                 .font(DS.Font.cardTitle)
-            Text(l10n.s.homebrewMissingBody)
-                .font(DS.Font.panelBody)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
             Button {
                 homebrew.openHomebrewInstaller()
             } label: {
                 Label(l10n.s.homebrewInstallHomebrew, systemImage: "terminal")
             }
             .buttonStyle(.borderedProminent)
-            Text(homebrew.didOpenInstaller ? l10n.s.homebrewInstallHomebrewOpened : l10n.s.homebrewInstallHomebrewCaption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+            if homebrew.didOpenInstaller {
+                Text(l10n.s.homebrewInstallHomebrewOpened)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
+            }
             if let error = homebrew.errorMessage, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(DS.Font.caption)

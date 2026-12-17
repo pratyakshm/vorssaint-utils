@@ -60,13 +60,7 @@ struct MouseSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(l10n.s.tabMouse).font(.title2.bold())
-                    Text(FeatureStrings.settingsPages(l10n.language).mouseDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(l10n.s.tabMouse).font(.title2.bold())
                 if !legendFeatures.isEmpty {
                     legendCard
                 }
@@ -232,10 +226,6 @@ struct MouseSettings: View {
             if scrollInversionEnabled, inverter.isRunning {
                 activeBadge(l10n.s.scrollActiveNow)
             }
-            Text(l10n.s.scrollTrackpadNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if scrollDirectionEnabled {
                 MouseExceptionsList(scope: .scrollDirection)
             }
@@ -246,10 +236,6 @@ struct MouseSettings: View {
         SettingsCard(title: l10n.s.zoomSection) {
             scrollZoomControl(l10n.s.pinchZoom, enabled: $pinchZoomEnabled,
                               modifier: $pinchZoomModifier)
-            Text(l10n.s.zoomControlNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if !AppFeature.scrollInverter.isAvailable && !AppFeature.scrollHorizontal.isAvailable,
                scrollDirectionEnabled {
                 MouseExceptionsList(scope: .scrollDirection)
@@ -533,22 +519,16 @@ struct MouseSettings: View {
                     }
             }
             if mouseClickDebounceEnabled {
-                VStack(alignment: .leading, spacing: 6) {
-                    Stepper(value: mouseClickDebounceWindowBinding,
-                            in: Defaults.allowedMouseClickDebounceWindowRange,
-                            step: 1) {
-                        HStack {
-                            Text(mouseClickDebounceText.windowLabel)
-                            Spacer()
-                            Text("\(Defaults.sanitizedMouseClickDebounceWindow(mouseClickDebounceWindow)) ms")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
+                Stepper(value: mouseClickDebounceWindowBinding,
+                        in: Defaults.allowedMouseClickDebounceWindowRange,
+                        step: 1) {
+                    HStack {
+                        Text(mouseClickDebounceText.windowLabel)
+                        Spacer()
+                        Text("\(Defaults.sanitizedMouseClickDebounceWindow(mouseClickDebounceWindow)) ms")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
-                    Text(mouseClickDebounceText.windowCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.leading, settingsRowTextInset)
             }
@@ -575,10 +555,6 @@ struct MouseSettings: View {
                         tapChip(3, title: l10n.s.middleClickTapThreeFingers, symbol: "hand.tap")
                         tapChip(4, title: l10n.s.middleClickTapFourFingers, symbol: "hand.tap")
                     }
-                    Text(l10n.s.middleClickTapCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     if middleClick.systemDragGestureConflict {
                         Text(l10n.s.middleClickDragConflict)
                             .font(.caption)

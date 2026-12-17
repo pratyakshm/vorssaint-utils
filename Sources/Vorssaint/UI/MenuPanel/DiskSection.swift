@@ -400,20 +400,22 @@ struct DiskSection: View {
                     .controlSize(.small)
                     .disabled(ejectableDisks.isEmpty)
                 }
-                Text(disk.canEject ? ejectCaption(for: disk) : l10n.s.diskNoExternal)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(disk.canEject ? ejectCaptionColor(for: disk) : .secondary)
-                    .lineLimit(2)
+                if let caption = disk.canEject ? ejectCaption(for: disk) : l10n.s.diskNoExternal {
+                    Text(caption)
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(disk.canEject ? ejectCaptionColor(for: disk) : .secondary)
+                        .lineLimit(2)
+                }
             }
         }
     }
 
-    private func ejectCaption(for disk: DiskDeviceReading) -> String {
+    private func ejectCaption(for disk: DiskDeviceReading) -> String? {
         switch protection.state(for: disk) {
         case .ejecting: return l10n.s.diskEjecting
         case .ready: return l10n.s.diskReadyToRemove
         case .failed: return l10n.s.diskEjectFailed
-        case .none: return l10n.s.diskProtectionCaption
+        case .none: return nil
         }
     }
 

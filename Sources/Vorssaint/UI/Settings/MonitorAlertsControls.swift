@@ -105,10 +105,6 @@ struct MonitorAlertsControls: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(text.caption)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -144,10 +140,6 @@ struct MonitorAlertsControls: View {
 
     private var checklist: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
-            Text(text.caption)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if AppFeature.monitorCPU.isAvailable {
                 Toggle(text.cpu, isOn: $alertCPU)
                 if alertCPU {

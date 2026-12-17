@@ -65,9 +65,6 @@ struct RadialMenuSettings: View {
         Form {
             Section {
                 Toggle(text.enableLabel, isOn: $enabled)
-                Text(text.hubDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if service.registrationFailed {
                     Text(l10n.s.shortcutInvalid)
                         .font(.caption)
@@ -82,9 +79,6 @@ struct RadialMenuSettings: View {
                         .tag(RadialMenuActivationMode.hold.rawValue)
                 }
                 .disabled(!enabled)
-                Text(text.activationModeCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Picker(text.positionLabel, selection: $atPointer) {
                     Text(text.positionPointer).tag(true)
                     Text(text.positionCenter).tag(false)
@@ -136,10 +130,6 @@ struct RadialMenuSettings: View {
                 )
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
-                Text(text.canvasHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
                 if level.count < RadialMenuSupport.maxItemsPerWheel {
                     Button {
                         editing = RadialMenuItem(kind: .app)
@@ -180,9 +170,11 @@ struct RadialMenuSettings: View {
             } header: {
                 Text(text.actionsHeader)
             } footer: {
-                Text(level.count >= RadialMenuSupport.maxItemsPerWheel ? text.limitCaption : text.hubDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if level.count >= RadialMenuSupport.maxItemsPerWheel {
+                    Text(text.limitCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
@@ -350,10 +342,6 @@ struct RadialMenuSettings: View {
             }
         }
         .disabled(!enabled)
-
-        Text(text.mouseTriggerRequirement)
-            .font(.caption)
-            .foregroundStyle(.secondary)
 
         if RadialMenuMouseTrigger.sanitized(profile.mouseButton) != .off {
             if let button = RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber,
@@ -550,17 +538,12 @@ struct RadialMenuSettings: View {
             }
             return ("exclamationmark.circle.fill", .orange, text.buttonTestOther)
         }()
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: state.icon)
-                    .foregroundStyle(state.tint)
-                Text(text.buttonTestLabel)
-                Spacer()
-                Text(state.message)
-                    .foregroundStyle(.secondary)
-            }
-            Text(text.buttonTestHint)
-                .font(.caption)
+        return HStack(spacing: 6) {
+            Image(systemName: state.icon)
+                .foregroundStyle(state.tint)
+            Text(text.buttonTestLabel)
+            Spacer()
+            Text(state.message)
                 .foregroundStyle(.secondary)
         }
         .onAppear { RadialMenuService.shared.setReportingMouseButtons(true) }
@@ -897,9 +880,6 @@ private struct RadialItemEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if item.kind == .submenu {
-                Text(text.submenuCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if let openChildren {
                     Button {
                         dismiss()
@@ -1015,10 +995,6 @@ private struct RadialItemEditor: View {
                         }
                     }
                 }
-
-                Text(text.fetchFaviconDisclaimer)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         case .shortcut:
             LabeledContent(text.kindShortcut) {

@@ -89,13 +89,7 @@ struct MouseButtonShortcutsSection: View {
                 VStack(alignment: .leading, spacing: 10) {
                     spacesRow
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(text.spacesFollowsDragLabel)
-                            Text(text.spacesFollowsDragCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        Text(text.spacesFollowsDragLabel)
                         Spacer(minLength: 12)
                         Toggle(text.spacesFollowsDragLabel, isOn: $spacesFollowsDrag)
                             .labelsHidden()
@@ -192,9 +186,6 @@ struct MouseButtonShortcutsSection: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
-                Text(text.captureHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .onReceive(service.$lastInputSeen) { seen in
                 handleCapture(seen)

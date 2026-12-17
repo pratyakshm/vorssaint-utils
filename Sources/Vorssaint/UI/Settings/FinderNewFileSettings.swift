@@ -26,9 +26,6 @@ struct FinderNewFileSettings: View {
         Section {
             Toggle(strings.enable, isOn: $enabled)
                 .onChange(of: enabled) { _, _ in FinderNewFileService.syncWithPreferences() }
-            Text(strings.description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
                 .modifier(FinderNewFileExtensionNotice())
             if enabled {
                 FinderNewFileToolbarGuide(strings: strings)
@@ -180,10 +177,12 @@ private struct FinderNewFileToolbarGuide: View {
                     restoreButton
                 }
             }
-            Text(showInstructions ? strings.restoreInstructions : strings.toolbarHint)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if showInstructions {
+                Text(strings.restoreInstructions)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.vertical, 3)
     }
@@ -310,9 +309,6 @@ private struct FinderNewFileDocumentEditor: View {
                         error = nil
                     }
                 }
-                Text(strings.templateHelp)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if let error {
                 Text(error).font(.caption).foregroundStyle(.orange)

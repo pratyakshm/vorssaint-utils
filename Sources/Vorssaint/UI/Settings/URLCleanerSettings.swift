@@ -35,12 +35,6 @@ struct URLCleanerSettings: View {
                     .onChange(of: enabled) { _, _ in
                         URLCleanerService.shared.syncWithPreferences()
                     }
-                Text(l10n.s.urlCleanerEnableCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                Text(l10n.s.urlCleanerLocalNote)
-                    .font(DS.Font.footnote)
-                    .foregroundStyle(.tertiary)
                 if enabled, cleaner.isRunning {
                     Label(l10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
                         .font(DS.Font.caption)
@@ -79,15 +73,6 @@ struct URLCleanerSettings: View {
                     addSiteRow
                         .disclosureIndent()
                 }
-                Text(l10n.s.urlCleanerRulesCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                // Why the list is as long as it is. Without this the length
-                // reads as "we delete a lot from your links", when a real link
-                // only ever carries a handful of these.
-                Text(l10n.s.urlCleanerRulesCoverageCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section(l10n.s.urlCleanerManualTitle) {
@@ -178,24 +163,16 @@ struct URLCleanerSettings: View {
         }
     }
 
-    /// The caption belongs beside the field rather than in the section's own,
-    /// which is where someone is when they need to know what a rule matches:
-    /// a name, not a position, and one parameter at a time.
     private func addParameterRow(site: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                TextField("", text: parameterDraftBinding(for: site),
-                          prompt: Text(l10n.s.urlCleanerRulesParameterPlaceholder))
-                    .textFieldStyle(.roundedBorder)
-                    .labelsHidden()
-                    .accessibilityLabel(l10n.s.urlCleanerRulesParameterPlaceholder)
-                    .onSubmit { addParameter(to: site) }
-                Button(l10n.s.urlCleanerRulesAddButton) { addParameter(to: site) }
-                    .disabled(URLCleaning.parameterName(from: parameterDrafts[site] ?? "") == nil)
-            }
-            Text(l10n.s.urlCleanerRulesMatchCaption)
-                .font(DS.Font.footnote)
-                .foregroundStyle(.tertiary)
+        HStack(spacing: 8) {
+            TextField("", text: parameterDraftBinding(for: site),
+                      prompt: Text(l10n.s.urlCleanerRulesParameterPlaceholder))
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .accessibilityLabel(l10n.s.urlCleanerRulesParameterPlaceholder)
+                .onSubmit { addParameter(to: site) }
+            Button(l10n.s.urlCleanerRulesAddButton) { addParameter(to: site) }
+                .disabled(URLCleaning.parameterName(from: parameterDrafts[site] ?? "") == nil)
         }
     }
 

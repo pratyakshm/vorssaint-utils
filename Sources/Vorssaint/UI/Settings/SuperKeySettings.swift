@@ -44,9 +44,6 @@ struct SuperKeySettings: View {
                         Text(text.sourceLabel(source)).tag(source)
                     }
                 }
-                Text(text.enableCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Label(text.modifierKeysNote, systemImage: "info.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -77,9 +74,6 @@ struct SuperKeySettings: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.radioGroup)
-                Text(text.soloCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .disabled(!enabled)
 

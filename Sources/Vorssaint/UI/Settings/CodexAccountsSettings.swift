@@ -18,8 +18,6 @@ struct CodexAccountsSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             Text(text.title).font(DS.Font.sectionHeader)
-            Text(text.explanation)
-                .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(profiles) { profile in
                 HStack(alignment: .top, spacing: DS.Space.small) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -58,8 +56,6 @@ struct CodexAccountsSettings: View {
                         .disabled(!service.isEnabled || service.states.allSatisfy(\.checking))
                 }
             }
-            Text(profiles.isEmpty ? text.fallback : text.resetsNote)
-                .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { service.synchronize() }
         .alert(text.chooseFolder, isPresented: $invalidFolder) {

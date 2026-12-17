@@ -71,14 +71,8 @@ struct ScreenshotCaptureSettings: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-                Text(tool == .scrolling ? strings.scrollingCaptureCaption : strings.panelCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if tool == .scrolling {
                     Toggle(strings.scrollingAutoScrollToggle, isOn: $autoScroll)
-                    Text(strings.scrollingAutoScrollCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if autoScroll, !permissions.accessibility {
                         PermissionRow(kind: .accessibility)
                     }
@@ -134,9 +128,6 @@ struct ScreenshotCaptureSettings: View {
             Section {
                 if tool != .scrolling {
                     Toggle(strings.freezeToggle, isOn: $freeze)
-                    Text(strings.freezeCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 Toggle(strings.hideVorssaintWindowsToggle, isOn: $hideVorssaintWindows)
                 Picker(strings.delayLabel, selection: $delay) {
@@ -154,9 +145,6 @@ struct ScreenshotCaptureSettings: View {
                 }
                 Toggle(strings.lastRegionToggle, isOn: $showLastRegion)
                 Toggle(strings.highlightWindowsToggle, isOn: $highlightWindows)
-                Text(strings.highlightWindowsCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 DisclosureHeaderRow(isExpanded: $showsMoreOptions) {
                     Text(FeatureStrings.recorder(l10n.language).moreOptions)
                     Spacer()
@@ -180,9 +168,6 @@ struct ScreenshotCaptureSettings: View {
                             Text(strings.loupeZoomStepped).tag(true)
                         }
                         .pickerStyle(.segmented)
-                        Text(strings.loupeZoomOptionCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                         previewPositionRow
                         previewFocusRow
                         defaultActionRow
@@ -193,25 +178,13 @@ struct ScreenshotCaptureSettings: View {
 
             Section {
                 Toggle(strings.autoCopyToggle, isOn: autoCopyBinding)
-                Text(strings.autoCopyCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Toggle(strings.copyImageOnlyToggle, isOn: $copyImageOnly)
-                Text(strings.copyImageOnlyCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Toggle(strings.addToShelfToggle, isOn: addToShelfBinding)
                     .disabled(!shelfIsOn)
-                Text(strings.addToShelfCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 folderRow
                 subfolderRow
                 fileNameRow
                 Toggle(strings.downscaleToggle, isOn: $downscale)
-                Text(strings.downscaleCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -244,9 +217,6 @@ struct ScreenshotCaptureSettings: View {
                                 .foregroundStyle(.orange)
                         }
                     }
-                    Text(strings.shareCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 Button {
                     showingSharePrivacy = true
@@ -315,11 +285,6 @@ struct ScreenshotCaptureSettings: View {
     private var defaultActionRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             ScreenshotDefaultActionPicker(strings: strings, selection: $defaultActionRaw)
-            if defaultActionRaw != ScreenshotDefaultAction.edit.rawValue {
-                Text(strings.defaultActionCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             if usesAutomaticConfirmationPreview {
                 Toggle(strings.confirmationPreviewToggle, isOn: $previewEnabled)
                 if previewEnabled {
@@ -333,9 +298,6 @@ struct ScreenshotCaptureSettings: View {
                         }
                     }
                 }
-                Text(strings.confirmationPreviewCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -349,12 +311,7 @@ struct ScreenshotCaptureSettings: View {
     }
 
     private var previewFocusRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(strings.previewFocusToggle, isOn: $previewTakesFocus)
-            Text(strings.previewFocusCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        Toggle(strings.previewFocusToggle, isOn: $previewTakesFocus)
     }
 
     private var previewPositionRow: some View {
@@ -397,26 +354,21 @@ struct ScreenshotCaptureSettings: View {
     }
 
     private var subfolderRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(strings.subfolderLabel)
+        HStack {
+            Text(strings.subfolderLabel)
+                .lineLimit(1)
+            Spacer(minLength: 12)
+            if !saveSubfolder.isEmpty {
+                Text(ScreenshotSupport.expandSaveSubfolder(saveSubfolder, date: Date()))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Spacer(minLength: 12)
-                if !saveSubfolder.isEmpty {
-                    Text(ScreenshotSupport.expandSaveSubfolder(saveSubfolder, date: Date()))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                TextField("", text: $saveSubfolder)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 150)
+                    .truncationMode(.middle)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Text(strings.subfolderCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            TextField("", text: $saveSubfolder)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 150)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var fileNameRow: some View {
@@ -434,9 +386,6 @@ struct ScreenshotCaptureSettings: View {
                     .frame(width: 150)
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text(strings.fileNamePatternCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if ScreenshotSupport.fileNamePatternUsesNumber(fileNamePattern) {
                 HStack {
                     Text(strings.fileNumberStartLabel)

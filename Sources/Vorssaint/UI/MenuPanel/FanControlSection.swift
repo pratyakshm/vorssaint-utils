@@ -147,13 +147,6 @@ struct FanControlCardContent: View {
                     .toggleStyle(.switch)
                     .controlSize(.mini)
             }
-
-            if controlsCanAppear {
-                Text(strings.safetyCaption)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(Color.secondary.opacity(0.84))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 

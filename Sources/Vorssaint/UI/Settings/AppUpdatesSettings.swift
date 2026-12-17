@@ -20,9 +20,6 @@ struct AppUpdatesSettings: View {
     var body: some View {
         Form {
             Section(text.pageTitle) {
-                Text(text.caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 AppUpdatesListView()
                     .padding(.vertical, 2)
             }
@@ -59,17 +56,11 @@ struct AppUpdatesSettings: View {
                     .onChange(of: includeAppStore) { _, _ in
                         updates.sourceSelectionDidChange()
                     }
-                Text(text.includeStoreCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Toggle(text.includeOnlineToggle, isOn: $includeOnlineCatalog)
                     .disabled(includeOnlineCatalog && enabledSourceCount == 1)
                     .onChange(of: includeOnlineCatalog) { _, _ in
                         updates.sourceSelectionDidChange()
                     }
-                Text(text.includeOnlineCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Section {

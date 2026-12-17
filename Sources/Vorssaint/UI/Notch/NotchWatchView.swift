@@ -15,7 +15,6 @@ struct NotchWatchSettingsControls: View {
         VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
             Toggle(text.title, isOn: $enabled)
                 .disabled(!AppFeature.notchWatch.isAvailable)
-            Text(text.description).font(DS.Font.caption).foregroundStyle(.secondary)
             if enabled {
                 Toggle(text.sound, isOn: $sound)
                 PermissionRow(kind: .screenRecording)
@@ -229,9 +228,6 @@ private struct NotchWatchRuleRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            if watch.condition == .settles {
-                Text(text.settlesHint).font(DS.Font.footnote).foregroundStyle(.secondary).lineLimit(2)
-            }
         }
         .onAppear {
             draftText = watch.matchText
@@ -281,13 +277,13 @@ private struct NotchWatchSetupView: View {
         ViewThatFits(in: .vertical) {
             VStack(spacing: DS.Space.medium) {
                 glyph
-                copy.multilineTextAlignment(.center)
+                if showsPermissionCopy { copy.multilineTextAlignment(.center) }
                 actions
             }
             HStack(spacing: DS.Space.large) {
                 glyph
                 VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-                    copy.multilineTextAlignment(.leading)
+                    if showsPermissionCopy { copy.multilineTextAlignment(.leading) }
                     actions
                 }
             }
@@ -308,8 +304,12 @@ private struct NotchWatchSetupView: View {
             .accessibilityHidden(true)
     }
 
+    private var showsPermissionCopy: Bool {
+        enabled && !permissions.screenRecording
+    }
+
     private var copy: some View {
-        Text(!enabled ? text.description : permissions.screenRecording ? text.setupHint : text.permissionHint)
+        Text(text.permissionHint)
             .font(DS.Font.panelBody)
             .foregroundStyle(.white.opacity(0.65))
             .fixedSize(horizontal: false, vertical: true)

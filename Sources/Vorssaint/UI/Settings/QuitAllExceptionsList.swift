@@ -57,12 +57,6 @@ struct QuitAllExceptionsList: View {
             }
             .controlSize(.small)
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(strings.exceptionsCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             HStack {
                 Text(strings.exceptionsTitle)

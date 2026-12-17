@@ -87,7 +87,7 @@ struct NotchFilesView: View {
         .notchBand(leading: {
             if showsArchiveStatus, archives.isRunning {
                 archiveProgress
-            } else if showsTiles {
+            } else if showsTiles, !shelf.selection.isEmpty {
                 shelfHint
             }
         }, trailing: {
@@ -166,8 +166,6 @@ struct NotchFilesView: View {
             Button { showingActions = false; chooseArchiveDestination() } label: {
                 Label(text.archive, systemImage: "doc.zipper")
             }
-            Text(text.archiveHint).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if !supportedTools.isEmpty {
                 Divider()
                 ForEach(supportedTools) { tool in
@@ -182,13 +180,9 @@ struct NotchFilesView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Two lines of quiet guidance, or how many tiles are selected.
+    /// How many tiles are selected.
     @ViewBuilder private var shelfHint: some View {
-        if shelf.selection.isEmpty {
-            Text(l10n.s.shelfHint)
-                .font(DS.Font.panelFloor).foregroundStyle(.secondary).lineLimit(2)
-                .help(l10n.s.shelfHint)
-        } else {
+        if !shelf.selection.isEmpty {
             Text(String(format: l10n.s.shelfSelectedFormat, shelf.selection.count))
                 .font(DS.Font.panelBody).foregroundStyle(.secondary).lineLimit(1)
         }

@@ -58,10 +58,6 @@ struct PanelURLCleanerView: View {
                 .onChange(of: autoClean) { _, _ in
                     URLCleanerService.shared.syncWithPreferences()
                 }
-            Text(l10n.s.urlCleanerEnableCaption)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if autoClean, cleaner.isRunning {
                 Label(l10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
                     .font(.system(size: 10))
@@ -123,8 +119,8 @@ struct PanelURLCleanerView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
-        } else {
-            Text(input.isEmpty ? l10n.s.urlCleanerOutputPlaceholder : message)
+        } else if !input.isEmpty {
+            Text(message)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .lineLimit(2)

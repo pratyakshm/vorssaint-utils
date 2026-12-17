@@ -27,14 +27,8 @@ struct CommandBarAppShortcutsView: View {
         let apps = visibleApps(shortcuts: shortcuts, aliases: aliases, pins: pins)
 
         VStack(alignment: .leading, spacing: DS.Space.large) {
-            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                Text(text.appCenterTitle)
-                    .font(.title2.weight(.semibold))
-                Text(text.appCenterCaption)
-                    .font(DS.Font.panelBody)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(text.appCenterTitle)
+                .font(.title2.weight(.semibold))
 
             HStack(spacing: DS.Space.medium) {
                 HStack(spacing: DS.Space.xSmall) {

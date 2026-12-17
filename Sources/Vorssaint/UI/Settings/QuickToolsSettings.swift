@@ -37,12 +37,6 @@ struct QuickToolsSettings: View {
                     } label: {
                         Label(l10n.s.launcherOpenNow, systemImage: "square.grid.2x2")
                     }
-                    Text(l10n.s.launcherCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                    Text(l10n.s.launcherEditHint)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.tertiary)
                     Toggle(l10n.s.quickToolShortcutToggle, isOn: $launcherShortcutEnabled)
                         .onChange(of: launcherShortcutEnabled) { _, _ in
                             QuickLauncherService.shared.syncWithPreferences()
@@ -94,9 +88,6 @@ struct QuickToolsSettings: View {
                         }
                     }
                     DiskExclusionsList()
-                    Text(FeatureStrings.quickToggles(l10n.language).panelCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 } header: {
                     Text(FeatureStrings.quickToggles(l10n.language).pageTitle)
                 }
@@ -141,9 +132,6 @@ struct QuickToolsSettings: View {
                             .font(DS.Font.caption)
                             .foregroundStyle(.orange)
                     }
-                    Text(l10n.s.quitAppsCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 } header: {
                     Text(l10n.s.quitAppsName)
                 }
@@ -159,20 +147,11 @@ struct QuickToolsSettings: View {
                               systemImage: micMute.controlSymbol)
                     }
                     microphoneStatus
-                    Text(l10n.s.micMuteCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(l10n.s.micMuteFollowCallAppsToggle, isOn: $micFollowCallApps)
                         .onChange(of: micFollowCallApps) { _, _ in
                             micMute.syncWithPreferences()
                         }
-                    Text(l10n.s.micMuteFollowCallAppsCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(l10n.s.micMuteMenuBarToggle, isOn: $micMenuBarIndicator)
-                    Text(l10n.s.micMuteMenuBarCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(l10n.s.quickToolShortcutToggle, isOn: $micShortcutEnabled)
                         .onChange(of: micShortcutEnabled) { _, _ in
                             MicMuteService.shared.syncWithPreferences()
@@ -203,9 +182,6 @@ struct QuickToolsSettings: View {
                         Label(FeatureStrings.cameraPreview(l10n.language).openButton,
                               systemImage: "web.camera")
                     }
-                    Text(FeatureStrings.cameraPreview(l10n.language).panelCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(l10n.s.quickToolShortcutToggle, isOn: $cameraShortcutEnabled)
                         .onChange(of: cameraShortcutEnabled) { _, _ in
                             CameraPreviewService.shared.syncWithPreferences()
@@ -255,9 +231,6 @@ struct QuickToolsSettings: View {
                         Label(FeatureStrings.scratchpad(l10n.language).openButton,
                               systemImage: "note.text")
                     }
-                    Text(FeatureStrings.scratchpad(l10n.language).panelCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Picker(FeatureStrings.scratchpad(l10n.language).retentionTitle,
                            selection: $scratchpadRetention) {
                         Text(FeatureStrings.scratchpad(l10n.language).retentionNever)
@@ -269,9 +242,6 @@ struct QuickToolsSettings: View {
                         Text(FeatureStrings.scratchpad(l10n.language).retentionMonth)
                             .tag(ScratchpadRetention.month.rawValue)
                     }
-                    Text(FeatureStrings.scratchpad(l10n.language).retentionCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(FeatureStrings.scratchpad(l10n.language).closeOnClickOutside,
                            isOn: $scratchpadCloseOnClickOutside)
                         .onChange(of: scratchpadCloseOnClickOutside) { _, _ in
@@ -328,13 +298,7 @@ struct QuickToolsSettings: View {
                     } label: {
                         Label(l10n.s.cleaningStartNow, systemImage: "bubbles.and.sparkles")
                     }
-                    Text(l10n.s.cleaningPanelCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                     Toggle(l10n.s.cleaningKeepScreenVisibleToggle, isOn: $cleaningModeKeepScreenVisible)
-                    Text(l10n.s.cleaningKeepScreenVisibleCaption)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
                 } header: {
                     Text(l10n.s.cleaningMenuItem)
                 }

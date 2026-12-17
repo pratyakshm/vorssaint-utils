@@ -23,9 +23,6 @@ struct SystemShortcutTakeOverOffer: View {
                 Button(l10n.s.shortcutTakeOverDismiss, action: onDismiss)
                 Button(l10n.s.shortcutTakeOverAction, action: onAccept)
             }
-            Text(l10n.s.shortcutTakeOverCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 }

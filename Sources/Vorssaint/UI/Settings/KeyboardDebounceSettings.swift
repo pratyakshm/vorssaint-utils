@@ -29,9 +29,6 @@ struct KeyboardDebounceSettings: View {
                         permissions.requestAccessibility()
                         permissions.openAccessibilitySettings()
                     }
-                Text(l10n.s.keyDebounceCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if enabled, debounce.isRunning {
                     Label(l10n.s.keyDebounceActiveNow, systemImage: "checkmark.circle.fill")
                         .font(.caption)
@@ -52,9 +49,6 @@ struct KeyboardDebounceSettings: View {
             }
 
             Section(l10n.s.keyDebouncePerKeySection) {
-                Text(l10n.s.keyDebouncePerKeyCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Picker(l10n.s.keyDebounceKeyLabel, selection: $selectedKeyCode) {
                         Text(l10n.s.keyDebounceKeyLabel).tag(Int64?.none)

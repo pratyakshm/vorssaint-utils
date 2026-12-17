@@ -26,24 +26,17 @@ struct UpdateHighlightsView: View {
             .frame(height: 42)
 
             ScrollView {
-                VStack(spacing: DS.Space.cardStack) {
-                    Group {
-                        if let animationURL {
-                            UpdateHighlightsGIF(url: animationURL, animates: !reduceMotion)
-                        } else {
-                            Image(systemName: "rectangle.topthird.inset.filled")
-                                .font(.system(size: 72, weight: .light)).foregroundStyle(.secondary)
-                        }
+                Group {
+                    if let animationURL {
+                        UpdateHighlightsGIF(url: animationURL, animates: !reduceMotion)
+                    } else {
+                        Image(systemName: "rectangle.topthird.inset.filled")
+                            .font(.system(size: 72, weight: .light)).foregroundStyle(.secondary)
                     }
-                    .frame(height: UpdateHighlightsLayout.artworkHeight(in: size))
-                    .clipped()
-                    .accessibilityHidden(true)
-
-                    Text(text.caption)
-                        .font(DS.Font.body).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(height: UpdateHighlightsLayout.artworkHeight(in: size))
+                .clipped()
+                .accessibilityHidden(true)
                 .frame(maxWidth: .infinity)
             }
 
