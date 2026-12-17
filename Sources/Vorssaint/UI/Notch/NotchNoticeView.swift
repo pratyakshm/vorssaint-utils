@@ -154,18 +154,56 @@ struct NotchNoticeView: View {
     }
 }
 
+/// Compact vertical card shown below the camera when a new track starts playing,
+/// so the notch grows downward instead of covering menu bar items on each side.
+struct NotchTrackNoticeView: View {
+    let notice: NotchNotice
+    let geometry: NotchGeometry
+
+    private var artworkSize: CGFloat { 32 }
+
+    var body: some View {
+        let size = geometry.trackNoticeSize
+        let textWidth = max(0, size.width - DS.Space.medium * 2 - artworkSize - DS.Space.small)
+        HStack(spacing: DS.Space.small) {
+            NotchTrackArtwork(size: artworkSize)
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
+                NotchTrackText(text: notice.title, width: textWidth, alignment: .leading,
+                               monospacedDigits: true, fontSize: 12, weight: .semibold)
+                    .foregroundStyle(.white)
+                    .id(notice.clickTarget)
+                if !notice.detail.isEmpty {
+                    NotchTrackText(text: notice.detail, width: textWidth, alignment: .leading,
+                                   fontSize: 11, weight: .regular)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .id(notice.clickTarget)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, DS.Space.medium)
+        .padding(.top, geometry.safeContentTop + DS.Space.xSmall)
+        .padding(.bottom, DS.Space.medium)
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(notice.accessibilityText)
+    }
+}
+
 /// A new track scrolls once inside its allotted space without extending the notice's lifetime.
 private struct NotchTrackText: View {
     let text: String
     let width: CGFloat
     let alignment: Alignment
     var monospacedDigits = false
+    var fontSize: CGFloat = 11
+    var weight: NSFont.Weight = .medium
     @State private var began = Date()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var font: NSFont {
-        monospacedDigits ? .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-            : .systemFont(ofSize: 11, weight: .medium)
+        monospacedDigits ? .monospacedDigitSystemFont(ofSize: fontSize, weight: weight)
+            : .systemFont(ofSize: fontSize, weight: weight)
     }
 
     private func measured(_ value: String) -> CGFloat {

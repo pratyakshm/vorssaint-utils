@@ -1076,6 +1076,7 @@ final class NotchService: ObservableObject {
         if expanded { return showingCommandBar ? commandBarSurfaceSize : expandedSize }
         if dragPlaceholder { return CGSize(width: geometry.peek.width, height: geometry.safeContentTop + 66) }
         if let notice {
+            if !noticeExpanded, notice.event == .track, !geometry.floats { return geometry.trackNoticeSize }
             guard noticeExpanded else { return geometry.noticeSize(wings: notice.wings(in: geometry)) }
             return geometry.notificationPreviewSize(minimumWidth: notice.minimumPreviewWidth,
                                                     contentHeight: notice.previewContentHeight)
@@ -1130,7 +1131,7 @@ final class NotchService: ObservableObject {
     /// further toward its wider side. A capsule runs its strips end to end.
     var surfaceShift: CGFloat {
         guard !geometry.floats, !fullscreenCompact, captureControls == nil, !expanded, !dragPlaceholder else { return 0 }
-        if let notice { return noticeExpanded ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
+        if let notice { return (noticeExpanded || notice.event == .track) ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
         return namedMusicWings.map { ($0.trailing - $0.leading) / 2 } ?? 0
     }
 
@@ -1651,7 +1652,9 @@ final class NotchService: ObservableObject {
             expanded = true
             // The open island covers a mirrored banner, and the inbox keeps
             // the message; a held one must not reappear after collapsing.
-            if notice?.notificationID != nil { noticeWork?.cancel(); noticeWork = nil; notice = nil; noticeExpanded = false }
+            if notice?.notificationID != nil || notice?.event == .track {
+                noticeWork?.cancel(); noticeWork = nil; notice = nil; noticeExpanded = false
+            }
         }
         inside = windowHost?.containsHover(NSEvent.mouseLocation) == true
         installEventMonitors()
@@ -4835,7 +4838,8 @@ final class NotchService: ObservableObject {
                                           allowVertical: vertical, allowHorizontal: horizontal, panels: panels,
                                           expanded: expanded) else { return false }
         switch action {
-        case .open: open()
+        case .open:
+            if let shown = stripNotice, shown.event == .track { activateNotice(shown) } else { open() }
         case .close: collapse()
         case .nextTrack, .previousTrack:
             guard musicSurface else { gesture = NotchGestureSupport(); return false }
@@ -5710,7 +5714,9 @@ extension NotchService {
             peeking = false
             openedByHover = false
             expanded = true
-            if notice?.notificationID != nil { noticeWork?.cancel(); noticeWork = nil; notice = nil; noticeExpanded = false }
+            if notice?.notificationID != nil || notice?.event == .track {
+                noticeWork?.cancel(); noticeWork = nil; notice = nil; noticeExpanded = false
+            }
         }
         inside = windowHost?.containsHover(NSEvent.mouseLocation) == true
         installEventMonitors()

@@ -2732,6 +2732,13 @@ struct NotchGeometry: Equatable {
         return CGSize(width: noticeCameraGap + wings.leading + wings.trailing, height: stripHeight)
     }
 
+    /// A new-track banner drops below the camera instead of expanding sideways
+    /// across menu bar items, staying close to the notch's own width.
+    var trackNoticeSize: CGSize {
+        let width = min(screen.width - 24, max(cameraWidth + 32, 224))
+        return CGSize(width: width, height: safeContentTop + 50)
+    }
+
     /// How far a notice's centre sits from the camera's, toward its wider side.
     func noticeShift(_ preferred: NotchNoticeWings) -> CGFloat {
         let wings = noticeWings(preferred)
