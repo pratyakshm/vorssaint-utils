@@ -60,7 +60,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [app, tests]
+        # Tests stay on macOS 15 only; keep app + DMG build here for dev artifacts.
+        task: [app]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
