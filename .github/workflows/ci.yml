@@ -17,12 +17,16 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  compatibility:
-    name: Swift 6.0.3 compatibility
+  macos15:
+    name: macOS 15 / ${{ matrix.task }}
     # PRs get one macOS runner; this job runs on main pushes and the nightly.
     if: github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [app, tests]
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer
     steps:
@@ -36,35 +40,46 @@ jobs:
           test "$(xcrun --sdk macosx --show-sdk-version)" = "15.2"
 
       - name: Build
+        if: matrix.task == 'app'
         run: ./build.sh
 
       - name: Selftest
+        if: matrix.task == 'app'
         run: ./build/Vorssaint --selftest
 
       - name: Unit tests
+        if: matrix.task == 'tests'
         run: ./build.sh --test
 
-  build:
-    name: Build & selftest
+  macos26:
+    name: macOS 26 / ${{ matrix.task }}
     # The nightly exists only for the Swift 6.0.3 compatibility job.
     if: github.event_name != 'schedule'
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [app, tests]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Build
+        if: matrix.task == 'app'
         run: ./build.sh
 
       - name: Selftest
+        if: matrix.task == 'app'
         run: ./build/Vorssaint --selftest
 
       - name: Package DMG
+        if: matrix.task == 'app'
         run: ./Tools/make-dmg.sh
 
       - name: Upload dev DMG
+        if: matrix.task == 'app'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Vorssaint-dev-${{ github.sha }}
@@ -74,4 +89,27 @@ jobs:
           compression-level: 0
 
       - name: Unit tests
+        if: matrix.task == 'tests'
         run: ./build.sh --test
+
+  # Branch protection requires these exact names. Each check requires a
+  # successful matrix result, including both the app and the test run.
+  compatibility:
+    name: Swift 6.0.3 compatibility
+    needs: macos15
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.macos15.result }}" = success
+
+  build:
+    name: Build & selftest
+    needs: macos26
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.macos26.result }}" = success

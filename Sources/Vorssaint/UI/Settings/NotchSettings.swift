@@ -23,6 +23,7 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchCalendarCountdown) private var calendarCountdown = false
     @AppStorage(DefaultsKey.notchCalendarCountdownLead) private var calendarCountdownLead = NotchCalendarSupport.defaultCountdownLeadMinutes
     @AppStorage(DefaultsKey.notchCalendarTimeLeft) private var calendarTimeLeft = false
+    @AppStorage(DefaultsKey.notchCalendarJoinButton) private var calendarJoinButton = false
     @AppStorage(DefaultsKey.notchCalendarWeekNumbers) private var calendarWeekNumbers = false
     @AppStorage(DefaultsKey.notchAgentsEnabled) private var agentsEnabled = false
     @AppStorage(DefaultsKey.notchWatchEnabled) private var watchEnabled = true
@@ -58,6 +59,7 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchInputSource) private var inputSource = true
     @AppStorage(DefaultsKey.notchMicrophone) private var microphone = true
     @AppStorage(DefaultsKey.notchBrightness) private var brightness = true
+    @AppStorage(DefaultsKey.notchLevelBelow) private var levelBelow = false
     @AppStorage(DefaultsKey.notchBattery) private var battery = true
     @AppStorage(DefaultsKey.notchClipboard) private var clipboard = true
     @AppStorage(DefaultsKey.notchClipboardWindow) private var clipboardWindow = true
@@ -93,6 +95,9 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchHapticFeedback) private var hapticFeedback = true
     @AppStorage(DefaultsKey.notchTranslucentBackground) private var translucentBackground = false
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var liquidGlass = false
+    @AppStorage(DefaultsKey.notchRestingGlass) private var restingGlass = false
+    @AppStorage(DefaultsKey.notchRestingGlassTint) private var restingGlassTint = NotchRestingGlass.defaultTint
+    @AppStorage(DefaultsKey.notchRestingGlassFrost) private var restingGlassFrost = NotchRestingGlass.defaultFrost
     @AppStorage(DefaultsKey.notchShelf) private var shelfWindow = true
     @AppStorage(DefaultsKey.notchDragReveal) private var dragReveal = true
     @AppStorage(DefaultsKey.notchCaptureControls) private var captureControls = true
@@ -121,7 +126,7 @@ struct NotchSettings: View {
 
     private var configuration: [String] {
         [String(enabled), String(calendarEnabled), String(calendarCountdown), String(calendarCountdownLead),
-         String(calendarTimeLeft),
+         String(calendarTimeLeft), String(calendarJoinButton),
          String(notificationsEnabled), String(dismissNativeNotifications), String(gesturesEnabled),
          String(lyricsEnabled), String(lyricsOnline), String(queueEnabled), String(liveEqualizer),
          String(showPlayingMusic), String(includeOtherPlayers), String(musicShowVolume), idle, hiddenControls, controlOrder, size,
@@ -184,8 +189,8 @@ struct NotchSettings: View {
         .onChange(of: accessData) { _, _ in NotchService.shared.syncWithPreferences() }
         .onChange(of: browserCovers) { _, _ in NotchMusicService.shared.syncBrowserCovers() }
         .onChange(of: tab) { _, _ in draggingModule = nil; draggingControl = nil }
-        .onAppear(perform: consumeModuleHint)
-        .onChange(of: router.notchModule) { _, _ in consumeModuleHint() }
+        .onAppear(perform: revealDestination)
+        .onChange(of: router.requestID) { _, _ in revealDestination() }
         .onAppear(perform: consumeCompanionHint)
         .onChange(of: router.notchCompanion) { _, _ in consumeCompanionHint() }
         // Uninstalled while its tab shows, the companion leaves the page to the layout.
@@ -215,12 +220,10 @@ struct NotchSettings: View {
         }.id(tab)
     }
 
-    /// A section of the island can ask for its own options; the hint is one-shot.
-    private func consumeModuleHint() {
-        guard let module = router.notchModule else { return }
-        router.notchModule = nil
-        selectedModule = module
-        tab = .content
+    private func revealDestination() {
+        guard let location = router.destination.notchLocation else { return }
+        if case .module(let module) = location { selectedModule = module }
+        tab = location.tab
     }
 
     private func sync() {
@@ -256,6 +259,19 @@ struct NotchSettings: View {
                           caption: liquidGlassIsOn ? text.translucentBackgroundGlassHint : text.translucentBackgroundHint,
                           isOn: liquidGlassIsOn ? .constant(true) : $translucentBackground)
                     .disabled(liquidGlassIsOn)
+                switchRow("square.on.square.intersection.dashed", text.restingGlass,
+                          caption: text.restingGlassHint, isOn: $restingGlass)
+                if restingGlass {
+                    // Transparency reads as the opposite of the stored tint.
+                    restingGlassSlider(text.restingGlassTransparency, hint: text.restingGlassTransparencyHint,
+                                       value: Binding(
+                                           get: { 1 - NotchRestingGlass.level(restingGlassTint, fallback: NotchRestingGlass.defaultTint) },
+                                           set: { restingGlassTint = 1 - NotchRestingGlass.level($0, fallback: 1 - NotchRestingGlass.defaultTint) }))
+                    restingGlassSlider(text.restingGlassFrost, hint: text.restingGlassFrostHint,
+                                       value: Binding(
+                                           get: { NotchRestingGlass.level(restingGlassFrost, fallback: NotchRestingGlass.defaultFrost) },
+                                           set: { restingGlassFrost = NotchRestingGlass.level($0, fallback: NotchRestingGlass.defaultFrost) }))
+                }
             }
             // Only a display without a camera can float the island.
             if NotchSupport.hasDisplayWithoutNotch {
@@ -475,6 +491,8 @@ struct NotchSettings: View {
             Text(calendar.permission).font(DS.Font.panelBody).foregroundStyle(.secondary)
             if permissions.calendarAccess == .fullAccess {
                 Label(l10n.s.permissionGranted, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else if permissions.calendarAccess == nil {
+                ProgressView().controlSize(.small)
             } else {
                 Button(calendar.allow, action: permissions.requestCalendar).disabled(permissions.requestingCalendar)
                 Button(calendar.settings, action: permissions.openCalendarSettings)
@@ -493,6 +511,7 @@ struct NotchSettings: View {
                 }
             }
             switchRow("hourglass", calendar.timeLeft, caption: calendar.timeLeftHint, isOn: $calendarTimeLeft)
+            switchRow("video", calendar.joinButton, caption: calendar.joinButtonHint, isOn: $calendarJoinButton)
             switchRow("number", calendar.weekNumbers, isOn: $calendarWeekNumbers)
             if permissions.calendarAccess == .fullAccess { NotchCalendarSelection() }
         case .timer:
@@ -646,6 +665,9 @@ struct NotchSettings: View {
                                available: true, reservesReason: reserves)
                 }
                 if accessoriesEnabled { Text(FeatureStrings.notchActivities(l10n.language).accessoryDescription).font(DS.Font.caption).foregroundStyle(.secondary) }
+                if (volume && volumeAvailable) || (brightness && brightnessAvailable) || (keyboardLight && keyboardLightAvailable) {
+                    switchRow("arrow.down.to.line", text.levelBelow, caption: text.levelBelowHint, isOn: $levelBelow)
+                }
                 if enabled, (volume || brightness || keyboardLight), !permissions.accessibility { PermissionRow(kind: .accessibility) }
             }
             let locked = FeatureStrings.notchLockScreen(l10n.language)
@@ -678,7 +700,9 @@ struct NotchSettings: View {
                 }
                 if hover || (hideInFullscreen && hoverInFullscreen) {
                     hoverDelayControl
-                    if hoverExpand { closeDelayControl }
+                }
+                if !hover || ((hover || (hideInFullscreen && hoverInFullscreen)) && hoverExpand) {
+                    closeDelayControl
                 }
                 switchRow("keyboard", l10n.s.quickToolShortcutToggle, isOn: $shortcutEnabled)
                 if shortcutEnabled {
@@ -697,7 +721,7 @@ struct NotchSettings: View {
                                          caption: gesturesEnabled ? FeatureStrings.notchGestures(l10n.language).hint : nil,
                                          isOn: $gesturesEnabled, feature: .notchGestures)
                 switchRow("waveform.path", text.hapticFeedback, isOn: $hapticFeedback)
-                SettingsRow(symbol: "tuningfork", title: "Opening animation",
+                SettingsRow(symbol: "tuningfork", title: editor.openingAnimation,
                             caption: "Gentle spring, about \(springDurationLabel). Tune mass, stiffness and damping with a live preview.") {
                     Button("Tune…") { showingSpringTuner = true }
                         .popover(isPresented: $showingSpringTuner) {
@@ -1019,6 +1043,23 @@ struct NotchSettings: View {
         }.disabled(!available)
     }
 
+    private func restingGlassSlider(_ title: String, hint: String, value: Binding<Double>) -> some View {
+        let formatted = value.wrappedValue.formatted(.percent.precision(.fractionLength(0))
+            .locale(Locale(identifier: l10n.language.rawValue)))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(formatted).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: 0...1, step: 0.05) {
+                Text(title)
+            }.labelsHidden().accessibilityValue(formatted)
+            Text(hint).font(DS.Font.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     /// An option with its icon, one line and a switch, like every other page.
     private func switchRow(_ symbol: String, _ title: String, caption: String? = nil, isOn: Binding<Bool>) -> some View {
         SettingsRow(symbol: symbol, title: title, caption: caption) {
@@ -1101,7 +1142,7 @@ private struct NotchMediaExposureSettings: View {
     @State private var hiddenApps: [String] = UserDefaults.standard.stringArray(forKey: DefaultsKey.notchMediaHiddenApps) ?? []
 
     var body: some View {
-        SettingsRow(symbol: "eye.slash", title: "Hidden apps",
+        SettingsRow(symbol: "eye.slash", title: FeatureStrings.notchEditor(L10n.shared.language).hiddenApps,
                     caption: "Never show playback from these apps in the island.") {
             VStack(alignment: .leading, spacing: 8) {
                 if !music.sources.isEmpty {

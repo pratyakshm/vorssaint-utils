@@ -15,6 +15,40 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-17 — upstream merge (463 commits to `9f09804e`): DS held on touched panels
+
+Merged `upstream/main` (`9f09804e`, covering 3.4.4–3.4.6 + Unreleased) into
+`main` with all fork features, Tinycast Command Bar / Clipboard layouts,
+Cursor usage/limits, notch 1.2× hover scaling, interruptible section swipe,
+always-on pointer-exit close, and DS tokens kept intact.
+
+- Newly adopted upstream UI in conflicted files tokenized with `DS` on the
+  way in: `CommandBarView` (emoji grid, warnings, captions),
+  `CommandBarSettings`, `ClipboardQuickPanelView` (note subtitle, plain-text
+  paste, Finder image edit), `ClipboardEntryPreviewSidebar`,
+  `NotchClipboardView`, `NotchCalendarStrip` (Join meeting control),
+  `NotchSettings` (glass slider, level-below toggle), `BrightnessSection`
+  (monitor speaker row, software dimming), `FanControlSection`,
+  `MixerSection`, `OnboardingView`, `EnergySettings`, `QuickToolsSettings`.
+- Added `openingAnimation` and `hiddenApps` properties to
+  `NotchEditorStrings` (indexed in `SettingsDirectory`) so
+  `SettingsSearchCoverageTests` covers our fork's `NotchSettings` rows.
+- Added the 17 fork fields to upstream's new `nl`, `ca`, and `cs` locales
+  in `CommandBarStrings.swift` (and 6 clipboard fields in `FeatureStrings.swift`).
+- Restored `.sleepDisplays` in `CommandBarSupport.PowerAction`, updated
+  `Tests/generate_sources.py` (`selectQuickEntry`), `Tests/mutation_checks.py`
+  (Cursor transcript + DB progress filter), and aligned `NotchHoverTests`,
+  `NotchDestinationTests`, `NotchTests`, and `SettingsFeatureTests` with fork
+  semantics (`notchCloseOnPointerExit` always on, 1.2× hover scale).
+
+Verified: `./build.sh --test` ran 147,193 checks — 147,192 passed (`settings`,
+`clipboard`, `agents`, `command-bar`, `emoji`, `keep-awake`, `localization`,
+`PREFERENCE CLEANUP`, `UNINSTALL SPACES`, `FINDER EXTENSION UNINSTALL`,
+`DEVELOPER INSTALL ISOLATION` all OK); the sole failure was the pre-existing
+flaky `NotchCompactTests:377` rail-rows check (line 380 passed after failing
+on the prior run, and vice versa). Release build skipped at maintainer's
+request.
+
 ### 2026-11-14 — fifth slice (settings detail pages)
 
 Done (`swiftc -parse` OK on every touched file; builds and the test suite

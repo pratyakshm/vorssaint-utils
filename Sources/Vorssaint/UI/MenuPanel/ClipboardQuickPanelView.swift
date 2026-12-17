@@ -185,7 +185,6 @@ struct ClipboardQuickPanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
-
     private func emptyState(_ message: String) -> some View {
         VStack(spacing: DS.Space.medium) {
             Image(systemName: "doc.on.clipboard")
@@ -194,6 +193,8 @@ struct ClipboardQuickPanelView: View {
             Text(message)
                 .font(DS.Font.panelBody)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 340)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -299,6 +300,12 @@ struct ClipboardQuickPanelView: View {
                             actionsPresented = false
                             syncMenuState()
                         },
+                        onPastePlainText: {
+                            actionsPresented = false
+                            syncMenuState()
+                            history.pasteQuickEntryAsPlainText(
+                                entry, presentation: history.quickWindowPresentationID)
+                        },
                         onEdit: {
                             actionsPresented = false
                             syncMenuState()
@@ -310,11 +317,21 @@ struct ClipboardQuickPanelView: View {
                             editingEntryID = entry.id
                             history.editingEntryID = entry.id
                         },
+                        onEditImage: {
+                            actionsPresented = false
+                            syncMenuState()
+                            history.editImage(entry)
+                        },
                         onCopyText: {
                             actionsPresented = false
                             syncMenuState()
                             ClipboardImageTextCopy.copyText(
                                 for: entry, language: l10n.language)
+                        },
+                        onPromptNote: {
+                            actionsPresented = false
+                            syncMenuState()
+                            history.promptNote(for: entry) { history.historyWindow }
                         },
                         onClearRecent: {
                             actionsPresented = false
@@ -404,8 +421,6 @@ private struct QuickPreviewPane: View {
     }
 }
 
-/// The list column: a fixed 290pt lane of section headers and one-line rows.
-/// No dividers; selection is a rounded fill, and search results have no headers.
 private struct ClipboardListColumn: View {
     let entries: [ClipboardHistoryEntry]
     let tokens: [String]
@@ -610,11 +625,20 @@ private struct ClipboardRowView: View, Equatable {
                     .help(app.name)
                     .accessibilityLabel(app.name)
             }
-            SearchHighlightText.text(previewText, tokens: tokens, fontSize: DS.Font.bodySize)
-                .font(DS.Font.body)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
+                if let note = entry.note {
+                    SearchHighlightText.text(note, tokens: tokens, fontSize: 11)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                SearchHighlightText.text(previewText, tokens: tokens, fontSize: DS.Font.bodySize)
+                    .font(DS.Font.body)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
         .padding(.horizontal, DS.Space.small)
@@ -721,7 +745,7 @@ private struct ClipboardRowView: View, Equatable {
     @ViewBuilder
     private var trailing: some View {
         HStack(spacing: DS.Space.xSmall) {
-            if isHovered, entry.kind == .image, AppFeature.screenshot.isAvailable {
+            if isHovered, ClipboardHistoryImageSupport.canEdit(entry), AppFeature.screenshot.isAvailable {
                 Button { history.editImage(entry) } label: {
                     Image(systemName: "pencil")
                         .font(DS.Font.panelFloorEmphasis)
@@ -775,13 +799,21 @@ private struct ClipboardRowView: View, Equatable {
         Button(l10n.s.menuPaste) {
             history.copyQuickEntry(entry)
         }
+        Button(l10n.s.pastePlainName) {
+            history.pasteQuickEntryAsPlainText(entry, presentation: presentationID)
+        }
+        .disabled(!history.canPastePlainText(entry, presentation: presentationID))
         Button(text.copy) {
             history.copyOnlyQuickEntry(entry)
+        }
+        Button(text.previewLabel) {
+            history.previewQuickEntry(entry)
         }
         Divider()
         Button(entry.isPinned ? text.unpin : text.pin) {
             history.togglePin(entry)
         }
+        Button(entry.note == nil ? text.addNote : text.editNote) { history.promptNote(for: entry) { history.historyWindow } }
         Button(text.moveUp) {
             history.move(entry, .up)
         }
@@ -797,9 +829,9 @@ private struct ClipboardRowView: View, Equatable {
     }
 
     private func activate(_ entry: ClipboardHistoryEntry) {
+        let modifiers = NSEvent.modifierFlags.intersection([.command, .shift, .option, .control])
         // Finder muscle memory: ⌘-click and ⇧-click build a selection.
         // A plain click pastes; on a selected row it pastes the selection.
-        let modifiers = NSEvent.modifierFlags.intersection([.command, .shift])
         if modifiers.contains(.command) {
             history.toggleQuickBatchSelection(entry)
         } else if modifiers.contains(.shift) {
@@ -983,8 +1015,11 @@ private struct ClipboardActionsPopover: View {
     let entry: ClipboardHistoryEntry
     let canReorder: Bool
     let dismiss: () -> Void
+    let onPastePlainText: () -> Void
     let onEdit: () -> Void
+    let onEditImage: () -> Void
     let onCopyText: () -> Void
+    let onPromptNote: () -> Void
     let onClearRecent: () -> Void
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var history = ClipboardHistoryService.shared
@@ -1018,6 +1053,15 @@ private struct ClipboardActionsPopover: View {
                 history.copySelectedQuickEntry()
                 dismiss()
             }
+            if batchCount == 0, entry.kind == .text {
+                ClipboardMenuRow(
+                    title: l10n.s.pastePlainName,
+                    systemImage: "doc.plaintext",
+                    isEnabled: history.canPastePlainText(entry, presentation: history.quickWindowPresentationID)
+                ) {
+                    onPastePlainText()
+                }
+            }
             ClipboardMenuRow(title: copyTitle, systemImage: "doc.on.doc") {
                 history.copySelectedQuickEntryOnly()
                 dismiss()
@@ -1025,6 +1069,11 @@ private struct ClipboardActionsPopover: View {
             if batchCount == 0, entry.kind == .text {
                 ClipboardMenuRow(title: text.edit, systemImage: "pencil") {
                     onEdit()
+                }
+            } else if batchCount == 0, ClipboardHistoryImageSupport.canEdit(entry),
+                      AppFeature.screenshot.isAvailable {
+                ClipboardMenuRow(title: text.edit, systemImage: "pencil") {
+                    onEditImage()
                 }
             }
             if batchCount == 0, ClipboardImageTextCopy.imageURL(for: entry) != nil,
@@ -1044,6 +1093,14 @@ private struct ClipboardActionsPopover: View {
             ) {
                 history.togglePinSelectedQuickEntry()
                 dismiss()
+            }
+            if batchCount == 0 {
+                ClipboardMenuRow(
+                    title: entry.note == nil ? text.addNote : text.editNote,
+                    systemImage: "note.text"
+                ) {
+                    onPromptNote()
+                }
             }
             ClipboardMenuRow(
                 title: text.moveUp, systemImage: "arrow.up",
@@ -1226,7 +1283,9 @@ extension View {
 /// view, and the list has nothing to show past its ends.
 private struct ScrollBounceDisabler: NSViewRepresentable {
     func makeNSView(context: Context) -> BounceDisablingView { BounceDisablingView() }
-    func updateNSView(_ view: BounceDisablingView, context: Context) { view.apply() }
+    func updateNSView(_ view: BounceDisablingView, context: Context) {
+        view.apply()
+    }
 
     final class BounceDisablingView: NSView {
         override func viewDidMoveToWindow() {

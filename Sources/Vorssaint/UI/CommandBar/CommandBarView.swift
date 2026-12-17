@@ -51,12 +51,14 @@ struct CommandBarView: View {
 
     @ObservedObject private var service = CommandBarService.shared
     @ObservedObject private var l10n = L10n.shared
+    /// Watched, not read once: a tile size picked in Settings while the grid
+    /// stands open re-lays it at once instead of waiting for the next opening.
+    @AppStorage(DefaultsKey.commandBarEmojiTileSize) private var emojiTileSizeRaw = CommandBarEmojiTileSize.medium.rawValue
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
     @FocusState private var actionSearchFocused: Bool
-    @State private var showHomebrewDetails = false
     /// TinyCast's minimal look: single-line rows with a trailing kind label,
     /// no chips, examples, badges or footer. Off restores the old chrome.
     @AppStorage(DefaultsKey.commandBarMinimalLook) private var minimalLook = true
@@ -198,6 +200,7 @@ struct CommandBarView: View {
                 case .uninstallReview:
                     Divider()
                     uninstallReviewCard
+                    UninstallerHomebrewLastLog(compact: true)
                 case .uninstallHomebrewConfirm:
                     Divider()
                     uninstallHomebrewConfirmCard
@@ -398,14 +401,14 @@ struct CommandBarView: View {
         return VStack(spacing: 0) {
             if let entry = service.entry(withID: entryID) {
                 Text(entry.title)
-                    .font(.subheadline.weight(.medium))
+                    .font(DS.Font.sectionHeader)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, DS.Space.medium)
+                    .padding(.top, DS.Space.small)
+                    .padding(.bottom, DS.Space.xSmall)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -416,32 +419,32 @@ struct CommandBarView: View {
                                     .fill(Color.primary.opacity(0.10))
                                     .frame(height: 1)
                                     .padding(.horizontal, 10)
-                                    .padding(.vertical, 8)
+                                    .padding(.vertical, DS.Space.small)
                             }
                             Button {
                                 service.runAction(action)
                             } label: {
-                                HStack(spacing: 8) {
+                                HStack(spacing: DS.Space.small) {
                                     Image(systemName: action.symbolName)
-                                        .font(.system(size: 14, weight: .medium))
+                                        .font(DS.Font.resultRowGlyph)
                                         .foregroundStyle(action.isDestructive
                                                          ? Color.red : Color.secondary)
                                         .frame(width: 20, height: 20)
                                     Text(action.title)
-                                        .font(.body)
+                                        .font(DS.Font.menuRow)
                                         .foregroundStyle(action.isDestructive ? Color.red : Color.primary)
                                         .lineLimit(1)
-                                    Spacer(minLength: 8)
+                                    Spacer(minLength: DS.Space.small)
                                     if action.id == selectedID {
                                         keyCap("↵")
                                     }
                                 }
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, DS.Space.small)
                                 .frame(maxWidth: .infinity, minHeight: Self.actionsRowHeight,
                                        maxHeight: Self.actionsRowHeight, alignment: .leading)
                                 .contentShape(Rectangle())
                                 .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
                                         .fill(action.id == selectedID
                                               ? Color.primary.opacity(0.10) : .clear)
                                 )
@@ -450,7 +453,7 @@ struct CommandBarView: View {
                             .id(action.id)
                         }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, DS.Space.small)
                 }
                 .frame(maxHeight: (Self.actionsRowHeight + 1) * 5.5)
                 .onChange(of: service.actionIndex) { _, _ in
@@ -464,15 +467,15 @@ struct CommandBarView: View {
             // their own menus.
             TextField(text.actionsSearchPlaceholder, text: $actionFilter)
                 .textFieldStyle(.plain)
-                .font(.body)
+                .font(DS.Font.menuRow)
                 .focused($actionSearchFocused)
                 .disableAutocorrection(true)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xLarge)
                 .frame(height: Self.actionsRowHeight)
         }
         .frame(width: Self.actionsWidth)
-        .background(HUDBackdrop(cornerRadius: 16, contrast: .high))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(HUDBackdrop(cornerRadius: DS.Radius.menuPanel, contrast: .high))
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.menuPanel, style: .continuous))
         .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
         .onAppear { actionSearchFocused = true }
     }
@@ -612,7 +615,31 @@ struct CommandBarView: View {
     }
 
     private var resultsList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let isEmojiGrid = service.isEmojiGridOpen || service.isEmojiResultSet
+        let hasPermissionHint = isEmojiGrid && service.rows.contains { needsPermission(for: $0) }
+        let tile = CommandBarEmojiTileSize.resolved(raw: emojiTileSizeRaw)
+        let gridHeaderHeight: CGFloat = hasPermissionHint ? 24 : 0
+        // Glyph box + caption + stack spacing + the tile's vertical inset.
+        let tileHeight = tile.glyphSize + 8 + 28 + 3 + 12
+        let fullWidthColumns = CommandBarEmojiTileSize.columns(
+            availableWidth: panelWidth, tileSize: tile)
+        let fullWidthGridHeight = CommandBarEmojiTileSize.contentHeight(
+            itemCount: service.rows.count, columns: fullWidthColumns, tileHeight: tileHeight,
+            headerHeight: gridHeaderHeight)
+        // A legacy scroller reserves space in the viewport. Count columns from
+        // the width it leaves, but only when the grid actually needs scrolling.
+        let hasLegacyScroller = NSScroller.preferredScrollerStyle == .legacy
+            && fullWidthGridHeight > Self.listCeiling
+        let scrollerWidth = hasLegacyScroller
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let gridAvailableWidth = panelWidth - scrollerWidth
+        let gridColumns = CommandBarEmojiTileSize.columns(
+            availableWidth: gridAvailableWidth, tileSize: tile)
+        let gridHeight = CommandBarEmojiTileSize.contentHeight(
+            itemCount: service.rows.count, columns: gridColumns, tileHeight: tileHeight,
+            headerHeight: gridHeaderHeight)
+
+        return VStack(alignment: .leading, spacing: 0) {
             if service.isShowingSuggestions, service.activeCategory == nil, !minimalLook {
                 // A list of commands never says the bar can add up, convert or
                 // reach into another app's menus. Examples do, and clicking
@@ -643,37 +670,183 @@ struct CommandBarView: View {
             ScrollViewReader { proxy in
                 // The bar shows more than fits when nothing is typed, and a
                 // list with no scrollbar looks like a list that ends there.
-                ScrollView(showsIndicators: service.rows.count > 14) {
-                    LazyVStack(spacing: minimalLook ? 0 : 1) {
-                        ForEach(Array(service.rows.enumerated()), id: \.element.id) { index, entry in
-                            // Every heading lives in the list, directly above
-                            // the rows it names.
-                            if let heading = service.sectionTitles[index] {
-                                sectionHeader(
-                                    heading,
-                                    isFirst: index == (service.sectionTitles.keys.min() ?? index))
+                let scroll = ScrollView(showsIndicators: isEmojiGrid
+                                        ? gridHeight > Self.listCeiling
+                                        : service.rows.count > 14) {
+                    if isEmojiGrid {
+                        VStack(spacing: 0) {
+                            if hasPermissionHint {
+                                Label(text.needsPermissionHint,
+                                      systemImage: "exclamationmark.triangle.fill")
+                                    .font(DS.Font.panelFloorEmphasis)
+                                    .foregroundStyle(.orange)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, DS.Space.large)
+                                    .frame(height: gridHeaderHeight)
                             }
-                            row(entry, index: index)
-                                .id(entry.id)
+                            emojiGrid(tile: tile, columns: gridColumns)
                         }
+                    } else {
+                        rowsList
                     }
-                    .padding(.horizontal, DS.Space.small)
-                    .padding(.top, minimalLook ? DS.Space.xxSmall : DS.Space.small)
-                    .padding(.bottom, DS.Space.small)
                 }
-                // A short list makes the panel exactly as tall as it needs to
-                // be. A long one is pinned to its ceiling instead: asking the
-                // layout for the ideal height of a hundred rows would measure
-                // every one of them and throw the laziness away.
-                .frame(maxHeight: Self.listCeiling)
-                .fixedSize(horizontal: false, vertical: service.rows.count <= 14)
-                .frame(minHeight: service.rows.count > 14 ? Self.listCeiling : nil)
+                Group {
+                    if isEmojiGrid {
+                        scroll.frame(height: min(gridHeight, Self.listCeiling))
+                    } else {
+                        // A short list makes the panel exactly as tall as it needs to
+                        // be. A long one is pinned to its ceiling instead: asking the
+                        // layout for the ideal height of a hundred rows would measure
+                        // every one of them and throw the laziness away.
+                        scroll
+                            .frame(maxHeight: Self.listCeiling)
+                            .fixedSize(horizontal: false, vertical: service.rows.count <= 14)
+                            .frame(minHeight: service.rows.count > 14 ? Self.listCeiling : nil)
+                    }
+                }
                 .onChange(of: service.selectedIndex) { _, index in
                     guard service.rows.indices.contains(index) else { return }
                     proxy.scrollTo(service.rows[index].id)
                 }
             }
         }
+    }
+
+    /// The emoji category as tiles instead of rows: the glyph up front, its
+    /// name under it, the way the launchers people already use lay emoji out.
+    /// The grid stands for the whole emoji category, browsed empty-handed or
+    /// narrowed by what is typed, and for a search whose whole result set the
+    /// emoji catalog produced. A mixed result set falls back to the rows,
+    /// where the matched letters can be shown.
+    private func emojiGrid(tile: CommandBarEmojiTileSize, columns: Int) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile.tileSize), spacing: DS.Space.xSmall),
+                                 count: columns),
+                  spacing: DS.Space.small) {
+            ForEach(Array(service.rows.enumerated()), id: \.element.id) { index, entry in
+                emojiTile(entry, index: index, tile: tile)
+                    .id(entry.id)
+            }
+        }
+        .padding(.horizontal, DS.Space.large)
+        .padding(.vertical, DS.Space.small)
+        // Reported for the arrow keys to walk the geometry the eyes see.
+        // Cleared when the list takes the space back, so Left and Right go
+        // back to walking the chips. A tile size picked in Settings re-lays
+        // the standing grid, and the walk has to follow the fresh geometry.
+        .onAppear { service.emojiGridColumns = columns }
+        .onChange(of: columns) { _, freshColumns in
+            service.emojiGridColumns = freshColumns
+        }
+        .onDisappear { service.emojiGridColumns = 0 }
+    }
+
+    private func needsPermission(for entry: CommandBarEntry) -> Bool {
+        if case .needsPermission = entry.trouble { return true }
+        return false
+    }
+
+    /// One tile of the emoji grid. The glyph reads from the title's head, the
+    /// caption from the name the row answers to — the title is written
+    /// "😀  grinning face", so the glyph is the first token by contract of the
+    /// catalog that builds it.
+    private func emojiTile(_ entry: CommandBarEntry, index: Int, tile: CommandBarEmojiTileSize) -> some View {
+        let parts = entry.title.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+        // A title of one token has no glyph to speak of: the word itself is
+        // the caption, and putting it where the glyph goes would draw it the
+        // size of an emoji. Only the catalog's own "😀  name" shape is a tile.
+        let glyph = parts.count > 1 ? String(parts[0]) : ""
+        let name = entry.matchTitle ?? (parts.count > 1
+            ? parts.dropFirst().joined(separator: " ")
+            : parts.first.map(String.init) ?? "")
+        let needsPermission = needsPermission(for: entry)
+        let isSelected = index == service.selectedIndex
+        return Button {
+            service.run(entry, fromClick: true)
+        } label: {
+            VStack(spacing: 3) {
+                Text(glyph)
+                    .font(.system(size: tile.glyphSize))
+                    .frame(height: tile.glyphSize + 8)
+                // Two whole lines for every tile, whatever the name's length:
+                // "fox" and "smiling face with open mouth" get the same box,
+                // so a row of tiles stays as tall as its neighbors and the
+                // grid reads as one plate instead of a ragged rug.
+                Text(name)
+                    .font(DS.Font.panelFloor)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(needsPermission ? Color.orange : Color.secondary)
+                    .frame(height: 28, alignment: .top)
+            }
+            .frame(width: tile.tileSize)
+            .padding(.vertical, DS.Space.xSmall)
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
+                    .fill(minimalLook
+                          ? (isSelected ? PanelSurface.selectionFill(for: colorScheme) : Color.primary.opacity(0.04))
+                          : (isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
+                    .strokeBorder(isSelected
+                                  ? (minimalLook ? PanelSurface.raisedBorder(for: colorScheme) : Color.accentColor.opacity(0.5))
+                                  : .clear,
+                                  lineWidth: 1)
+            )
+            // The numbers ⌘1…⌘9 and the combination the person gave this emoji
+            // are taught on the list's rows, and the grid keeps both: a tile is
+            // the same row, only drawn wider. The number wins while Command is
+            // held, exactly as it does in the list.
+            .overlay(alignment: .topTrailing) {
+                if let hint = CommandBarEmojiTileHint.text(
+                    index: index, commandIsHeld: service.commandIsHeld,
+                    shortcut: service.rowShortcut(for: entry)?.displayString) {
+                    Text(hint)
+                        .font(DS.Font.paletteKeyCap)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, DS.Space.xxSmall)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color.primary.opacity(0.06))
+                        )
+                        .padding(3)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .help(needsPermission ? "\(entry.title), \(text.needsPermissionHint)" : entry.title)
+        .onHover { hovering in
+            if hovering, !isActionsOpen { service.selectFromHover(index) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel(entry))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var rowsList: some View {
+        LazyVStack(spacing: minimalLook ? 0 : 1) {
+            ForEach(Array(service.rows.enumerated()), id: \.element.id) { index, entry in
+                // Every heading lives in the list, directly above
+                // the rows it names.
+                if let heading = service.sectionTitles[index] {
+                    sectionHeader(
+                        heading,
+                        isFirst: index == (service.sectionTitles.keys.min() ?? index))
+                }
+                row(entry, index: index)
+                    .id(entry.id)
+            }
+        }
+        .padding(.horizontal, DS.Space.small)
+        .padding(.top, minimalLook ? DS.Space.xxSmall : DS.Space.small)
+        .padding(.bottom, DS.Space.small)
     }
 
     private func categoryChip(_ source: CommandBarSource?, label: String) -> some View {
@@ -820,11 +993,20 @@ struct CommandBarView: View {
                 RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
                     .fill(rowFill(isSelected: isSelected, isHovered: isHovered))
             )
+            // The fill alone drowns on the island's solid black in the legacy
+            // accent look, so the selected row also carries the outline the
+            // active category chip wears.
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(isSelected && !minimalLook ? 0.45 : 0),
+                                  lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
         .onHover { hovering in
             if hovering, !isActionsOpen { service.selectFromHover(index) }
         }
+        .modifier(FileRowDragModifier(path: Self.draggableFilePath(of: entry)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(entry))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -854,6 +1036,13 @@ struct CommandBarView: View {
         return isSelected ? Color.accentColor.opacity(0.14) : .clear
     }
 
+    /// Only rows Spotlight found are real files someone may want to carry
+    /// elsewhere; apps, commands and the rest have nothing to drag out.
+    private static func draggableFilePath(of entry: CommandBarEntry) -> String? {
+        guard entry.id.hasPrefix("file."), let path = entry.revealPath else { return nil }
+        return path
+    }
+
     /// Everything the eye gets from a row, said in words: the name, where it
     /// lives, its value or shortcut, and the states that are only a colour.
     private func accessibilityLabel(_ entry: CommandBarEntry) -> String {
@@ -866,6 +1055,7 @@ struct CommandBarView: View {
         switch entry.trouble {
         case .needsSetup(let feature, _): parts.append(String(format: text.needsSetupFormat, feature))
         case .needsPermission: parts.append(text.needsPermissionHint)
+        case .warning(let message): parts.append(message)
         case nil: break
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -941,6 +1131,11 @@ struct CommandBarView: View {
                 .font(minimalLook ? DS.Font.resultRowTrailing : DS.Font.panelFloor)
                 .foregroundStyle(.orange)
                 .lineLimit(1)
+        case .warning(let message):
+            Text(message)
+                .font(minimalLook ? DS.Font.resultRowTrailing : DS.Font.panelFloor)
+                .foregroundStyle(.orange)
+                .lineLimit(2)
         case nil:
             // A row under a heading that already names its area carries no
             // caption at all, which makes the browse list read as one column
@@ -966,8 +1161,9 @@ struct CommandBarView: View {
                 .frame(width: side, height: side)
                 .overlay(alignment: .bottom) {
                     if entry.isActive {
+                        let statusColor: Color = if case .warning = entry.trouble { .orange } else { .secondary }
                         Circle()
-                            .fill(.secondary)
+                            .fill(statusColor)
                             .frame(width: 3, height: 3)
                             .offset(y: 3)
                     }
@@ -986,8 +1182,9 @@ struct CommandBarView: View {
                         .frame(width: 30, height: 30)
                 }
                 if entry.isActive {
+                    let statusColor: Color = if case .warning = entry.trouble { .orange } else { .green }
                     Circle()
-                        .fill(.green)
+                        .fill(statusColor)
                         .frame(width: 7, height: 7)
                         // A ring keeps the dot legible on top of a colorful icon.
                         .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.2))
@@ -1116,7 +1313,7 @@ struct CommandBarView: View {
     /// shows in Settings, just inline in the bar. Homebrew-managed apps are
     /// handled here too, not handed off to Settings: `.uninstallHomebrewConfirm`
     /// guards the extra confirmation `brew uninstall` needs, and
-    /// `HomebrewOperationStatusView` renders its live progress inline.
+    /// the Homebrew card renders its live progress inline.
     @ViewBuilder
     private var uninstallReviewCard: some View {
         switch uninstaller.phase {
@@ -1194,14 +1391,7 @@ struct CommandBarView: View {
             if let status = homebrew.operationStatus,
                status.action == .uninstall,
                status.package?.id == package.id {
-                HomebrewOperationStatusView(status: status,
-                                            log: homebrew.log,
-                                            terminalFallbackCommand: homebrew.terminalFallbackCommand,
-                                            compact: true,
-                                            showDetails: $showHomebrewDetails,
-                                            onCancel: homebrew.cancelOperation,
-                                            onClear: homebrew.clearLog,
-                                            onOpenTerminal: homebrew.openTerminalFallback)
+                HomebrewOperationOutputView(homebrew: homebrew, output: .status(status), compact: true)
                     .padding(.horizontal, 17)
                 if let tap = homebrew.untrustedTap {
                     HomebrewTrustCard(tap: tap, compact: true)
@@ -1560,7 +1750,7 @@ struct CommandBarView: View {
             Text(service.isShowingSuggestions && !service.categoryChips.isEmpty ? "⌃P ⌃N ↑↓ ←→" : "⌃P ⌃N ↑↓")
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(.tertiary)
-            if service.selectedEntry?.id == "math.result" {
+            if service.selectedEntry?.reusableExpression != nil {
                 Text("⇥")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
@@ -1735,5 +1925,78 @@ private struct CommandBarMascot: View {
                 cue = .celebrate
                 cueID += 1
             }
+    }
+}
+
+/// Lets a found file be dragged out of the bar as a copy. The drag is an
+/// AppKit session carrying only the file's URL, like a Shelf tile's: SwiftUI's
+/// `onDrag` copies the whole file into its own drag cache even when handed a
+/// URL, while this way Finder copies the original under its own name and
+/// other apps still take the file as an attachment. A plain click still
+/// reaches the row's button, since the drag only starts once the pointer moves.
+private struct FileRowDragModifier: ViewModifier {
+    let path: String?
+    @State private var source = FileDragSource()
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let path {
+            content
+                .background(FileDragAnchor(source: source))
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { _ in source.begin(path: path) }
+                )
+        } else {
+            content
+        }
+    }
+}
+
+private final class FileDragSource: NSObject, NSDraggingSource {
+    weak var view: NSView?
+    private var isDragging = false
+
+    func begin(path: String) {
+        // The gesture keeps reporting while the pointer moves; only the first
+        // report starts a session, and only from a real drag event.
+        guard !isDragging, let view, let event = NSApp.currentEvent,
+              event.type == .leftMouseDragged else { return }
+        isDragging = true
+        let item = NSDraggingItem(pasteboardWriter: URL(fileURLWithPath: path) as NSURL)
+        let point = view.convert(event.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32),
+                              contents: NSWorkspace.shared.icon(forFile: path))
+        view.beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession,
+                         sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .copy
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                         operation: NSDragOperation) {
+        isDragging = false
+    }
+}
+
+/// The row's own AppKit view, which the drag session starts from. It never
+/// takes the mouse, so clicks and hovers still land on the SwiftUI row.
+private struct FileDragAnchor: NSViewRepresentable {
+    let source: FileDragSource
+
+    func makeNSView(context: Context) -> NSView {
+        let view = PassthroughView()
+        source.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        source.view = view
+    }
+
+    private final class PassthroughView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

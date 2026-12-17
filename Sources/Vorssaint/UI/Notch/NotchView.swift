@@ -9,8 +9,8 @@ struct NotchView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var launcher = QuickLauncherService.shared
-    @ObservedObject private var updates = UpdateService.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
+    @AppStorage(DefaultsKey.notchLevelBelow) private var levelBelow = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -143,13 +143,14 @@ struct NotchView: View {
                 }
                 .padding(.horizontal, DS.Space.card)
                 .padding(.top, service.geometry.safeContentTop)
-        } else if let notice = service.notice ?? (service.peeking ? nil : service.departingNotice) {
+        } else if let notice = service.stripNotice {
             if service.noticeExpanded, let content = notice.notification {
                 NotchNotificationPreviewView(notice: notice, content: content, service: service)
                     .padding(.horizontal, NotchLayout.horizontalInset)
                     .padding(.top, service.geometry.safeContentTop)
                     .padding(.bottom, NotchLayout.bottomInset)
                     .frame(width: service.surfaceSize.width, height: service.surfaceSize.height, alignment: .top)
+                    .id(notice.clickTarget)
             } else {
                 Button {
                     service.activateNotice(notice)
@@ -178,6 +179,7 @@ struct NotchView: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { service.activateNotice(notice) }
                 .accessibilityHint(text.open)
+                .id(notice.clickTarget)
                 .transition(.opacity)
             }
         } else if service.peeking {
@@ -303,10 +305,10 @@ struct NotchView: View {
         service.provideHapticFeedback()
         if reduceMotion {
             sectionSwipeOffset = 0
-            service.select(target)
+            service.select(target, slide: false)
             return
         }
-        service.select(target)
+        service.select(target, slide: false)
         sectionSwipeOffset = direction == .next
             ? service.contentSize.width
             : -service.contentSize.width
@@ -320,10 +322,18 @@ struct NotchView: View {
     /// click away anywhere on it, and Settings on Command-Comma too.
     private var expanded: some View {
         let geometry = service.expandedGeometry
-        let band = NotchBand(geometry: geometry, contentWidth: service.contentSize.width)
+        let pageSize = service.pageExpandedSize
+        let contentSize = geometry.contentSize(for: pageSize)
+        let expandedSize = service.expandedSize(for: pageSize)
+        let band = NotchBand(geometry: geometry, contentWidth: contentSize.width)
+        let feedback = headerFeedback
+        let readsBelow = feedback != nil && levelBelow && !service.choosingFileDropDestination
+            && service.levelRowFits(pageHeight: pageSize.height)
+        let topFeedback = readsBelow ? nil : feedback
+        let bottomFeedback = readsBelow ? feedback : nil
         let wraps = geometry.pageTop == .wrapsCamera
         return page
-            .frame(width: service.contentSize.width, height: service.contentSize.height, alignment: .top)
+            .frame(width: contentSize.width, height: contentSize.height, alignment: .top)
             .clipShape(NotchPageClip(top: geometry.pageTopInset))
             // The page follows a title swipe, then springs to the next one.
             .offset(x: canSwipeSections ? sectionSwipeOffset : 0)
@@ -364,8 +374,8 @@ struct NotchView: View {
             .padding(.top, geometry.pageTopInset - geometry.headerTopInset)
             .overlayPreferenceValue(NotchBandKey.self, alignment: .top) { items in
                 if geometry.headerRowHeight > 0 {
-                    bandRow(items, band: band, wraps: wraps)
-                } else if let feedback = headerFeedback {
+                    bandRow(items, band: band, wraps: wraps, feedback: topFeedback)
+                } else if let feedback = topFeedback {
                     // With no row, the reading covers the page's top corner on
                     // the side a row would give it, for the moment it shows.
                     NotchExpandedLevelView(notice: feedback)
@@ -379,9 +389,20 @@ struct NotchView: View {
             .padding(.horizontal, NotchLayout.horizontalInset)
             .padding(.top, geometry.headerTopInset)
             .padding(.bottom, NotchLayout.bottomInset)
-            .frame(width: service.expandedSize.width, height: service.expandedSize.height, alignment: .top)
+            .frame(width: expandedSize.width, height: expandedSize.height, alignment: .top)
+            // The island grows by the row while the reading shows there.
+            .overlay(alignment: .bottom) {
+                if let feedback = bottomFeedback {
+                    NotchExpandedLevelView(notice: feedback)
+                        .padding(.horizontal, 10)
+                        .frame(width: 170, height: 28)
+                        .background(.black, in: Capsule())
+                        .padding(.bottom, NotchLayout.bottomInset)
+                }
+            }
+            .onChange(of: bottomFeedback != nil, initial: true) { _, shows in service.setLevelRowVisible(shows) }
             .contentShape(Rectangle())
-            .contextMenu { islandMenu }
+            .contextMenu { NotchIslandContextMenu() }
             // Opening the island makes its panel key, so Keyboard navigation would ring
             // the first control. Show the ring once keyboard input begins.
             .focusEffectDisabled(!service.showsKeyboardFocus)
@@ -416,8 +437,7 @@ struct NotchView: View {
     /// it, around what the page puts there. A plain page keeps the rest of
     /// its leading side clear for a section swipe. A page that wraps the
     /// camera lays out the leading side itself.
-    private func bandRow(_ items: NotchBandItems, band: NotchBand, wraps: Bool) -> some View {
-        let feedback = headerFeedback
+    private func bandRow(_ items: NotchBandItems, band: NotchBand, wraps: Bool, feedback: NotchNotice?) -> some View {
         // Across a full row the home page's levels fill the leading side, so
         // a reading takes the trailing end and they make room for it.
         let homeRow = !band.besideCamera && service.selected == .controls && !showsDetail
@@ -482,11 +502,6 @@ struct NotchView: View {
         }
     }
 
-    private var updateOffered: Bool {
-        if case .available = updates.state { return true }
-        return false
-    }
-
     /// The way back from the gallery or a detail. A plain page shows no
     /// section menu here; its row leaves that side to the page's own controls
     /// and a clear strip for the section swipe.
@@ -525,34 +540,6 @@ struct NotchView: View {
             .accessibilityHidden(true)
     }
 
-    /// The island's own actions, on a secondary click anywhere a page has no
-    /// menu of its own. The floating buttons and the keys reach them too.
-    @ViewBuilder private var islandMenu: some View {
-        if !service.modules.isEmpty {
-            Button(action: service.toggleSections) {
-                Label(service.showingSections ? l10n.s.obBack : text.sectionsTitle, systemImage: "square.grid.2x2")
-            }
-        }
-        Button {
-            service.pinned.toggle()
-        } label: {
-            Label(service.pinned ? text.unpin : text.pin, systemImage: service.pinned ? "pin.slash" : "pin")
-        }
-        Button(action: service.openSettings) {
-            Label(l10n.s.menuSettings, systemImage: "gearshape")
-        }
-        // An offer the row has no room for still reaches the island.
-        if updateOffered {
-            Button(action: service.showUpdate) {
-                Label(l10n.s.updateBannerAction, systemImage: "arrow.down.circle")
-            }
-        }
-        Divider()
-        Button(action: service.collapse) {
-            Label(text.collapse, systemImage: "chevron.up")
-        }
-    }
-
     /// Keep each page's minimum usable layout reachable when a custom height
     /// or the display leaves less room. The outer silhouette stays unchanged.
     private var pageSize: CGSize {
@@ -577,9 +564,6 @@ struct NotchView: View {
         case .clipboard:
             // A complete card with its action row; the search is in the top row.
             size.height = max(size.height, NotchLayout.clipboardCardHeight)
-        case .camera:
-            // Keep permission and error messages reachable.
-            size.height = max(size.height, 144)
         case .mixer:
             // Shorten the tracks before pushing mute and level controls offscreen.
             size.height = max(size.height, NotchLayout.mixerMinimumHeight)

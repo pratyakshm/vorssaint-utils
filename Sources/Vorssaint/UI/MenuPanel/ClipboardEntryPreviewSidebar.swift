@@ -273,11 +273,19 @@ struct ClipboardEntryPreviewSidebar: View {
 
 /// Screen OCR on an entry the preview is showing, shared with the Actions
 /// menu so the feature survives without resting chrome.
-enum ClipboardImageTextCopy {
-    @MainActor
+@MainActor
+final class ClipboardImageTextCopy {
+    static let shared = ClipboardImageTextCopy()
+    var recognizingEntryID: UUID?
+    private var l10n: L10n { L10n.shared }
+
     static func copyText(for entry: ClipboardHistoryEntry, language: AppLanguage) {
-        guard AppFeature.screenOCR.isAvailable, let url = imageURL(for: entry) else { return }
-        let strings = L10n.shared.s
+        shared.copyText(for: entry, language: language)
+    }
+
+    func copyText(for entry: ClipboardHistoryEntry, language: AppLanguage) {
+        guard AppFeature.screenOCR.isAvailable, let url = Self.imageURL(for: entry) else { return }
+        recognizingEntryID = entry.id
         let languages = MediaSupport.recognitionLanguages(for: language.rawValue)
         let removeLineBreaks = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRRemoveLineBreaks)
         let pasteboardChangeCount = NSPasteboard.general.changeCount
@@ -299,16 +307,20 @@ enum ClipboardImageTextCopy {
                                                  removeLineBreaks: removeLineBreaks,
                                                  fallbackLanguages: languages)
             }.value
-            // Anything copied while recognition ran is newer than this answer,
-            // and Screen OCR turned off drops it.
-            guard pasteboardChangeCount == NSPasteboard.general.changeCount,
-                  AppFeature.screenOCR.isAvailable else { return }
-            if case .text(let recognized) = outcome {
-                ScreenTextService.copyToPasteboard(recognized)
-                QuickToolHUD.show(icon: "text.viewfinder", message: strings.ocrCopied)
-            } else {
-                QuickToolHUD.show(icon: "text.viewfinder", message: strings.ocrNoText)
-            }
+            finishCopyText(outcome, entryID: entry.id, pasteboardChangeCount: pasteboardChangeCount)
+        }
+    }
+
+    private func finishCopyText(_ outcome: ScreenTextService.Outcome, entryID: UUID,
+                                pasteboardChangeCount: Int) {
+        guard recognizingEntryID == entryID else { return }
+        recognizingEntryID = nil
+        guard pasteboardChangeCount == NSPasteboard.general.changeCount,
+              AppFeature.screenOCR.isAvailable else { return }
+        if case .text(let recognized) = outcome {
+            ScreenTextService.copyRecognizedText(recognized)
+        } else {
+            QuickToolHUD.show(icon: "text.viewfinder", message: l10n.s.ocrNoText)
         }
     }
 
@@ -362,7 +374,7 @@ struct ClipboardHistoryInfoSection: View {
                         Text(row.value)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                            .truncationMode(.middle)
+                            .truncationMode(row.label == "Path" ? .middle : .tail)
                     }
                     .font(DS.Font.panelBody)
                     .padding(.vertical, DS.Space.small)
@@ -374,6 +386,9 @@ struct ClipboardHistoryInfoSection: View {
 
     private var rows: [InfoRow] {
         var rows: [InfoRow] = []
+        if let note = entry.note {
+            rows.append(InfoRow(label: "Description", value: note))
+        }
         if let sourceName {
             rows.append(InfoRow(label: "Source", value: sourceName))
         }
