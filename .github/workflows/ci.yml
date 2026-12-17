@@ -4,10 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    # Nightly Swift 6.0.3 compatibility check: 02:17 UTC (08:17 IST), off-peak
-    # for GitHub's macOS runner capacity and off the top-of-hour cron crowd.
-    - cron: '17 2 * * *'
 
 permissions:
   contents: read
@@ -46,11 +42,11 @@ jobs:
         run: ./build/Vorssaint --selftest
 
       - name: Package DMG
-        if: matrix.task == 'app' && github.event_name != 'schedule'
+        if: matrix.task == 'app'
         run: ./Tools/make-dmg.sh
 
       - name: Upload dev DMG
-        if: matrix.task == 'app' && github.event_name != 'schedule'
+        if: matrix.task == 'app'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Vorssaint-dev-${{ github.sha }}
@@ -78,7 +74,7 @@ jobs:
   build:
     name: Build & selftest
     needs: macos15
-    if: always() && github.event_name != 'schedule'
+    if: always()
     runs-on: ubuntu-latest
     permissions: {}
     timeout-minutes: 5
