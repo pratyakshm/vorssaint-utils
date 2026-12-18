@@ -2464,7 +2464,7 @@ def main():
     # The Features page's wording and route live outside the tests, so the
     # row's copy speaks the feature's name and goes nowhere.
     feature_row = declaration(settings_card, "struct SettingsFeatureSwitchRow")
-    for call, stand_in in [("feature.enableReason(l10n)", "feature.rawValue"), ("feature.showInFeatures()", "_ = feature")]:
+    for call, stand_in in [("feature.showInFeatures()", "_ = feature")]:
         if call not in feature_row:
             raise ValueError(f"Expected {call!r} in SettingsFeatureSwitchRow")
         feature_row = feature_row.replace(call, stand_in)
