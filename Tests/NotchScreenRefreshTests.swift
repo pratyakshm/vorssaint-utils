@@ -128,6 +128,8 @@ enum NotchScreenRefreshContract {
     class State {
         var hiddenInFullscreen = false
         func fullscreenEnvironmentDidChange() {}
+        var playbackSourceIsFrontmost = false
+        func syncPlaybackSourceFrontmost(refresh: Bool = true) {}
         var running = true
         var suspended = false
         var expanded = false

@@ -107,6 +107,7 @@ enum NotchHoverTests {
         var departureWork: DispatchWorkItem?
         var trackWork: DispatchWorkItem?
         var awaitsTrackNotice = false
+        var playbackSourceIsFrontmost = false
         var presentedMusic: NotchCompactMusicSnapshot?
         var heldMusic: NotchCompactMusicSnapshot?
         var musicStripPointer: NotchMusicStripPart?
@@ -1780,6 +1781,7 @@ enum NotchHoverTests {
         expect(skipped.notice?.event == .track && skipped.notice?.title == "Newer" && skipped.heldMusic == nil,
                "the notice shows where playback settled and releases the strip behind it")
         for block: (Service) -> Void in [{ $0.expanded = true },
+                                         { $0.playbackSourceIsFrontmost = true },
                                          { _ in NotchMusicService.shared.playback = song("New", playing: false) }] {
             let blocked = fixture(false)
             blocked.presentedMusic = NotchCompactMusicSnapshot(title: "Old")

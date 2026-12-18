@@ -394,6 +394,9 @@ final class NotchService: ObservableObject {
     private var musicRequestWork: DispatchWorkItem?
     /// The next refresh fits the strip to its name, or back, without a swing.
     private var musicStripFitsInPlace = false
+    /// Whether the active playback's source application is currently frontmost,
+    /// hiding the closed music strip and suppressing new-track notices.
+    private(set) var playbackSourceIsFrontmost = false
     /// The companion's stroll through the closed island, or its moment out
     /// over what the island shows.
     @Published private(set) var mascotVisit: NotchMascotVisit? {
@@ -599,6 +602,7 @@ final class NotchService: ObservableObject {
     }
 
     var hasMusicActivity: Bool {
+        guard !playbackSourceIsFrontmost else { return false }
         let playback = NotchMusicService.shared.playback
         // A song paused from the strip's button counts as playing while the pointer stays.
         let held = playback.map { musicStripHolds(context: $0.commandContext, player: $0.track.appPID) } ?? false
@@ -2651,6 +2655,7 @@ final class NotchService: ObservableObject {
             // The open island already shows the song, or holds something else
             // the person is doing.
             guard !self.expanded, !self.peeking, !self.dragPlaceholder, self.captureControls == nil,
+                  !self.playbackSourceIsFrontmost,
                   let playback = NotchMusicService.shared.playback, playback.isPlaying,
                   let title = playback.track.title, !title.isEmpty else { return }
             self.show(NotchNotice(event: .track, title: title, detail: playback.track.artist ?? "",
@@ -4574,6 +4579,7 @@ final class NotchService: ObservableObject {
         guard !suspended else { return }
         fullscreenEnvironmentDidChange()
         invalidateMenuSpace()
+        syncPlaybackSourceFrontmost()
         let identifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         guard identifier != Bundle.main.bundleIdentifier, identifier != AssistiveKeyboard.bundleID else { return }
         panel?.resignKey()
@@ -4583,6 +4589,41 @@ final class NotchService: ObservableObject {
                                            pointerInside: windowHost?.containsHover(NSEvent.mouseLocation) == true) {
             collapse()
         }
+    }
+
+    @discardableResult
+    private func syncPlaybackSourceFrontmost(refresh: Bool = true) -> Bool {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let suppressed: Bool
+        if let track = NotchMusicService.shared.playback?.track {
+            let owner = RadialNowPlayingApplication.runningApplication(for: track)
+            suppressed = NotchPlayback.matchesFrontmostApplication(
+                trackPID: track.appPID,
+                trackBundleIdentifier: track.appBundleIdentifier,
+                ownerPID: owner?.processIdentifier,
+                ownerBundleIdentifier: owner?.bundleIdentifier,
+                frontmostPID: frontmost?.processIdentifier,
+                frontmostBundleIdentifier: frontmost?.bundleIdentifier)
+        } else {
+            suppressed = false
+        }
+        guard suppressed != playbackSourceIsFrontmost else { return false }
+        playbackSourceIsFrontmost = suppressed
+        var dismissed = false
+        if suppressed {
+            trackWork?.cancel(); trackWork = nil
+            releaseTrackHold()
+            if notice?.event == .track {
+                dismissNotice()
+                dismissed = true
+            }
+        }
+        if refresh {
+            syncMenuSpaceMonitoring()
+            objectWillChange.send()
+            if !dismissed { refreshPresentation() }
+        }
+        return dismissed
     }
 
     private func syncPanelKey() {
@@ -4909,6 +4950,7 @@ final class NotchService: ObservableObject {
                 }.store(in: &subscriptions)
         }
         if modules.contains(.music) {
+            syncPlaybackSourceFrontmost(refresh: false)
             let music = NotchMusicService.shared
             music.$playback.combineLatest(music.$artwork, music.$artworkTint)
                 .sink { [weak self] playback, artwork, tint in
@@ -4922,12 +4964,13 @@ final class NotchService: ObservableObject {
             music.trackEnds
                 .sink { [weak self] in self?.holdEndingTrack() }
                 .store(in: &subscriptions)
-            music.$playback.map { ($0 != nil, $0?.isPlaying == true) }
+            music.$playback.map { ($0 != nil, $0?.isPlaying == true, $0?.track.appPID, $0?.track.appBundleIdentifier) }
                 .removeDuplicates { $0 == $1 }.receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
+                    let dismissed = self?.syncPlaybackSourceFrontmost(refresh: false) ?? false
                     self?.syncMenuSpaceMonitoring()
                     self?.objectWillChange.send()
-                    self?.refreshPresentation()
+                    if !dismissed { self?.refreshPresentation() }
                 }.store(in: &subscriptions)
             // A strip naming its song fits the next song's name in place, or
             // its cover and bars when the next reading names nothing.
@@ -4958,6 +5001,8 @@ final class NotchService: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] in self?.nameCapsuleSong() }
                 .store(in: &subscriptions)
+        } else {
+            playbackSourceIsFrontmost = false
         }
         if NotchSupport.routes(.track) {
             // Received at once, on the main thread, while the strip still

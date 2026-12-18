@@ -269,6 +269,8 @@ enum NotchLayout {
     static let navigationHeight: CGFloat = 36
     static let spacing: CGFloat = 12
     static let bottomInset: CGFloat = 16
+    static let trackNoticeArtworkSize: CGFloat = 36
+    static let trackNoticeBottomInset: CGFloat = horizontalInset - shoulder
     /// A level reading shown below the page: its capsule and the gap above it.
     static let levelBelowRowHeight: CGFloat = 28 + spacing
 
@@ -2735,8 +2737,10 @@ struct NotchGeometry: Equatable {
     /// A new-track banner drops below the camera instead of expanding sideways
     /// across menu bar items, staying close to the notch's own width.
     var trackNoticeSize: CGSize {
-        let width = min(screen.width - 24, max(cameraWidth + 32, 224))
-        return CGSize(width: width, height: safeContentTop + 50)
+        let width = min(screen.width - 24, max(cameraWidth + 68, 272))
+        let height = cameraHeight + NotchLayout.musicCameraClearance
+            + NotchLayout.trackNoticeArtworkSize + NotchLayout.trackNoticeBottomInset
+        return CGSize(width: width, height: height)
     }
 
     /// How far a notice's centre sits from the camera's, toward its wider side.

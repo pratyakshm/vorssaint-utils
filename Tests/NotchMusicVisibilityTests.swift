@@ -96,6 +96,7 @@ enum NotchMusicVisibilityTests {
         var hasAgentActivity = false
         var hasKeepAwakeActivity = false
         var awaitsTrackNotice = false
+        var playbackSourceIsFrontmost = false
         var timerStripWing: CGFloat = 44
         func timerStripWing(for companion: NotchCompactActivity?, in geometry: NotchGeometry) -> CGFloat { timerStripWing }
         var agentStripWing: CGFloat = 58
@@ -542,5 +543,42 @@ enum NotchMusicVisibilityTests {
         bar.modules = [.camera]
         bar.syncVisibleConsumers()
         suite.expect(!reader.running, "the bar covering a page keeps that page's readers stopped")
+
+        // Frontmost source suppression hides the compact music strip and checks matching rules.
+        defaults.set(NotchIdleContent.music.rawValue, forKey: DefaultsKey.notchIdleContent)
+        let suppressed = Service()
+        suppressed.modules = [.music]
+        reader.playback = .init(isPlaying: true)
+        suite.expect(suppressed.hasMusicActivity, "playing music shows the compact strip when its app is in the background")
+        suppressed.playbackSourceIsFrontmost = true
+        suite.expect(!suppressed.hasMusicActivity, "playing music hides the compact strip while its source app is frontmost")
+        suppressed.playbackSourceIsFrontmost = false
+        suite.expect(suppressed.hasMusicActivity, "leaving the frontmost source app shows the compact strip again")
+
+        suite.expect(NotchPlayback.matchesFrontmostApplication(
+            trackPID: 101, trackBundleIdentifier: "com.apple.Music",
+            ownerPID: 101, ownerBundleIdentifier: "com.apple.Music",
+            frontmostPID: 101, frontmostBundleIdentifier: "com.apple.Music"),
+            "direct player matches when frontmost by PID and bundle identifier")
+        suite.expect(NotchPlayback.matchesFrontmostApplication(
+            trackPID: 555, trackBundleIdentifier: "com.apple.WebKit.GPU",
+            ownerPID: 202, ownerBundleIdentifier: "com.apple.Safari",
+            frontmostPID: 202, frontmostBundleIdentifier: "com.apple.Safari"),
+            "WebKit helper resolved to Safari matches when Safari is frontmost")
+        suite.expect(!NotchPlayback.matchesFrontmostApplication(
+            trackPID: 555, trackBundleIdentifier: "com.apple.WebKit.GPU",
+            ownerPID: 202, ownerBundleIdentifier: "com.apple.Safari",
+            frontmostPID: 303, frontmostBundleIdentifier: "com.google.Chrome"),
+            "WebKit helper resolved to Safari does not match Chrome")
+        suite.expect(!NotchPlayback.matchesFrontmostApplication(
+            trackPID: 555, trackBundleIdentifier: "com.apple.WebKit.GPU",
+            ownerPID: nil, ownerBundleIdentifier: nil,
+            frontmostPID: 202, frontmostBundleIdentifier: "com.apple.Safari"),
+            "unresolved WebKit helper does not match Safari")
+        suite.expect(!NotchPlayback.matchesFrontmostApplication(
+            trackPID: 101, trackBundleIdentifier: "com.apple.Music",
+            ownerPID: 101, ownerBundleIdentifier: "com.apple.Music",
+            frontmostPID: nil, frontmostBundleIdentifier: nil),
+            "nil frontmost app never suppresses playback")
     }
 }

@@ -51,6 +51,29 @@ struct NotchPlayback: Equatable {
         first?.commandContext == second?.commandContext && first?.track.appPID == second?.track.appPID
     }
 
+    /// Whether the frontmost application owns this playback reading, matching
+    /// the resolved regular owning app (for example Safari behind a WebKit
+    /// helper) or the reading's own PID and bundle identifier.
+    static func matchesFrontmostApplication(
+        trackPID: Int32?,
+        trackBundleIdentifier: String?,
+        ownerPID: Int32?,
+        ownerBundleIdentifier: String?,
+        frontmostPID: Int32?,
+        frontmostBundleIdentifier: String?
+    ) -> Bool {
+        if let frontmostPID, frontmostPID > 0 {
+            if let ownerPID, ownerPID == frontmostPID { return true }
+            if ownerPID == nil, let trackPID, trackPID == frontmostPID { return true }
+        }
+        if let frontmostBundle = frontmostBundleIdentifier, !frontmostBundle.isEmpty {
+            let effectiveBundle = (ownerBundleIdentifier?.isEmpty == false ? ownerBundleIdentifier : nil)
+                ?? (trackBundleIdentifier?.isEmpty == false ? trackBundleIdentifier : nil)
+            if let effectiveBundle, effectiveBundle == frontmostBundle { return true }
+        }
+        return false
+    }
+
     func position(at date: Date) -> TimeInterval {
         min(duration, max(0, elapsed + (isPlaying ? max(0, date.timeIntervalSince(sampledAt)) * rate : 0)))
     }
