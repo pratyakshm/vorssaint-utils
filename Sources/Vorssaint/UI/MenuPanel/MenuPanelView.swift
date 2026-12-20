@@ -445,7 +445,7 @@ struct MenuPanelView: View {
                             VStack(spacing: 1) {
                                 Image(systemName: id.symbolName)
                                     .font(DS.Font.rowIcon)
-                                Text(id.title(l10n.s))
+                                Text(id.dockLabel(l10n.s, l10n.language))
                                     .font(DS.Font.tabLabel)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
@@ -455,7 +455,7 @@ struct MenuPanelView: View {
                             HStack(spacing: DS.Space.xxSmall) {
                                 Image(systemName: id.symbolName)
                                     .font(DS.Font.rowIcon)
-                                Text(id.title(l10n.s))
+                                Text(id.dockLabel(l10n.s, l10n.language))
                                     .font(DS.Font.tabLabel)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
@@ -490,6 +490,7 @@ struct MenuPanelView: View {
                                                   lineWidth: 0.7)
                             )
                             .matchedGeometryEffect(id: "activeTab", in: tabNamespace)
+                            .offset(x: reduceMotion ? 0 : -max(-1, min(1, sectionSwipeOffset / Self.innerWidth)) * 10)
                     }
                 }
                 .help(id.title(l10n.s))
@@ -584,6 +585,7 @@ struct MenuPanelView: View {
             return
         }
         toolbarBridge.isEditing = false
+        PanelHaptics.align()
         if reduceMotion {
             sectionSwipeOffset = 0
             selectedSection = target
@@ -3460,6 +3462,7 @@ struct KeepAwakeCard: View {
     private func durationChip(_ minutes: Int) -> some View {
         let selected = showsSessionPick && awake.sessionMinutes == minutes
         return Button {
+            PanelHaptics.detent()
             if selected {
                 awake.toggle()
             } else {
@@ -3555,6 +3558,7 @@ struct KeepAwakeCard: View {
         Binding(
             get: { awake.isActive },
             set: { on in
+                PanelHaptics.tap()
                 if on {
                     awake.startLastPick()
                 } else if awake.isActive {
@@ -3740,5 +3744,24 @@ struct KeepAwakeMouseJiggleIntervalPicker: View {
 
     static func label(for minutes: Int) -> String {
         "\(minutes) min"
+    }
+}
+
+
+private extension PanelSectionID {
+    /// One-word dock label; the top bar keeps the full localized title.
+    func dockLabel(_ s: Strings, _ language: AppLanguage) -> String {
+        if language == .enUS {
+            switch self {
+            case .system: return "System"
+            case .keepAwake: return "Awake"
+            case .power: return "Power"
+            case .fanControl: return "Fans"
+            default: break
+            }
+        }
+        let full = title(s)
+        if self == .keepAwake { return full }
+        return full.split(separator: " ").first.map(String.init) ?? full
     }
 }
