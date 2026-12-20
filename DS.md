@@ -15,6 +15,13 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Wave 4: System big numbers and meta grid
+
+Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):
+
+- **`UI/MenuPanel/SystemSection.swift`:** popover System is one row of three whole-column buttons (CPU / GPU / MEM, `PanelTag` label, `hudHero` number with a small unit, thin accent `Sparkline` with no fill, grid, dot or hover) that open the same per-app breakdown the chevrons did (no chevrons). A `PRESSURE HIGH/CRITICAL` critical `PanelTag` appears only when memory pressure is not normal. A 6-cell `PanelMetaGrid` follows (CPU TEMP, GPU TEMP, COMPRESSED, CACHED, SWAP, UPTIME; temps at 78 C or more in critical), honoring the sysTemps/sysMemory/sysUptime toggles. Temperature pills, memory pressure pill, segmented memory bar, memory history graph and uptime footer removed from the popover; connected devices is a plain accent icon and count, Activity Monitor an icon button, both trailing. Edit mode keeps simple rows. The notch (`notchPresentation`) keeps the old cards, bar, pills and footer.
+- **`CPUCoreMatrix`, `ProcessUsageRow`, `MetricDetailView`:** popover uses `\.panelAccent` (efficiency cores and secondary graph lines at lower opacity, critical for hot/error), no card, slot or circle strokes (slot stroke stays under Increase Contrast), flat bars, plain-text temperature and pressure readouts, no value capsule; notch rendering unchanged.
+
 ### 2026-12-20 — Wave 3: Power hero battery gauge and Low Power Mode
 
 Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):

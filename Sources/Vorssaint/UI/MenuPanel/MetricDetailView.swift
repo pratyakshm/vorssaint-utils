@@ -151,6 +151,7 @@ struct MetricDetailView: View {
     @ObservedObject private var speed = SpeedTest.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var hudAccent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
@@ -219,8 +220,10 @@ struct MetricDetailView: View {
                     ZStack {
                         Circle()
                             .fill(summaryColor.opacity(0.14))
-                        Circle()
-                            .strokeBorder(summaryColor.opacity(0.28), lineWidth: 0.75)
+                        if notchPresentation {
+                            Circle()
+                                .strokeBorder(summaryColor.opacity(0.28), lineWidth: 0.75)
+                        }
                         Image(systemName: kind.symbolName)
                             .font(DS.Font.metricValue)
                             .foregroundStyle(summaryColor)
@@ -282,7 +285,7 @@ struct MetricDetailView: View {
         switch kind {
         case .cpu:
             if let temp = snapshot.cpuTemperature {
-                ThermalPill(celsius: temp, formatted: formatTemperature(temp), compact: false)
+                thermalReadout(temp, compact: false)
             } else {
                 Text(secondaryValue)
                     .font(DS.Font.panelFloorEmphasis)
@@ -290,14 +293,14 @@ struct MetricDetailView: View {
             }
         case .gpu:
             if let temp = snapshot.gpuTemperature {
-                ThermalPill(celsius: temp, formatted: formatTemperature(temp), compact: false)
+                thermalReadout(temp, compact: false)
             } else {
                 Text(secondaryValue)
                     .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.secondary)
             }
         case .memory:
-            PressureIndicator(pressure: snapshot.memoryPressure)
+            pressureReadout(snapshot.memoryPressure)
             Text(secondaryValue)
                 .font(DS.Font.panelFloorEmphasis)
                 .monospacedDigit()
@@ -309,7 +312,7 @@ struct MetricDetailView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
             if PowerSampler.hasInternalBattery, let temp = snapshot.batteryTemperature {
-                ThermalPill(celsius: temp, formatted: formatTemperature(temp), compact: true)
+                thermalReadout(temp, compact: true)
             }
         default:
             Text(secondaryValue)
@@ -317,6 +320,32 @@ struct MetricDetailView: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+        }
+    }
+
+    /// Notch keeps the capsule; the popover shows plain text, critical when hot.
+    @ViewBuilder
+    private func thermalReadout(_ celsius: Double, compact: Bool) -> some View {
+        if notchPresentation {
+            ThermalPill(celsius: celsius, formatted: formatTemperature(celsius), compact: compact)
+        } else {
+            Text(formatTemperature(celsius))
+                .font(DS.Font.hudLabel)
+                .monospacedDigit()
+                .foregroundStyle(celsius >= 78 ? PanelAccent.critical : hudAccent)
+                .lineLimit(1)
+        }
+    }
+
+    /// Popover: pressure only appears when it is not normal.
+    @ViewBuilder
+    private func pressureReadout(_ pressure: MemoryPressure) -> some View {
+        if notchPresentation {
+            PressureIndicator(pressure: pressure)
+        } else if pressure == .warning {
+            PanelTag("\(l10n.s.memoryPressure) \(l10n.s.pressureWarning)", color: PanelAccent.critical)
+        } else if pressure == .critical {
+            PanelTag("\(l10n.s.memoryPressure) \(l10n.s.pressureCritical)", color: PanelAccent.critical)
         }
     }
 
@@ -373,12 +402,12 @@ struct MetricDetailView: View {
                                                         inBits: inBits)
             ZStack {
                 Sparkline(values: down,
-                          color: PanelPalette.compute(for: colorScheme),
+                          color: notchPresentation ? PanelPalette.compute(for: colorScheme) : hudAccent,
                           maxValue: peak,
                           showsZeroBaseline: true,
                           formatValue: { MetricFormat.networkRate($0, inBits: inBits) })
                 Sparkline(values: up,
-                          color: PanelPalette.memory(for: colorScheme),
+                          color: notchPresentation ? PanelPalette.memory(for: colorScheme) : hudAccent.opacity(0.55),
                           maxValue: peak,
                           fillOpacity: 0.08)
             }
@@ -400,7 +429,7 @@ struct MetricDetailView: View {
                           showsZeroBaseline: true,
                           formatValue: { MetricFormat.bytesPerSec($0) })
                 Sparkline(values: write,
-                          color: PanelPalette.powerHealth(for: colorScheme),
+                          color: notchPresentation ? PanelPalette.powerHealth(for: colorScheme) : hudAccent.opacity(0.55),
                           maxValue: peak,
                           fillOpacity: 0.08)
             }
@@ -485,7 +514,7 @@ struct MetricDetailView: View {
             if case .failed = speed.phase {
                 Text(l10n.s.speedTestFailed)
                     .font(DS.Font.panelFloor)
-                    .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
+                    .foregroundStyle(notchPresentation ? PanelMetricColor.orange(for: colorScheme) : PanelAccent.critical)
             } else if let latency = speed.latencyMs {
                 Text("\(l10n.s.speedTestLatency): \(Int(latency.rounded())) ms")
                     .font(DS.Font.panelFloor)
@@ -711,6 +740,7 @@ struct MetricDetailView: View {
     }
 
     private var summaryColor: Color {
+        if !notchPresentation { return hudAccent }
         switch kind {
         case .cpu, .network:
             return PanelPalette.compute(for: colorScheme)
@@ -766,10 +796,12 @@ struct MetricDetailView: View {
             RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
                 .fill(PanelSurface.tileFill(for: colorScheme))
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
-        )
+        .overlay {
+            if notchPresentation {
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+            }
+        }
     }
 
     @ViewBuilder

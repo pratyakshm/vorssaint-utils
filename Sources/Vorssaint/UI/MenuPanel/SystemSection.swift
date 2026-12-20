@@ -27,6 +27,7 @@ struct SystemSection: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.notchPresentation) private var notchPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.panelAccent) private var hudAccent
     var collapsible = true
     let showConnectedDevices: () -> Void
     @State private var expanded: BreakdownKind?
@@ -75,9 +76,12 @@ struct SystemSection: View {
                         }
                     }
                 }
-                if !editing, showsBottomUtilityStrip {
+                if !editing, notchPresentation, showsBottomUtilityStrip {
                     if !currentBlocks.isEmpty { Divider() }
                     bottomUtilityStrip
+                }
+                if !editing, !notchPresentation {
+                    hudUtilityStrip
                 }
             }
             .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: expanded)
@@ -148,7 +152,18 @@ struct SystemSection: View {
         }
     }
 
+    /// Popover: the big-number row, meta grid and memory share one block, so the
+    /// memory, uptime and connected-devices blocks never render on their own.
+    private var hudVisible: Bool { usageVisible || (sysMemory && memoryAvailable) }
+
     private func isVisible(_ block: Block) -> Bool {
+        if !notchPresentation {
+            switch block {
+            case .usage: return hudVisible
+            case .temps: return (sysTemps || sysUptime) && !hudVisible
+            case .memory, .alerts, .uptime, .connectedDevices: return false
+            }
+        }
         switch block {
         case .temps: return sysTemps && !usageVisible
         case .usage: return usageVisible
@@ -174,9 +189,14 @@ struct SystemSection: View {
     @ViewBuilder
     private func blockContent(_ block: Block, editing: Bool) -> some View {
         switch block {
-        case .temps: temperatureGrid(editing: editing)
-        case .usage: usageRows(editing: editing)
-        case .memory: memoryRows(editing: editing)
+        case .temps:
+            if notchPresentation { temperatureGrid(editing: editing) }
+            else if editing { hudTemperatureEditRow }
+            else { hudMetaGrid }
+        case .usage:
+            if notchPresentation || editing { usageRows(editing: editing) } else { hudBlock }
+        case .memory:
+            if notchPresentation { memoryRows(editing: editing) } else { hudMemoryEditRow }
         case .alerts: alertRows(editing: editing)
         case .uptime: uptimeRow(editing: editing)
         case .connectedDevices: connectedDevicesRow(editing: editing)
@@ -287,6 +307,244 @@ struct SystemSection: View {
                 .foregroundStyle(.secondary)
                 .opacity(isInteractive ? 1 : 0.35)
             trailing()
+        }
+    }
+
+    // MARK: HUD (popover)
+
+    private var hudBlock: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(alignment: .top, spacing: DS.Space.small) {
+                if sysCPU, cpuAvailable {
+                    hudColumn(kind: .cpu,
+                              label: l10n.s.cpuLabel,
+                              number: hudPercentNumber(monitor.snapshot.cpuUsage),
+                              unit: "%",
+                              isHigh: (monitor.snapshot.cpuUsage ?? 0) >= 0.9,
+                              history: graphCPU ? monitor.snapshot.cpuHistory : [])
+                }
+                if sysGPU, gpuAvailable {
+                    hudColumn(kind: .gpu,
+                              label: l10n.s.gpuLabel,
+                              number: hudPercentNumber(monitor.snapshot.gpuUsage),
+                              unit: "%",
+                              isHigh: (monitor.snapshot.gpuUsage ?? 0) >= 0.9,
+                              history: graphGPU ? monitor.snapshot.gpuHistory : [])
+                }
+                if sysMemory, memoryAvailable {
+                    let memory = hudMemoryParts
+                    hudColumn(kind: .memory,
+                              label: l10n.s.memorySection,
+                              number: memory.number,
+                              unit: memory.unit,
+                              isHigh: monitor.snapshot.memoryPressure == .critical,
+                              history: graphMemory ? MonitorMemoryMetric.current.history(in: monitor.snapshot) : [],
+                              help: memory.help)
+                }
+            }
+            if let pressure = hudPressureText {
+                PanelTag(pressure, color: PanelAccent.critical)
+            }
+            if expanded == .cpu, sysCPU, cpuAvailable {
+                cpuDetailDrawer
+            } else if expanded == .gpu, sysGPU, gpuAvailable {
+                gpuDetailDrawer
+            } else if expanded == .memory, sysMemory, memoryAvailable {
+                breakdownList(for: .memory)
+                    .padding(DS.Space.small)
+                    .background(
+                        RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                            .fill(PanelSurface.tileFill(for: colorScheme))
+                    )
+            }
+            hudMetaGrid
+        }
+    }
+
+    /// One big number with an accent label above and a thin sparkline below.
+    /// The whole column opens the per-app breakdown for `kind`.
+    private func hudColumn(kind: BreakdownKind,
+                           label: String,
+                           number: String,
+                           unit: String,
+                           isHigh: Bool,
+                           history: [Double],
+                           help: String? = nil) -> some View {
+        let isExpanded = expanded == kind
+        return Button {
+            toggleBreakdown(kind)
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+                PanelTag(label, color: isExpanded ? hudAccent : Color.white.opacity(0.5))
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxSmall) {
+                    Text(number)
+                        .font(DS.Font.hudHero)
+                        .foregroundStyle(isHigh ? PanelAccent.critical : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: number)
+                    if !unit.isEmpty {
+                        Text(unit)
+                            .font(DS.Font.hudLabel)
+                            .foregroundStyle(Color.white.opacity(0.5))
+                            .lineLimit(1)
+                    }
+                }
+                Group {
+                    if history.count >= 2 {
+                        Sparkline(values: history,
+                                  color: hudAccent,
+                                  maxValue: 1,
+                                  fillOpacity: 0,
+                                  lineWidth: 1,
+                                  showsReticle: false,
+                                  showsEndpointDot: false)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(height: 18)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressStyle())
+        .help(help ?? "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(unit == "%" ? "\(number)%" : "\(number) \(unit)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func hudPercentNumber(_ fraction: Double?) -> String {
+        fraction.map { String(format: "%.0f", locale: MetricFormat.locale, $0 * 100) } ?? "-"
+    }
+
+    /// Used memory split into a number and its unit ("10.9" and "GB"); the
+    /// total goes in the tooltip.
+    private var hudMemoryParts: (number: String, unit: String, help: String) {
+        let snapshot = monitor.snapshot
+        guard let used = MonitorMemoryMetric.current.value(in: snapshot) else { return ("-", "", "") }
+        let parts = formatMemory(used).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let help = snapshot.memoryTotal.map { "\(formatMemory(used)) / \(formatMemory($0))" } ?? ""
+        guard parts.count >= 2, let unit = parts.last else { return (formatMemory(used), "", help) }
+        return (parts.dropLast().joined(separator: " "), unit, help)
+    }
+
+    /// Pressure is only worth a line when it is not normal.
+    private var hudPressureText: String? {
+        guard sysMemory, memoryAvailable else { return nil }
+        switch monitor.snapshot.memoryPressure {
+        case .warning: return "\(l10n.s.memoryPressure) \(l10n.s.pressureWarning)"
+        case .critical: return "\(l10n.s.memoryPressure) \(l10n.s.pressureCritical)"
+        case .normal, .unknown: return nil
+        }
+    }
+
+    @ViewBuilder
+    private var hudMetaGrid: some View {
+        let items = hudMetaItems
+        if !items.isEmpty {
+            PanelMetaGrid(items: items)
+        }
+    }
+
+    private var hudMetaItems: [PanelMetaItem] {
+        let snapshot = monitor.snapshot
+        var items: [PanelMetaItem] = []
+        if sysTemps {
+            if cpuAvailable {
+                items.append(hudTemperatureItem(label: l10n.s.cpuLabel, celsius: snapshot.cpuTemperature))
+            }
+            if gpuAvailable {
+                items.append(hudTemperatureItem(label: l10n.s.gpuLabel, celsius: snapshot.gpuTemperature))
+            }
+        }
+        if sysMemory, memoryAvailable {
+            items.append(PanelMetaItem(icon: "memorychip",
+                                       label: l10n.s.memoryCompressed,
+                                       value: snapshot.memoryCompressed.map(formatMemory) ?? "-"))
+            items.append(PanelMetaItem(icon: "internaldrive",
+                                       label: l10n.s.memoryCachedFiles,
+                                       value: snapshot.memoryCached.map(formatMemory) ?? "-"))
+            items.append(PanelMetaItem(icon: "arrow.left.arrow.right",
+                                       label: l10n.s.memorySwapUsed,
+                                       value: snapshot.memorySwapUsed.map(formatMemory) ?? "-"))
+        }
+        if sysUptime {
+            items.append(PanelMetaItem(icon: "clock",
+                                       label: l10n.s.monitorItemUptime,
+                                       value: Self.uptimeString(),
+                                       help: "\(l10n.s.systemUptime) \(Self.uptimeString())"))
+        }
+        return items
+    }
+
+    private func hudTemperatureItem(label: String, celsius: Double?) -> PanelMetaItem {
+        PanelMetaItem(icon: "thermometer.medium",
+                      label: label,
+                      value: celsius.map { MetricFormat.temperature($0, unit: displayTemperatureUnit) } ?? "-",
+                      valueColor: (celsius ?? 0) >= 78 ? PanelAccent.critical : nil)
+    }
+
+    @ViewBuilder
+    private var hudTemperatureEditRow: some View {
+        if !sysTemps {
+            PanelHiddenItemRow(title: l10n.s.temperatures, systemImage: "thermometer.medium",
+                               isVisible: $sysTemps)
+        } else {
+            HStack(spacing: DS.Space.xSmall) {
+                subsectionLabel(l10n.s.temperatures)
+                Spacer(minLength: 0)
+                PanelInlineHideButton(isVisible: $sysTemps)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var hudMemoryEditRow: some View {
+        if !sysMemory {
+            PanelHiddenItemRow(title: l10n.s.memorySection, systemImage: "memorychip.fill",
+                               isVisible: $sysMemory)
+        } else {
+            HStack(spacing: DS.Space.xSmall) {
+                subsectionLabel(l10n.s.memorySection)
+                Spacer(minLength: 0)
+                PanelInlineHideButton(isVisible: $sysMemory)
+            }
+        }
+    }
+
+    /// Connected devices (plain accent icon and count) and the Activity
+    /// Monitor shortcut, trailing.
+    private var hudUtilityStrip: some View {
+        HStack(spacing: DS.Space.small) {
+            if sysConnectedDevices, AppFeature.connectedDevices.isAvailable {
+                let strings = FeatureStrings.connectedDevices(l10n.language)
+                let count = monitor.snapshot.connectedDevices.count
+                Button {
+                    PanelHaptics.tap()
+                    showConnectedDevices()
+                } label: {
+                    HStack(spacing: DS.Space.xxSmall) {
+                        Image(systemName: "cable.connector")
+                            .font(DS.Font.hudLabel)
+                            .foregroundStyle(hudAccent)
+                        Text("\(count)")
+                            .font(DS.Font.hudLabel)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(TactilePressStyle())
+                .help(strings.title)
+                .accessibilityLabel(strings.title)
+                .accessibilityValue(strings.formattedCount(count))
+            }
+            Spacer(minLength: 0)
+            ActivityMonitorButton()
         }
     }
 
@@ -623,10 +881,12 @@ struct SystemSection: View {
             RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
                 .fill(PanelSurface.tileFill(for: colorScheme))
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
-        )
+        .overlay {
+            if notchPresentation {
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+            }
+        }
     }
 
     private var gpuDetailDrawer: some View {
@@ -636,10 +896,12 @@ struct SystemSection: View {
                 RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
                     .fill(PanelSurface.tileFill(for: colorScheme))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
-            )
+            .overlay {
+                if notchPresentation {
+                    RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                        .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+                }
+            }
     }
 
     // MARK: Uptime
@@ -712,7 +974,9 @@ struct SystemSection: View {
                 .minimumScaleFactor(0.8)
                 .frame(width: 52, alignment: .leading)
             UsageBar(fraction: fraction ?? 0,
-                     tint: kind == .gpu ? PanelPalette.gpu(for: colorScheme) : PanelPalette.compute(for: colorScheme))
+                     tint: notchPresentation
+                        ? (kind == .gpu ? PanelPalette.gpu(for: colorScheme) : PanelPalette.compute(for: colorScheme))
+                        : hudAccent)
             Text(fraction.map { String(format: "%.0f%%", locale: MetricFormat.locale, $0 * 100) } ?? "-")
                 .font(DS.Font.panelFloorEmphasis)
                 .monospacedDigit()

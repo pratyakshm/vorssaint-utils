@@ -11,6 +11,7 @@ struct ProcessUsageRow: View {
 
     @Environment(\.notchPresentation) private var inNotch
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.panelAccent) private var hudAccent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var l10n = L10n.shared
     @State private var isHovered = false
@@ -63,13 +64,15 @@ struct ProcessUsageRow: View {
             Text(value)
                 .font(DS.Font.panelFloorEmphasis)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(inNotch ? Color.secondary : hudAccent)
                 .padding(.horizontal, DS.Space.xSmall)
                 .padding(.vertical, 1.5)
-                .background(
-                    Capsule()
-                        .fill(PanelSurface.tileFill(for: colorScheme))
-                )
+                .background {
+                    if inNotch {
+                        Capsule()
+                            .fill(PanelSurface.tileFill(for: colorScheme))
+                    }
+                }
         }
         .padding(.vertical, 3)
         .padding(.horizontal, DS.Space.xSmall)

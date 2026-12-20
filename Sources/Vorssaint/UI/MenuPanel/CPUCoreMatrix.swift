@@ -10,6 +10,8 @@ struct CPUCoreMatrix: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var hudAccent
     @State private var width: CGFloat = 280
     let usage: [Double?]
 
@@ -46,13 +48,19 @@ struct CPUCoreMatrix: View {
             PanelSurface.tileFill(for: colorScheme),
             in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.75)
-        )
+        .overlay {
+            if notchPresentation {
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.75)
+            }
+        }
     }
 
     private func groupColor(for rawName: String) -> Color {
+        if !notchPresentation {
+            // One accent; efficiency cores sit at a lower opacity.
+            return rawName.lowercased() == "efficiency" ? hudAccent.opacity(0.55) : hudAccent
+        }
         switch rawName.lowercased() {
         case "super": return Color.purple
         case "performance": return PanelPalette.compute(for: colorScheme)
@@ -102,13 +110,15 @@ struct CPUCoreMatrix: View {
                     ZStack(alignment: .top) {
                         Rectangle()
                             .fill(
-                                LinearGradient(
-                                    colors: [color, color.opacity(0.65)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
+                                notchPresentation
+                                    ? AnyShapeStyle(LinearGradient(
+                                        colors: [color, color.opacity(0.65)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ))
+                                    : AnyShapeStyle(color)
                             )
-                        if clamped > 0.05 {
+                        if clamped > 0.05, notchPresentation {
                             Rectangle()
                                 .fill(Color.white.opacity(0.5))
                                 .frame(height: 1.5)
@@ -125,12 +135,14 @@ struct CPUCoreMatrix: View {
             }
             .clipShape(slotShape)
             .overlay {
-                slotShape
-                    .strokeBorder(
-                        color.opacity(increasedContrast ? 0.65 : 0.22),
-                        style: StrokeStyle(lineWidth: increasedContrast ? 1.5 : 0.75,
-                                           dash: value == nil ? [2, 2] : [])
-                    )
+                if notchPresentation || increasedContrast {
+                    slotShape
+                        .strokeBorder(
+                            color.opacity(increasedContrast ? 0.65 : 0.22),
+                            style: StrokeStyle(lineWidth: increasedContrast ? 1.5 : 0.75,
+                                               dash: value == nil ? [2, 2] : [])
+                        )
+                }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: value)
         }
