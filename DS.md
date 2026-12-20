@@ -15,6 +15,14 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Wave 2: Keep Awake hero gauge and meta grid
+
+Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):
+
+- **`UI/MenuPanel/MenuPanelView.swift` (`KeepAwakeCard`):** popover hero is one `HeroGauge` (timed remaining fraction with 1 Hz countdown only while the popover is visible, indefinite full with infinity, off empty), tap toggles, scroll over it still adds/removes 15 min; `+15M +30M +1H` bare accent text buttons under it while a timed session runs; `PanelMetaGrid` of ENDS / STARTED / MODE plus tappable LID / DISPLAY / JIGGLE toggles replaces the status text, switch and behavior tiles; flat duration chips (white 0.05 tile, solid accent when selected, no border); battery note and Options label are `PanelTag`s; options summary uses bare accent icons. Notch path keeps its old look (`behaviorTiles`, `KeepAwakeBehaviorTileStyle`, hero card, pills stay for it).
+- **`UI/MenuPanel/HUDComponents.swift`:** `PanelMetaItem` gains `isOn`, `action`, `valueColor`, `help` (tappable cells, off dims to white 0.35); `PanelTag` gains `lines`.
+- **`Core/KeepAwakeHUDStrings.swift` (new):** localized short labels (19 languages). **`Services/KeepAwakeManager.swift`:** `sessionStartDate`.
+
 ### 2026-12-20 — Wave 1: dark HUD foundation
 
 Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):

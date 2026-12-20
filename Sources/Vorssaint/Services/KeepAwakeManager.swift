@@ -20,6 +20,8 @@ final class KeepAwakeManager: ObservableObject {
 
     @Published private(set) var isActive = false
     @Published private(set) var endDate: Date? // nil = indefinite
+    /// When the current session began; nil while off.
+    @Published private(set) var sessionStartDate: Date?
     @Published private(set) var sessionTrigger: SessionTrigger?
     /// The preset the session started from; nil for an end time or automation.
     @Published private(set) var sessionMinutes: Int?
@@ -311,6 +313,7 @@ final class KeepAwakeManager: ObservableObject {
         }
         sessionSawPower = activeAutomationConditions.contains(.power)
         isActive = true
+        if sessionStartDate == nil { sessionStartDate = Date() }
         if let end {
             endDate = end
             scheduleEnd(at: end)
@@ -405,6 +408,7 @@ final class KeepAwakeManager: ObservableObject {
         sessionMinutes = nil
         activeAutomationConditions.removeAll()
         isActive = false
+        sessionStartDate = nil
         sessionPausedForScreenLock = false
         stopBatteryWatch()
         stopMouseJiggleTimer()

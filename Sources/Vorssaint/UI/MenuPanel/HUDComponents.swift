@@ -8,11 +8,13 @@ import SwiftUI
 struct PanelTag: View {
     let text: String
     var color: Color? = nil
+    var lines: Int = 1
     @Environment(\.panelAccent) private var accent
 
-    init(_ text: String, color: Color? = nil) {
+    init(_ text: String, color: Color? = nil, lines: Int = 1) {
         self.text = text
         self.color = color
+        self.lines = lines
     }
 
     var body: some View {
@@ -21,7 +23,7 @@ struct PanelTag: View {
             .tracking(0.8)
             .foregroundStyle(color ?? accent)
             .textCase(.uppercase)
-            .lineLimit(1)
+            .lineLimit(lines)
             .minimumScaleFactor(0.8)
     }
 }
@@ -33,11 +35,26 @@ struct PanelMetaItem: Identifiable {
     var icon: String?
     var label: String
     var value: String
+    /// Non-nil makes the cell a toggle: on tints accent, off dims.
+    var isOn: Bool?
+    var action: (() -> Void)?
+    var valueColor: Color?
+    var help: String?
 
-    init(icon: String? = nil, label: String, value: String) {
+    init(icon: String? = nil,
+         label: String,
+         value: String,
+         isOn: Bool? = nil,
+         action: (() -> Void)? = nil,
+         valueColor: Color? = nil,
+         help: String? = nil) {
         self.icon = icon
         self.label = label
         self.value = value
+        self.isOn = isOn
+        self.action = action
+        self.valueColor = valueColor
+        self.help = help
     }
 }
 
@@ -61,27 +78,46 @@ struct PanelMetaGrid: View {
         }
     }
 
+    @ViewBuilder
     private func cell(_ item: PanelMetaItem) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+        if let action = item.action {
+            Button(action: action) {
+                cellContent(item)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(item.help ?? "")
+            .accessibilityHint(item.help ?? "")
+        } else {
+            cellContent(item)
+                .help(item.help ?? "")
+        }
+    }
+
+    private func cellContent(_ item: PanelMetaItem) -> some View {
+        let dimmed = item.isOn == false
+        let tint: Color = dimmed ? Color.white.opacity(0.35) : accent
+        let valueTint: Color = item.valueColor ?? (item.isOn == nil ? Color.white : tint)
+        return VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
             if item.label.isEmpty, let icon = item.icon {
                 Image(systemName: icon)
                     .font(DS.Font.hudValue)
-                    .foregroundStyle(accent)
+                    .foregroundStyle(tint)
                     .accessibilityHidden(true)
             } else {
                 HStack(spacing: DS.Space.xxSmall) {
                     if let icon = item.icon {
                         Image(systemName: icon)
                             .font(DS.Font.hudLabel)
-                            .foregroundStyle(accent)
+                            .foregroundStyle(tint)
                             .accessibilityHidden(true)
                     }
-                    PanelTag(item.label)
+                    PanelTag(item.label, color: tint)
                 }
             }
             Text(item.value)
                 .font(DS.Font.hudValue)
-                .foregroundStyle(.white)
+                .foregroundStyle(valueTint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

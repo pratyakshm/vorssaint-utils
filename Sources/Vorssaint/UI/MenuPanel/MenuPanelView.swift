@@ -2932,6 +2932,7 @@ struct KeepAwakeCard: View {
     @ObservedObject private var permissions = Permissions.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.defaultDuration) private var defaultDuration: Int = 0
     @AppStorage(DefaultsKey.keepAwakeAutoStart) private var keepAwakeAutoStart = false
@@ -2977,28 +2978,21 @@ struct KeepAwakeCard: View {
     var body: some View {
         PanelSection(.keepAwake, title: l10n.s.keepAwakeTitle, collapsible: collapsible) {
             VStack(alignment: .leading, spacing: DS.Space.small) {
-                heroStatusCard
+                if notchPresentation {
+                    heroStatusCard
+                } else {
+                    popoverHero
+                }
 
                 VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
                     durationPadGrid
-                    behaviorTiles
+                    if notchPresentation {
+                        behaviorTiles
+                    }
 
                     TimelineView(.periodic(from: .now, by: 30)) { _ in
                         if let percent = awake.batteryProtectionPercent() {
-                            Label(batteryNote(percent), systemImage: "battery.25percent")
-                                .font(DS.Font.panelFloor)
-                                .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
-                                .padding(.horizontal, DS.Space.small)
-                                .padding(.vertical, DS.Space.xSmall)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
-                                        .fill(PanelMetricColor.orange(for: colorScheme).opacity(0.12))
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
-                                        .strokeBorder(PanelMetricColor.orange(for: colorScheme).opacity(0.28), lineWidth: 0.7)
-                                )
+                            batteryNoteView(percent)
                         }
                     }
 
@@ -3008,6 +3002,13 @@ struct KeepAwakeCard: View {
                 .panelCard()
             }
         }
+        .onAppear { syncHeroTotal() }
+        .onChange(of: awake.endDate) { _, _ in syncHeroTotal() }
+        .onChange(of: awake.sessionMinutes) { _, _ in
+            heroTotalSeconds = 0
+            syncHeroTotal()
+        }
+        .onDisappear { removeCountdownScrollMonitor() }
         .onAppear {
             defaultDuration = Defaults.sanitizedDefaultDuration(defaultDuration)
             keepAwakeIconTint = Defaults.sanitizedKeepAwakeIconTint(keepAwakeIconTint).rawValue
@@ -3068,13 +3069,171 @@ struct KeepAwakeCard: View {
         .panelCard(interactive: false, padded: false)
         .help(heroTooltip)
         .accessibilityHint(heroTooltip)
-        .onAppear { syncHeroTotal() }
-        .onChange(of: awake.endDate) { _, _ in syncHeroTotal() }
-        .onChange(of: awake.sessionMinutes) { _, _ in
-            heroTotalSeconds = 0
-            syncHeroTotal()
+    }
+
+    // MARK: Popover hero
+
+    private var popoverHero: some View {
+        VStack(spacing: DS.Space.medium) {
+            heroGauge
+                .onHover { inside in
+                    countdownHovering = inside
+                    if inside {
+                        installCountdownScrollMonitor()
+                    } else {
+                        removeCountdownScrollMonitor()
+                    }
+                }
+
+            if awake.isActive, awake.endDate != nil {
+                HStack(spacing: DS.Space.large) {
+                    ForEach([15, 30, 60], id: \.self) { minutes in
+                        Button {
+                            awake.extend(minutes: minutes)
+                            PanelHaptics.detent()
+                        } label: {
+                            PanelTag("+" + DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language))
+                                .padding(.horizontal, DS.Space.xSmall)
+                                .padding(.vertical, DS.Space.xxSmall)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("+" + DurationPicker.title(for: minutes, l10n.s))
+                    }
+                }
+            }
+
+            PanelMetaGrid(items: metaItems)
         }
-        .onDisappear { removeCountdownScrollMonitor() }
+        .frame(maxWidth: .infinity)
+        .padding(DS.Space.medium)
+        .panelCard(interactive: false, padded: false)
+        .help(heroTooltip)
+    }
+
+    /// Ticks once a second only while the popover is on screen.
+    @ViewBuilder
+    private var heroGauge: some View {
+        if awake.isActive, let end = awake.endDate {
+            if panelFocus.popoverIsVisible {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    gaugeView(value: heroProgress(until: end), readout: Self.countdownText(until: end))
+                }
+            } else {
+                gaugeView(value: heroProgress(until: end), readout: Self.countdownText(until: end))
+            }
+        } else if awake.isActive {
+            gaugeView(value: 1, readout: "∞")
+        } else {
+            gaugeView(value: nil, readout: nil)
+        }
+    }
+
+    private func gaugeView(value: Double?, readout: String?) -> some View {
+        HeroGauge(value: value,
+                  isOn: awake.isActive,
+                  readout: readout,
+                  caption: awake.isActive ? activeTriggerLabel : nil,
+                  accessibilityLabel: l10n.s.keepAwakeTitle) {
+            activeBinding.wrappedValue.toggle()
+        }
+    }
+
+    private var hudStrings: KeepAwakeHUDStrings {
+        FeatureStrings.keepAwakeHUD(l10n.language)
+    }
+
+    private var metaItems: [PanelMetaItem] {
+        let hud = hudStrings
+        let dash = "—"
+        let infinity = "∞"
+        let endsValue: String
+        if awake.isActive {
+            endsValue = awake.endDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? infinity
+        } else {
+            endsValue = dash
+        }
+        var startedValue = dash
+        if awake.isActive, let start = awake.sessionStartDate {
+            startedValue = start.formatted(date: .omitted, time: .shortened)
+        }
+        let modeValue: String
+        if !awake.isActive {
+            modeValue = hud.off.uppercased()
+        } else if awake.sessionTrigger == .automation || awake.waitingForPower {
+            modeValue = hud.auto.uppercased()
+        } else {
+            modeValue = awake.endDate != nil ? hud.timed.uppercased() : infinity
+        }
+        let lidWarning = clamshellInlineWarning
+        let critical = PanelAccent.critical
+        func state(_ on: Bool) -> String { (on ? hud.on : hud.off).uppercased() }
+
+        return [
+            PanelMetaItem(label: hud.ends, value: endsValue),
+            PanelMetaItem(label: hud.started, value: startedValue),
+            PanelMetaItem(label: hud.mode, value: modeValue),
+            PanelMetaItem(icon: "laptopcomputer",
+                          label: hud.lid,
+                          value: lidWarning ?? state(awake.clamshellPreferred),
+                          isOn: awake.clamshellPreferred,
+                          action: {
+                              guard !awake.clamshellSetupInProgress else { return }
+                              PanelHaptics.detent()
+                              awake.clamshellPreferred.toggle()
+                          },
+                          valueColor: lidWarning != nil ? critical : nil,
+                          help: clamshellCaption),
+            PanelMetaItem(icon: "display",
+                          label: hud.display,
+                          value: state(keepAwakeAllowDisplaySleep),
+                          isOn: keepAwakeAllowDisplaySleep,
+                          action: {
+                              PanelHaptics.detent()
+                              keepAwakeAllowDisplaySleep.toggle()
+                          },
+                          help: displaySleepStrings.allowDisplaySleepCaption),
+            PanelMetaItem(icon: "cursorarrow.motionlines",
+                          label: hud.jiggle,
+                          value: state(keepAwakeMouseJiggle),
+                          isOn: keepAwakeMouseJiggle,
+                          action: {
+                              PanelHaptics.detent()
+                              keepAwakeMouseJiggle.toggle()
+                          },
+                          valueColor: mouseJiggleNeedsAccessibility ? critical : nil,
+                          help: mouseJiggleCaption)
+        ]
+    }
+
+    @ViewBuilder
+    private func batteryNoteView(_ percent: Int) -> some View {
+        if notchPresentation {
+            Label(batteryNote(percent), systemImage: "battery.25percent")
+                .font(DS.Font.panelFloor)
+                .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
+                .padding(.horizontal, DS.Space.small)
+                .padding(.vertical, DS.Space.xSmall)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                        .fill(PanelMetricColor.orange(for: colorScheme).opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                        .strokeBorder(PanelMetricColor.orange(for: colorScheme).opacity(0.28), lineWidth: 0.7)
+                )
+        } else {
+            HStack(alignment: .top, spacing: DS.Space.xSmall) {
+                Image(systemName: "battery.25percent")
+                    .font(DS.Font.hudLabel)
+                    .foregroundStyle(PanelAccent.critical)
+                    .accessibilityHidden(true)
+                PanelTag(batteryNote(percent), color: PanelAccent.critical, lines: 3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func syncHeroTotal() {
@@ -3313,16 +3472,29 @@ struct KeepAwakeCard: View {
                 }
             } label: {
                 HStack(spacing: DS.Space.xSmall) {
-                    Image(systemName: "chevron.right")
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                        .frame(width: 12)
-                    Text(l10n.s.keepAwakeOptions)
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
+                    if notchPresentation {
+                        Image(systemName: "chevron.right")
+                            .font(DS.Font.panelFloorEmphasis)
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
+                            .frame(width: 12)
+                        Text(l10n.s.keepAwakeOptions)
+                            .font(DS.Font.panelFloorEmphasis)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(DS.Font.hudLabel)
+                            .foregroundStyle(accent)
+                            .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
+                            .frame(width: 12)
+                        PanelTag(l10n.s.keepAwakeOptions)
+                    }
                     Spacer(minLength: DS.Space.xSmall)
-                    optionsPreviewPills
+                    if notchPresentation {
+                        optionsPreviewPills
+                    } else {
+                        optionsPreviewIcons
+                    }
                 }
                 .padding(.vertical, 2)
                 .contentShape(Rectangle())
@@ -3398,6 +3570,47 @@ struct KeepAwakeCard: View {
                 }
             }
         }
+    }
+
+    /// Popover version of the options summary: bare accent icons, no badges.
+    private var optionsPreviewIcons: some View {
+        let icon = Defaults.sanitizedKeepAwakeActiveIcon(keepAwakeActiveIcon)
+        let tint = Defaults.sanitizedKeepAwakeIconTint(keepAwakeIconTint)
+
+        return HStack(spacing: DS.Space.xSmall) {
+            if keepAwakeExternalDisplay {
+                optionsBareIcon("display", color: accent)
+            }
+            if keepAwakeConnectedToPower {
+                optionsBareIcon("powerplug.fill", color: accent)
+            }
+            if keepAwakeRunningApps {
+                optionsBareIcon("app.fill", color: accent)
+            }
+            if keepAwakePauseWhenLocked {
+                optionsBareIcon("lock.fill", color: accent)
+            }
+            if keepAwakeMouseJiggle {
+                optionsBareIcon("cursorarrow.motionlines",
+                                color: mouseJiggleNeedsAccessibility ? PanelAccent.critical : accent)
+            }
+            if let nsImage = BlackHoleGlyph.activeImage(style: icon, tint: tint) {
+                Image(nsImage: nsImage)
+                    .renderingMode(tint == .none ? .template : .original)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(accent)
+                    .frame(width: 12, height: 11)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func optionsBareIcon(_ name: String, color: Color) -> some View {
+        Image(systemName: name)
+            .font(DS.Font.hudLabel)
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
     }
 
     private var optionsPreviewPills: some View {
@@ -3743,13 +3956,47 @@ struct KeepAwakeChipStyle: ButtonStyle {
     var compact = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var accent
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        if notchPresentation {
+            notchBody(configuration)
+        } else {
+            flatBody(configuration)
+        }
+    }
+
+    /// Popover chip: flat tile, solid accent when selected, no border or glow.
+    private func flatBody(_ configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+        return configuration.label
+            .font(DS.Font.panelFloorEmphasis)
+            .textCase(.uppercase)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .foregroundStyle(isSelected ? Color.black : Color.white)
+            .padding(.horizontal, compact ? DS.Space.small : DS.Space.xSmall)
+            .frame(maxWidth: .infinity)
+            .frame(height: compact ? 24 : 30)
+            .background(
+                shape.fill(isSelected
+                    ? accent.opacity(configuration.isPressed ? 0.85 : 1)
+                    : Color.white.opacity(configuration.isPressed ? 0.09 : 0.05))
+            )
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(shape)
+    }
+
+    private func notchBody(_ configuration: Configuration) -> some View {
         let glowTint = PanelPalette.awakeActive(for: colorScheme)
         let solidFill = PanelPalette.awakeActive(for: .light)
         let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
 
-        configuration.label
+        return configuration.label
             .font(DS.Font.panelFloorEmphasis)
             .monospacedDigit()
             .lineLimit(1)
