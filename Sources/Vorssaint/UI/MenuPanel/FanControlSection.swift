@@ -95,8 +95,10 @@ struct FanControlCardContent: View {
     let applyConfiguration: (FanControlConfiguration) -> Void
     let stopCooling: () -> Void
 
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
             statusHeader
 
             if !fallbackFanSpeeds.isEmpty,
@@ -111,10 +113,7 @@ struct FanControlCardContent: View {
             }
 
             if let message = stateMessage {
-                Text(message)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(messageIsError ? Color.red : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                stateBanner(message)
             }
 
             if canConfigure {
@@ -153,33 +152,78 @@ struct FanControlCardContent: View {
     @ViewBuilder
     private var temperatureSummary: some View {
         let readings = snapshot.temperatures ?? []
-        let targets: [(FanControlTemperatureSource, String)] = [
-            (.hottestSoC, strings.hottestSoC),
-            (.hottestCPU, strings.hottestCPU),
-            (.hottestGPU, strings.hottestGPU)
+        let targets: [(source: FanControlTemperatureSource, short: String, name: String)] = [
+            (.hottestSoC, "SoC", strings.hottestSoC),
+            (.hottestCPU, "CPU", strings.hottestCPU),
+            (.hottestGPU, "GPU", strings.hottestGPU)
         ]
 
-        let formatted: [String] = targets.compactMap { target -> String? in
-            let (source, name) = target
-            guard let reading = readings.first(where: { $0.source == source }) else {
-                return source == .hottestGPU && snapshot.gpuPoweredDown == true ? strings.gpuIdle : nil
+        let tiles: [(id: FanControlTemperatureSource, short: String, name: String, celsius: Double?, value: String)] = targets.compactMap { target in
+            if let reading = readings.first(where: { $0.source == target.source }) {
+                return (target.source,
+                        target.short,
+                        target.name,
+                        reading.celsius,
+                        MetricFormat.temperature(reading.celsius, unit: temperatureUnit))
             }
-            return "\(name) \(MetricFormat.temperature(reading.celsius, unit: temperatureUnit))"
+            if target.source == .hottestGPU, snapshot.gpuPoweredDown == true {
+                return (target.source, target.short, target.name, nil, strings.gpuIdle)
+            }
+            return nil
         }
 
-        if !formatted.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(strings.temperature)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-
-                Text(formatted.joined(separator: " · "))
-                    .font(DS.Font.sectionHeader.monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
+        if !tiles.isEmpty {
+            HStack(spacing: DS.Space.xSmall) {
+                ForEach(tiles, id: \.id) { tile in
+                    FanThermalTile(shortLabel: tile.short,
+                                   localizedName: tile.name,
+                                   celsius: tile.celsius,
+                                   formattedValue: tile.value)
+                }
             }
-            .padding(.vertical, DS.Space.micro)
         }
+    }
+
+    private func stateBanner(_ message: String) -> some View {
+        let tint: Color = messageIsError
+            ? FanTelemetryTheme.red(for: colorScheme)
+            : FanTelemetryTheme.fan(for: colorScheme)
+        let iconName: String = {
+            if messageIsError { return "exclamationmark.triangle.fill" }
+            if error == .authorizationRequired
+                || accessState == .notRegistered
+                || accessState == .requiresApproval {
+                return "lock.fill"
+            }
+            return "info.circle.fill"
+        }()
+
+        return HStack(alignment: .top, spacing: DS.Space.xSmall) {
+            Image(systemName: iconName)
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(messageIsError ? tint : .secondary)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+
+            Text(message)
+                .font(DS.Font.panelFloor)
+                .foregroundStyle(messageIsError ? tint : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, DS.Space.small)
+        .padding(.vertical, DS.Space.xSmall)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .fill(messageIsError ? tint.opacity(0.10) : FanTelemetryTheme.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .strokeBorder(
+                    messageIsError ? tint.opacity(0.26) : FanTelemetryTheme.tileBorder(for: colorScheme),
+                    lineWidth: 0.7
+                )
+        )
     }
 
     private var modePicker: some View {
@@ -194,139 +238,241 @@ struct FanControlCardContent: View {
     }
 
     private var manualControl: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-            HStack {
+        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+        let presets = [25, 50, 75, 100]
+
+        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            HStack(spacing: DS.Space.xSmall) {
                 Text(strings.coolingIntensity)
                     .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text("\(selectedCoolingLevel)%")
                     .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                    .foregroundStyle(cyan)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(cyan.opacity(0.14)))
+                    .overlay(Capsule().strokeBorder(cyan.opacity(0.28), lineWidth: 0.6))
             }
+
             Slider(value: coolingLevelBinding,
                    in: Double(FanControlPolicy.minimumCoolingLevel)...Double(FanControlPolicy.maximumCoolingLevel),
                    step: Double(FanControlPolicy.coolingLevelStep))
                 .controlSize(.small)
+                .tint(cyan)
                 .disabled(isWorking)
+
+            HStack(spacing: DS.Space.xSmall) {
+                ForEach(presets, id: \.self) { preset in
+                    let isSelected = selectedCoolingLevel == preset
+                    Button {
+                        coolingLevel = preset
+                    } label: {
+                        Text("\(preset)%")
+                            .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                            .foregroundStyle(isSelected ? cyan : .secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                                    .fill(isSelected ? cyan.opacity(0.16) : FanTelemetryTheme.tileFill(for: colorScheme))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                                    .strokeBorder(
+                                        isSelected ? cyan.opacity(0.42) : FanTelemetryTheme.tileBorder(for: colorScheme),
+                                        lineWidth: 0.7
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+                }
+            }
         }
     }
 
     private var statusHeader: some View {
         let cooling = snapshot.isCooling && !systemControlUnconfirmed
+        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+        let badgeTint = systemControlUnconfirmed
+            ? FanTelemetryTheme.amber(for: colorScheme)
+            : cyan
+
         return HStack(spacing: DS.Space.small) {
-            Image(systemName: cooling ? "fanblades.fill" : "fanblades")
-                .font(DS.Font.headerIcon)
-                .foregroundStyle(cooling ? AnyShapeStyle(Color.cyan) : AnyShapeStyle(Color.secondary))
-                .symbolEffect(.variableColor.iterative, options: .repeating,
-                              isActive: cooling)
-                .frame(width: 24)
+            FanTurbineDial(rpm: primaryRPM, isCooling: cooling, size: 38)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: DS.Space.small) {
-                    Text(strings.title)
-                        .font(DS.Font.panelTitle)
-                    Text(betaLabel)
-                        .font(DS.Font.badge)
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, DS.Space.xxSmall)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Color.accentColor))
+            Text(statusText)
+                .font(DS.Font.panelTitle.monospacedDigit())
+                .foregroundStyle(cooling ? cyan : .primary)
+                .lineLimit(2)
+                .accessibilityIdentifier("fanControl.status")
+
+            Spacer(minLength: DS.Space.xSmall)
+
+            HStack(spacing: DS.Space.xSmall) {
+                if isWorking {
+                    ProgressView().controlSize(.small)
                 }
-                Text(statusText)
-                    .font(DS.Font.panelBody.monospacedDigit())
-                    .foregroundStyle(cooling ? Color.cyan : Color.secondary)
-                    .accessibilityIdentifier("fanControl.status")
+
+                Text(betaLabel)
+                    .font(DS.Font.badge)
+                    .foregroundStyle(badgeTint)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(badgeTint.opacity(0.14)))
+                    .overlay(Capsule().strokeBorder(badgeTint.opacity(0.28), lineWidth: 0.6))
             }
-            Spacer()
-            if isWorking { ProgressView().controlSize(.small) }
         }
     }
 
+    @ViewBuilder
     private var fanRows: some View {
-        VStack(spacing: DS.Space.small) {
-            ForEach(snapshot.fans) { fan in
-                HStack(spacing: DS.Space.small) {
-                    Text(String(format: strings.fanNameFormat, fan.index + 1))
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text(String(format: strings.currentRPMFormat,
-                                    Int(fan.actualRPM.rounded())))
-                            .font(DS.Font.panelFloorEmphasis.monospacedDigit())
-                        if fan.isManuallyControlled {
-                            Text(String(format: strings.targetRPMFormat,
-                                        Int(fan.targetRPM.rounded())))
-                                .font(DS.Font.footnote.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+        if snapshot.fans.count == 2 {
+            HStack(spacing: DS.Space.xSmall) {
+                ForEach(snapshot.fans) { fan in
+                    fanTile(for: fan, compact: true)
+                }
+            }
+        } else {
+            VStack(spacing: DS.Space.xSmall) {
+                ForEach(snapshot.fans) { fan in
+                    fanTile(for: fan, compact: false)
                 }
             }
         }
-        .padding(.vertical, 1)
     }
 
+    @ViewBuilder
     private var fallbackFanRows: some View {
-        VStack(spacing: DS.Space.small) {
-            ForEach(fallbackFanSpeeds.indices, id: \.self) { index in
-                HStack(spacing: DS.Space.small) {
-                    Text(String(format: strings.fanNameFormat, index + 1))
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(String(format: strings.currentRPMFormat,
-                                Int(fallbackFanSpeeds[index].rounded())))
-                        .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+        if fallbackFanSpeeds.count == 2 {
+            HStack(spacing: DS.Space.xSmall) {
+                ForEach(fallbackFanSpeeds.indices, id: \.self) { index in
+                    fallbackFanTile(index: index, rpm: fallbackFanSpeeds[index], compact: true)
+                }
+            }
+        } else {
+            VStack(spacing: DS.Space.xSmall) {
+                ForEach(fallbackFanSpeeds.indices, id: \.self) { index in
+                    fallbackFanTile(index: index, rpm: fallbackFanSpeeds[index], compact: false)
                 }
             }
         }
-        .padding(.vertical, 1)
+    }
+
+    private func fanTile(for fan: FanControlFanReading, compact: Bool) -> some View {
+        let name = String(format: strings.fanNameFormat, fan.index + 1)
+        let currentText = String(format: strings.currentRPMFormat, Int(fan.actualRPM.rounded()))
+        let targetText = fan.isManuallyControlled
+            ? String(format: strings.targetRPMFormat, Int(fan.targetRPM.rounded()))
+            : nil
+        let targetPill = targetText.map { compactTargetLabel($0) }
+        let accessibilityValue = [currentText, targetText]
+            .compactMap { $0 }
+            .joined(separator: ", ")
+
+        return FanTachometerTile(
+            name: name,
+            rpm: fan.actualRPM,
+            minimumRPM: fan.minimumRPM,
+            maximumRPM: fan.maximumRPM,
+            targetRPM: fan.isManuallyControlled ? fan.targetRPM : nil,
+            rpmUnit: rpmUnitLabel,
+            targetLabel: targetPill,
+            compact: compact,
+            accessibilityValueText: accessibilityValue
+        )
+    }
+
+    private func fallbackFanTile(index: Int, rpm: Double, compact: Bool) -> some View {
+        let name = String(format: strings.fanNameFormat, index + 1)
+        let currentText = String(format: strings.currentRPMFormat, Int(rpm.rounded()))
+
+        return FanTachometerTile(
+            name: name,
+            rpm: rpm,
+            minimumRPM: 0,
+            maximumRPM: 6000,
+            targetRPM: nil,
+            rpmUnit: rpmUnitLabel,
+            targetLabel: nil,
+            compact: compact,
+            accessibilityValueText: currentText
+        )
+    }
+
+    private var rpmUnitLabel: String {
+        let unit = strings.rpmFormat
+            .replacingOccurrences(of: "%d", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return unit.isEmpty ? "RPM" : unit
+    }
+
+    private func compactTargetLabel(_ fullTargetText: String) -> String {
+        let unit = rpmUnitLabel
+        let suffix = " " + unit
+        if fullTargetText.hasSuffix(suffix) {
+            return String(fullTargetText.dropLast(suffix.count))
+        }
+        return fullTargetText
+    }
+
+    private var primaryRPM: Double {
+        if let maxFanRPM = snapshot.fans.map(\.actualRPM).max() {
+            return maxFanRPM
+        }
+        if !fallbackFanSpeeds.isEmpty, snapshot.fans.isEmpty || error == .helperUnavailable {
+            return fallbackFanSpeeds.max() ?? 0
+        }
+        return 0
     }
 
     @ViewBuilder
     private var action: some View {
+        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+
         if error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
             EmptyView()
         } else if accessState == .notRegistered, !snapshot.fans.isEmpty {
-            Button(strings.allowControl, action: authorize)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .frame(maxWidth: .infinity)
+            prominentActionButton(strings.allowControl, tint: cyan, action: authorize)
         } else if accessState == .requiresApproval, !snapshot.fans.isEmpty {
-            Button(strings.openSettings, action: authorize)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .frame(maxWidth: .infinity)
+            prominentActionButton(strings.openSettings, tint: cyan, action: authorize)
         } else if accessState == .enabled, controlsCanAppear {
             switch mode {
             case .system:
                 if snapshot.isCooling {
-                    Button(strings.returnToSystem, action: stopCooling)
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                    prominentActionButton(strings.returnToSystem, tint: cyan, action: stopCooling)
                         .disabled(isWorking)
-                        .frame(maxWidth: .infinity)
                 }
             case .manual:
-                Button(strings.applyManual) {
+                prominentActionButton(strings.applyManual, tint: cyan) {
                     coolingLevel = selectedCoolingLevel
                     applyConfiguration(.manual(level: selectedCoolingLevel))
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
                 .disabled(isWorking || systemControlUnconfirmed)
-                .frame(maxWidth: .infinity)
             case .curve:
-                Button(strings.applyCurve) {
+                prominentActionButton(strings.applyCurve, tint: cyan) {
                     applyConfiguration(.curve(curves))
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
                 .disabled(isWorking || systemControlUnconfirmed || !curveCanRun)
-                .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private func prominentActionButton(_ title: String,
+                                       tint: Color,
+                                       action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(DS.Font.panelBody.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 3)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(tint)
+        .controlSize(.small)
+        .accessibilityLabel(title)
     }
 
     private var statusText: String {

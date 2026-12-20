@@ -8,6 +8,7 @@ import SwiftUI
 struct CPUCoreMatrix: View {
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var width: CGFloat = 280
     let usage: [Double?]
@@ -15,9 +16,9 @@ struct CPUCoreMatrix: View {
     var body: some View {
         let strings = FeatureStrings.cpuCores(l10n.language)
         let layout: [[CPUCoreSegment]] = CPUCoreLayout.rows(groups: CPUCoreTopology.groups(for: usage.count),
-                                                            width: max(70, width - 16))
+                                                            width: max(70, width - DS.Space.small * 2))
         let rowCount = CGFloat(layout.count)
-        let height: CGFloat = rowCount * 88 + max(0, rowCount - 1) * 12 + 16
+        let height: CGFloat = rowCount * 80 + max(0, rowCount - 1) * DS.Space.medium + DS.Space.small * 2
         GeometryReader { proxy in
             grid(layout, strings: strings)
                 .onAppear { width = proxy.size.width }
@@ -41,8 +42,23 @@ struct CPUCoreMatrix: View {
         }
         .padding(DS.Space.small)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+        .background(
+            PanelSurface.tileFill(for: colorScheme),
+            in: RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.75)
+        )
+    }
+
+    private func groupColor(for rawName: String) -> Color {
+        switch rawName.lowercased() {
+        case "super": return Color.purple
+        case "performance": return PanelPalette.compute(for: colorScheme)
+        case "efficiency": return PanelPalette.gpu(for: colorScheme)
+        default: return PanelPalette.compute(for: colorScheme)
+        }
     }
 
     private func coreGroup(_ segment: CPUCoreSegment, strings: CPUCoreFeatureStrings) -> some View {
@@ -52,47 +68,73 @@ struct CPUCoreMatrix: View {
         case "efficiency": strings.efficiencyCores
         default: segment.group.name
         }
+        let accent = groupColor(for: segment.group.name)
         return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack(spacing: DS.Space.rowTextStack) {
+            HStack(spacing: DS.Space.xxSmall) {
                 ForEach(segment.group.indices, id: \.self) { index in
-                    coreBar(index, width: segment.barWidth, strings: strings)
+                    coreBar(index, width: segment.barWidth, color: accent, strings: strings)
                 }
             }
-            Text("\(name) ×\(segment.group.indices.count)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .frame(height: 22, alignment: .topLeading)
+            HStack(spacing: DS.Space.xxSmall) {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 5, height: 5)
+                Text("\(name) ×\(segment.group.indices.count)")
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(height: 22, alignment: .topLeading)
         }
         .frame(width: segment.width, alignment: .leading)
     }
 
-    private func coreBar(_ index: Int, width: Double, strings: CPUCoreFeatureStrings) -> some View {
+    private func coreBar(_ index: Int, width: Double, color: Color, strings: CPUCoreFeatureStrings) -> some View {
         let value: Double? = usage[index]
         let increasedContrast = contrast == .increased
+        let slotShape = RoundedRectangle(cornerRadius: 3, style: .continuous)
         return GeometryReader { proxy in
             ZStack(alignment: .bottom) {
-                Rectangle().fill(Color.primary.opacity(0.035))
+                Rectangle().fill(Color.primary.opacity(0.045))
                 if let value {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.78))
-                        .frame(height: proxy.size.height * value)
+                    let clamped = min(1, max(0, value))
+                    ZStack(alignment: .top) {
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [color, color.opacity(0.65)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        if clamped > 0.05 {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.5))
+                                .frame(height: 1.5)
+                                .shadow(color: color.opacity(0.85), radius: 2, y: 0)
+                        }
+                    }
+                    .frame(height: proxy.size.height * clamped)
                 } else {
-                    Text("–").font(.subheadline).foregroundStyle(.secondary)
+                    Text("–")
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(.secondary)
                         .frame(maxHeight: .infinity)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .clipShape(slotShape)
             .overlay {
-                RoundedRectangle(cornerRadius: 2)
-                    .strokeBorder(Color.primary.opacity(increasedContrast ? 0.65 : 0.25),
-                                  style: StrokeStyle(lineWidth: increasedContrast ? 1.5 : 0.75,
-                                                     dash: value == nil ? [2, 2] : []))
+                slotShape
+                    .strokeBorder(
+                        color.opacity(increasedContrast ? 0.65 : 0.22),
+                        style: StrokeStyle(lineWidth: increasedContrast ? 1.5 : 0.75,
+                                           dash: value == nil ? [2, 2] : [])
+                    )
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: value)
         }
-        .frame(width: width, height: 60)
+        .frame(width: width, height: 52)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: strings.coreFormat, index + 1))
         .accessibilityValue(value.map(MetricFormat.percent) ?? "–")

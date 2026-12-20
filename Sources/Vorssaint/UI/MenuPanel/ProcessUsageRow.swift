@@ -10,7 +10,10 @@ struct ProcessUsageRow: View {
     var leadingPadding: CGFloat = 0
 
     @Environment(\.notchPresentation) private var inNotch
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var l10n = L10n.shared
+    @State private var isHovered = false
 
     var body: some View {
         Group {
@@ -36,16 +39,18 @@ struct ProcessUsageRow: View {
                 Button {
                     ProcessUsageService.shared.activate(row)
                 } label: {
-                    content
+                    rowContent(isInteractive: true)
                 }
                 .buttonStyle(.plain)
+                .onHover { isHovered = $0 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
             } else {
-                content
+                rowContent(isInteractive: false)
             }
         }
     }
 
-    private var content: some View {
+    private func rowContent(isInteractive: Bool) -> some View {
         HStack(spacing: DS.Space.rowTitleGap) {
             Image(nsImage: ResponsibleProcess.icon(for: row.pid))
                 .resizable()
@@ -59,7 +64,19 @@ struct ProcessUsageRow: View {
                 .font(DS.Font.panelFloorEmphasis)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, DS.Space.xSmall)
+                .padding(.vertical, 1.5)
+                .background(
+                    Capsule()
+                        .fill(PanelSurface.tileFill(for: colorScheme))
+                )
         }
+        .padding(.vertical, 3)
+        .padding(.horizontal, DS.Space.xSmall)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .fill(isInteractive && isHovered ? PanelSurface.rowHoverFill(for: colorScheme) : Color.clear)
+        )
         .contentShape(Rectangle())
         .padding(.leading, leadingPadding)
     }

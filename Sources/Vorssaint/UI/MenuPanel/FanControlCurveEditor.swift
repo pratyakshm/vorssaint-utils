@@ -1,7 +1,646 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
+import QuartzCore
 import SwiftUI
+
+/// Self-contained Orbital Telemetry palette and surfaces for Fan Control.
+/// Kept local to `FanControlCurveEditor.swift` so both the app target and
+/// the `FanControlCard.swift` test extraction build without `Theme.swift`.
+enum FanTelemetryTheme {
+    static func fan(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x02 / 255, green: 0x80 / 255, blue: 0xC4 / 255)
+            : Color(red: 0x38 / 255, green: 0xBD / 255, blue: 0xF8 / 255)
+    }
+
+    static func fanNSColor(for scheme: ColorScheme) -> NSColor {
+        scheme == .light
+            ? NSColor(srgbRed: 0x02 / 255.0, green: 0x80 / 255.0, blue: 0xC4 / 255.0, alpha: 1)
+            : NSColor(srgbRed: 0x38 / 255.0, green: 0xBD / 255.0, blue: 0xF8 / 255.0, alpha: 1)
+    }
+
+    static func idleSteel(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x55 / 255, green: 0x60 / 255, blue: 0x7A / 255)
+            : Color(red: 0x90 / 255, green: 0x9C / 255, blue: 0xB8 / 255)
+    }
+
+    static func idleSteelNSColor(for scheme: ColorScheme) -> NSColor {
+        scheme == .light
+            ? NSColor(srgbRed: 0x55 / 255.0, green: 0x60 / 255.0, blue: 0x7A / 255.0, alpha: 1)
+            : NSColor(srgbRed: 0x90 / 255.0, green: 0x9C / 255.0, blue: 0xB8 / 255.0, alpha: 1)
+    }
+
+    static func emerald(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x0A / 255, green: 0x8A / 255, blue: 0x5F / 255)
+            : Color(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255)
+    }
+
+    static func amber(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0xD9 / 255, green: 0x6B / 255, blue: 0x08 / 255)
+            : Color(red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
+    }
+
+    static func red(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0xC8 / 255, green: 0x1E / 255, blue: 0x2E / 255)
+            : Color(red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255)
+    }
+
+    static func thermal(celsius: Double, for scheme: ColorScheme) -> Color {
+        if celsius < 45 { return fan(for: scheme) }
+        if celsius < 62 { return emerald(for: scheme) }
+        if celsius < 78 { return amber(for: scheme) }
+        return red(for: scheme)
+    }
+
+    static func tileFill(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.045)
+            : Color.white.opacity(0.055)
+    }
+
+    static func tileBorder(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color.black.opacity(0.065)
+            : Color.white.opacity(0.09)
+    }
+}
+
+/// Precision vector turbine dial backed by `CAShapeLayer` + `NotchDecorativeClock`.
+/// Completely stationary (0% CPU/GPU) when `rpm <= 1`, Reduce Motion is enabled,
+/// or the hosting view/window is hidden or occluded.
+struct FanTurbineDial: View {
+    let rpm: Double
+    let isCooling: Bool
+    var size: CGFloat = 38
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isSpinning: Bool {
+        rpm.isFinite && rpm > 1
+    }
+
+    private var isHighlighted: Bool {
+        isCooling || isSpinning
+    }
+
+    var body: some View {
+        let tintNS = isHighlighted
+            ? FanTelemetryTheme.fanNSColor(for: colorScheme)
+            : FanTelemetryTheme.idleSteelNSColor(for: colorScheme)
+        let tint = isHighlighted
+            ? FanTelemetryTheme.fan(for: colorScheme)
+            : FanTelemetryTheme.idleSteel(for: colorScheme)
+
+        ZStack {
+            Circle()
+                .fill(tint.opacity(isHighlighted ? 0.10 : 0.05))
+                .frame(width: size, height: size)
+
+            FanTurbineHost(rpm: rpm,
+                           isHighlighted: isHighlighted,
+                           reduceMotion: reduceMotion,
+                           size: size,
+                           tint: tintNS)
+                .frame(width: size, height: size)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct FanTurbineHost: NSViewRepresentable {
+    let rpm: Double
+    let isHighlighted: Bool
+    let reduceMotion: Bool
+    let size: CGFloat
+    let tint: NSColor
+
+    func makeNSView(context: Context) -> FanTurbineNSView {
+        FanTurbineNSView()
+    }
+
+    func updateNSView(_ view: FanTurbineNSView, context: Context) {
+        view.configure(rpm: rpm,
+                       isHighlighted: isHighlighted,
+                       reduceMotion: reduceMotion,
+                       size: size,
+                       tint: tint)
+    }
+
+    static func dismantleNSView(_ view: FanTurbineNSView, coordinator: ()) {
+        view.stop()
+    }
+}
+
+private final class FanTurbineNSView: NSView {
+    private let outerRingLayer = CAShapeLayer()
+    private let ticksLayer = CAShapeLayer()
+    private let rotorLayer = CALayer()
+    private let bladesLayer = CAShapeLayer()
+    private let hubLayer = CAShapeLayer()
+    private let centerDotLayer = CAShapeLayer()
+
+    private var rpm: Double = 0
+    private var isHighlighted = false
+    private var reduceMotion = false
+    private var dialSize: CGFloat = 38
+    private var configuredGeometrySize: CGFloat = 0
+    private var tint: NSColor = .controlAccentColor
+
+    private var currentAngle: CGFloat = 0
+    private var lastStepTime: CFTimeInterval?
+    private var visibilityObserver: NSObjectProtocol?
+    private lazy var clock = NotchDecorativeClock { [weak self] time in self?.step(at: time) }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        setAccessibilityElement(false)
+
+        outerRingLayer.fillColor = nil
+        outerRingLayer.lineWidth = 1.15
+
+        ticksLayer.fillColor = nil
+        ticksLayer.lineWidth = 1.0
+        ticksLayer.lineCap = .round
+
+        bladesLayer.lineJoin = .round
+        bladesLayer.lineWidth = 0.6
+
+        hubLayer.lineWidth = 1.0
+
+        layer?.addSublayer(ticksLayer)
+        layer?.addSublayer(outerRingLayer)
+        layer?.addSublayer(rotorLayer)
+        rotorLayer.addSublayer(bladesLayer)
+        rotorLayer.addSublayer(hubLayer)
+        rotorLayer.addSublayer(centerDotLayer)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    deinit {
+        clock.stop()
+        if let visibilityObserver {
+            NotificationCenter.default.removeObserver(visibilityObserver)
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func configure(rpm: Double,
+                   isHighlighted: Bool,
+                   reduceMotion: Bool,
+                   size: CGFloat,
+                   tint: NSColor) {
+        self.rpm = rpm.isFinite ? max(0, rpm) : 0
+        self.isHighlighted = isHighlighted
+        self.reduceMotion = reduceMotion
+        self.dialSize = max(16, size)
+        self.tint = tint
+        updateAppearanceAndState()
+    }
+
+    func stop() {
+        rpm = 0
+        lastStepTime = nil
+        clock.stop()
+        if let visibilityObserver {
+            NotificationCenter.default.removeObserver(visibilityObserver)
+        }
+        visibilityObserver = nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let visibilityObserver {
+            NotificationCenter.default.removeObserver(visibilityObserver)
+        }
+        visibilityObserver = window.map { window in
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                self?.updateAppearanceAndState()
+            }
+        }
+        updateAppearanceAndState()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        updateAppearanceAndState()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updateAppearanceAndState()
+    }
+
+    override func layout() {
+        super.layout()
+        updateAppearanceAndState()
+    }
+
+    private func shouldRotate() -> Bool {
+        rpm > 1
+            && !reduceMotion
+            && !isHiddenOrHasHiddenAncestor
+            && window?.isVisible == true
+            && window?.occlusionState.contains(.visible) == true
+    }
+
+    private func updateAppearanceAndState() {
+        let size = dialSize
+        let box = CGRect(x: 0, y: 0, width: size, height: size)
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        for layer in [ticksLayer, outerRingLayer, rotorLayer, bladesLayer, hubLayer, centerDotLayer] {
+            layer.bounds = box
+        }
+        ticksLayer.position = center
+        outerRingLayer.position = center
+        rotorLayer.position = center
+        let localCenter = CGPoint(x: size * 0.5, y: size * 0.5)
+        bladesLayer.position = localCenter
+        hubLayer.position = localCenter
+        centerDotLayer.position = localCenter
+
+        if configuredGeometrySize != size {
+            configuredGeometrySize = size
+            rebuildPaths(size: size)
+        }
+
+        outerRingLayer.strokeColor = tint.withAlphaComponent(isHighlighted ? 0.55 : 0.25).cgColor
+        ticksLayer.strokeColor = tint.withAlphaComponent(isHighlighted ? 0.42 : 0.20).cgColor
+        bladesLayer.fillColor = tint.withAlphaComponent(isHighlighted ? 0.85 : 0.48).cgColor
+        bladesLayer.strokeColor = tint.withAlphaComponent(isHighlighted ? 0.95 : 0.55).cgColor
+        hubLayer.fillColor = tint.withAlphaComponent(isHighlighted ? 0.22 : 0.14).cgColor
+        hubLayer.strokeColor = tint.withAlphaComponent(isHighlighted ? 0.85 : 0.45).cgColor
+        centerDotLayer.fillColor = tint.withAlphaComponent(isHighlighted ? 0.95 : 0.60).cgColor
+        rotorLayer.transform = CATransform3DMakeRotation(currentAngle, 0, 0, 1)
+
+        CATransaction.commit()
+
+        if shouldRotate() {
+            clock.start(in: self)
+        } else {
+            lastStepTime = nil
+            clock.stop()
+        }
+    }
+
+    private func rebuildPaths(size: CGFloat) {
+        let center = CGPoint(x: size * 0.5, y: size * 0.5)
+        let ringRadius = size * 0.415
+        let tickInner = size * 0.445
+        let tickOuter = size * 0.485
+
+        outerRingLayer.path = CGPath(
+            ellipseIn: CGRect(x: center.x - ringRadius,
+                              y: center.y - ringRadius,
+                              width: ringRadius * 2,
+                              height: ringRadius * 2),
+            transform: nil
+        )
+
+        let tickPath = CGMutablePath()
+        for index in 0..<12 {
+            let angle = CGFloat(index) * (.pi / 6.0)
+            let cosA = cos(angle)
+            let sinA = sin(angle)
+            let inner = index.isMultiple(of: 3) ? tickInner - 0.8 : tickInner
+            tickPath.move(to: CGPoint(x: center.x + inner * cosA, y: center.y + inner * sinA))
+            tickPath.addLine(to: CGPoint(x: center.x + tickOuter * cosA, y: center.y + tickOuter * sinA))
+        }
+        ticksLayer.path = tickPath
+
+        // Six swept impeller blades anchored at hubRadius and curving out to bladeTip.
+        let hubRadius = size * 0.125
+        let bladeTip = size * 0.345
+        let bladePath = CGMutablePath()
+        for index in 0..<6 {
+            let base = CGFloat(index) * (.pi / 3.0)
+            let rootLead = base - 0.16
+            let rootTrail = base + 0.16
+            let midRadius = (hubRadius + bladeTip) * 0.54
+            let tipLead = base + 0.32
+            let tipTrail = base + 0.56
+
+            let p0 = CGPoint(x: center.x + hubRadius * cos(rootLead),
+                             y: center.y + hubRadius * sin(rootLead))
+            let c1 = CGPoint(x: center.x + midRadius * cos(base + 0.04),
+                             y: center.y + midRadius * sin(base + 0.04))
+            let p1 = CGPoint(x: center.x + bladeTip * cos(tipLead),
+                             y: center.y + bladeTip * sin(tipLead))
+            let c2 = CGPoint(x: center.x + midRadius * cos(base + 0.36),
+                             y: center.y + midRadius * sin(base + 0.36))
+            let p3 = CGPoint(x: center.x + hubRadius * cos(rootTrail),
+                             y: center.y + hubRadius * sin(rootTrail))
+
+            bladePath.move(to: p0)
+            bladePath.addQuadCurve(to: p1, control: c1)
+            bladePath.addArc(center: center,
+                             radius: bladeTip,
+                             startAngle: tipLead,
+                             endAngle: tipTrail,
+                             clockwise: false)
+            bladePath.addQuadCurve(to: p3, control: c2)
+            bladePath.closeSubpath()
+        }
+        bladesLayer.path = bladePath
+
+        hubLayer.path = CGPath(
+            ellipseIn: CGRect(x: center.x - hubRadius,
+                              y: center.y - hubRadius,
+                              width: hubRadius * 2,
+                              height: hubRadius * 2),
+            transform: nil
+        )
+
+        let dotRadius = size * 0.048
+        centerDotLayer.path = CGPath(
+            ellipseIn: CGRect(x: center.x - dotRadius,
+                              y: center.y - dotRadius,
+                              width: dotRadius * 2,
+                              height: dotRadius * 2),
+            transform: nil
+        )
+    }
+
+    private func step(at time: CFTimeInterval) {
+        guard clock.isRunning, shouldRotate() else {
+            lastStepTime = nil
+            clock.stop()
+            return
+        }
+        // Keep angular velocity proportional to RPM while capping well below
+        // the 6-blade symmetry strobe threshold at 30 Hz (~1.25 rev/sec max).
+        let normalizedRPM = min(1.0, max(0.0, rpm / 6000.0))
+        let revolutionsPerSecond = 0.28 + 0.97 * normalizedRPM
+        if let previous = lastStepTime {
+            let dt = max(0.0, min(0.1, time - previous))
+            let deltaAngle = CGFloat(dt * revolutionsPerSecond * 2.0 * .pi)
+            currentAngle = (currentAngle - deltaAngle).truncatingRemainder(dividingBy: 2.0 * .pi)
+        }
+        lastStepTime = time
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rotorLayer.transform = CATransform3DMakeRotation(currentAngle, 0, 0, 1)
+        CATransaction.commit()
+    }
+}
+
+/// Calibrated tachometer instrument tile for a single fan reading.
+struct FanTachometerTile: View {
+    let name: String
+    let rpm: Double
+    let minimumRPM: Double
+    let maximumRPM: Double
+    let targetRPM: Double?
+    let rpmUnit: String
+    let targetLabel: String?
+    let compact: Bool
+    let accessibilityValueText: String
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isSpinning: Bool {
+        rpm.isFinite && rpm > 1
+    }
+
+    private var rpmFraction: Double {
+        guard rpm.isFinite, rpm > 1 else { return 0 }
+        let span = maximumRPM - minimumRPM
+        if span > 1 {
+            if rpm < minimumRPM {
+                return min(1, max(0.04, rpm / max(1, maximumRPM)))
+            }
+            return min(1, max(0.06, (rpm - minimumRPM) / span))
+        }
+        return min(1, max(0.04, rpm / 6000.0))
+    }
+
+    private var targetFraction: Double? {
+        guard let targetRPM, targetRPM.isFinite else { return nil }
+        let span = maximumRPM - minimumRPM
+        guard span > 1 else { return min(1, max(0, targetRPM / 6000.0)) }
+        return min(1, max(0, (targetRPM - minimumRPM) / span))
+    }
+
+    var body: some View {
+        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+        let roundedRPM = Int(rpm.rounded())
+
+        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxSmall) {
+                Text(name)
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                if !compact, let targetLabel {
+                    targetBadge(targetLabel, tint: cyan)
+                }
+
+                Spacer(minLength: DS.Space.xxSmall)
+
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(roundedRPM)")
+                        .font(DS.Font.metricValue.monospacedDigit())
+                        .foregroundStyle(isSpinning ? .primary : .secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    Text(rpmUnit)
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            if compact, let targetLabel {
+                targetBadge(targetLabel, tint: cyan)
+            }
+
+            tachometerBar(fraction: rpmFraction,
+                          targetFraction: targetFraction,
+                          spinning: isSpinning,
+                          cyan: cyan)
+        }
+        .padding(.horizontal, DS.Space.small)
+        .padding(.vertical, DS.Space.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .fill(FanTelemetryTheme.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.7)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(accessibilityValueText)
+    }
+
+    private func targetBadge(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(tint.opacity(0.14)))
+            .overlay(Capsule().strokeBorder(tint.opacity(0.28), lineWidth: 0.6))
+    }
+
+    private func tachometerBar(fraction: Double,
+                               targetFraction: Double?,
+                               spinning: Bool,
+                               cyan: Color) -> some View {
+        GeometryReader { geometry in
+            let width = max(1, geometry.size.width)
+            let fillWidth = spinning ? max(4, width * CGFloat(fraction)) : 0
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.08))
+
+                if fillWidth > 0 {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [cyan.opacity(0.65), cyan],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: fillWidth)
+                }
+
+                // Subtle calibrated tick marks along the tachometer track.
+                Canvas { context, size in
+                    for index in 1..<5 {
+                        let x = size.width * CGFloat(index) / 5.0
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: x, y: 0.5))
+                        tick.addLine(to: CGPoint(x: x, y: size.height - 0.5))
+                        context.stroke(
+                            tick,
+                            with: .color(Color.primary.opacity(colorScheme == .light ? 0.14 : 0.22)),
+                            lineWidth: 0.75
+                        )
+                    }
+                    if let targetFraction {
+                        let targetX = min(size.width - 1.5, max(1.5, size.width * CGFloat(targetFraction)))
+                        var marker = Path()
+                        marker.move(to: CGPoint(x: targetX, y: 0))
+                        marker.addLine(to: CGPoint(x: targetX, y: size.height))
+                        context.stroke(
+                            marker,
+                            with: .color(Color.white.opacity(0.85)),
+                            lineWidth: 1.5
+                        )
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .clipShape(Capsule())
+            .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: fraction)
+        }
+        .frame(height: 5)
+    }
+}
+
+/// Compact 3-up thermal sensor mini-tile with thermal-coded readout and heat bar.
+struct FanThermalTile: View {
+    let shortLabel: String
+    let localizedName: String
+    let celsius: Double?
+    let formattedValue: String
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var heatFraction: Double {
+        guard let celsius, celsius.isFinite else { return 0 }
+        return min(1, max(0, (celsius - 25.0) / 70.0))
+    }
+
+    var body: some View {
+        let activeColor = celsius.map { FanTelemetryTheme.thermal(celsius: $0, for: colorScheme) }
+            ?? Color.secondary
+        let coolColor = FanTelemetryTheme.fan(for: colorScheme)
+
+        VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+            Text(shortLabel)
+                .font(DS.Font.panelFloor)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Text(formattedValue)
+                .font(DS.Font.metricCompact.monospacedDigit())
+                .foregroundStyle(celsius != nil ? activeColor : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            GeometryReader { geometry in
+                let width = max(1, geometry.size.width)
+                let fillWidth = celsius != nil && heatFraction > 0.005
+                    ? max(3.5, width * CGFloat(heatFraction))
+                    : 0
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                    if fillWidth > 0 {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [coolColor.opacity(0.8), activeColor],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: fillWidth)
+                    }
+                }
+                .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: heatFraction)
+            }
+            .frame(height: 3)
+        }
+        .padding(.horizontal, DS.Space.small)
+        .padding(.vertical, DS.Space.xSmall)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .fill(FanTelemetryTheme.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.7)
+        )
+        .help(localizedName)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(localizedName)
+        .accessibilityValue(formattedValue)
+    }
+}
 
 struct FanControlCurveEditor: View {
     let strings: FanControlFeatureStrings
@@ -9,6 +648,8 @@ struct FanControlCurveEditor: View {
     let snapshot: FanControlSnapshot
     let temperatureUnit: TemperatureUnit
     let disabled: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
@@ -36,6 +677,8 @@ struct FanControlCurveEditor: View {
     @ViewBuilder
     private func curveRule(at curveIndex: Int) -> some View {
         let curve = curveBinding(at: curveIndex)
+        let currentTemp = temperature(for: curve.wrappedValue.sensor)
+
         VStack(alignment: .leading, spacing: DS.Space.rowTitleGap) {
             HStack(spacing: DS.Space.xSmall) {
                 Picker(strings.sensor, selection: curve.sensor) {
@@ -50,10 +693,20 @@ struct FanControlCurveEditor: View {
 
                 Spacer(minLength: DS.Space.xxSmall)
 
-                if let temperature = temperature(for: curve.wrappedValue.sensor) {
-                    Text(formattedTemperature(temperature))
-                        .font(DS.Font.panelFloorEmphasis.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                if let temperature = currentTemp {
+                    let tempColor = FanTelemetryTheme.thermal(celsius: temperature, for: colorScheme)
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(tempColor)
+                            .frame(width: 5, height: 5)
+                        Text(formattedTemperature(temperature))
+                            .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                            .foregroundStyle(tempColor)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(tempColor.opacity(0.12), in: Capsule())
+                    .overlay(Capsule().strokeBorder(tempColor.opacity(0.24), lineWidth: 0.5))
                 }
 
                 if curves.count > 1 {
@@ -71,9 +724,10 @@ struct FanControlCurveEditor: View {
             }
 
             FanControlCurveGraph(points: curve.points,
+                                 currentTemperature: currentTemp,
                                  accessibilityLabel: strings.curveGraph,
                                  disabled: disabled)
-                .frame(height: 92)
+                .frame(height: 98)
 
             HStack {
                 Text(strings.temperature)
@@ -84,8 +738,10 @@ struct FanControlCurveEditor: View {
             .font(DS.Font.panelFloor)
             .foregroundStyle(.secondary)
 
-            ForEach(curve.wrappedValue.points.indices, id: \.self) { pointIndex in
-                pointRow(curveIndex: curveIndex, pointIndex: pointIndex)
+            VStack(spacing: DS.Space.xxSmall) {
+                ForEach(curve.wrappedValue.points.indices, id: \.self) { pointIndex in
+                    pointRow(curveIndex: curveIndex, pointIndex: pointIndex)
+                }
             }
 
             if curve.wrappedValue.points.count < FanControlPolicy.maximumCurvePointCount,
@@ -105,10 +761,17 @@ struct FanControlCurveEditor: View {
 
     private func pointRow(curveIndex: Int, pointIndex: Int) -> some View {
         let point = curves[curveIndex].points[pointIndex]
+        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+        let tempColor = FanTelemetryTheme.thermal(celsius: Double(point.temperature), for: colorScheme)
+
         return HStack(spacing: DS.Space.xSmall) {
             Text(formattedTemperature(Double(point.temperature)))
-                .font(DS.Font.panelFloor.monospacedDigit())
-                .frame(width: 42, alignment: .trailing)
+                .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                .foregroundStyle(tempColor)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .frame(minWidth: 44, alignment: .center)
+                .background(tempColor.opacity(0.11), in: RoundedRectangle(cornerRadius: DS.Radius.keyCap, style: .continuous))
             Stepper(strings.temperature,
                     value: temperatureBinding(curveIndex: curveIndex,
                                               pointIndex: pointIndex),
@@ -121,8 +784,12 @@ struct FanControlCurveEditor: View {
             Spacer(minLength: DS.Space.xxSmall)
 
             Text("\(point.coolingLevel)%")
-                .font(DS.Font.panelFloor.monospacedDigit())
-                .frame(width: 34, alignment: .trailing)
+                .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                .foregroundStyle(cyan)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .frame(minWidth: 38, alignment: .center)
+                .background(cyan.opacity(0.11), in: RoundedRectangle(cornerRadius: DS.Radius.keyCap, style: .continuous))
             Stepper(strings.fanSpeed,
                     value: levelBinding(curveIndex: curveIndex,
                                         pointIndex: pointIndex),
@@ -149,6 +816,16 @@ struct FanControlCurveEditor: View {
             .disabled(disabled
                       || curves[curveIndex].points.count <= FanControlPolicy.minimumCurvePointCount)
         }
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, DS.Space.xxSmall)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .fill(FanTelemetryTheme.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.6)
+        )
     }
 
     private func curveBinding(at index: Int) -> Binding<FanControlCurve> {
@@ -233,43 +910,109 @@ struct FanControlCurveEditor: View {
 
 private struct FanControlCurveGraph: View {
     @Binding var points: [FanControlCurvePoint]
+    let currentTemperature: Double?
     let accessibilityLabel: String
     let disabled: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
     @State private var draggedPoint: Int?
 
+    private let paddingInset: CGFloat = 8
+
     var body: some View {
+        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+
         GeometryReader { geometry in
             let size = geometry.size
             let curvePath = Path { path in
                 for (index, point) in points.enumerated() {
-                    let position = position(for: point, in: size)
-                    index == 0 ? path.move(to: position) : path.addLine(to: position)
+                    let pos = position(for: point, in: size)
+                    index == 0 ? path.move(to: pos) : path.addLine(to: pos)
                 }
             }
+            let areaPath = Path { path in
+                guard let first = points.first, let last = points.last else { return }
+                let firstPos = position(for: first, in: size)
+                let lastPos = position(for: last, in: size)
+                let bottomY = size.height - paddingInset
+                path.move(to: CGPoint(x: firstPos.x, y: bottomY))
+                for point in points {
+                    path.addLine(to: position(for: point, in: size))
+                }
+                path.addLine(to: CGPoint(x: lastPos.x, y: bottomY))
+                path.closeSubpath()
+            }
+
             ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.primary.opacity(0.035))
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .fill(FanTelemetryTheme.tileFill(for: colorScheme))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                            .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.7)
+                    )
 
                 ForEach(0..<5, id: \.self) { index in
                     let fraction = CGFloat(index) / 4
                     Path { path in
-                        path.move(to: CGPoint(x: 6, y: 6 + fraction * (geometry.size.height - 12)))
-                        path.addLine(to: CGPoint(x: geometry.size.width - 6,
-                                                 y: 6 + fraction * (geometry.size.height - 12)))
+                        let y = paddingInset + fraction * max(1, size.height - paddingInset * 2)
+                        path.move(to: CGPoint(x: paddingInset, y: y))
+                        path.addLine(to: CGPoint(x: size.width - paddingInset, y: y))
                     }
                     .stroke(Color.secondary.opacity(0.14), lineWidth: 0.5)
                 }
 
-                curvePath.stroke(Color.cyan,
-                                 style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                areaPath.fill(
+                    LinearGradient(
+                        colors: [cyan.opacity(0.20), cyan.opacity(0.0)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+                curvePath.stroke(
+                    cyan,
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                )
+
+                if let currentTemperature, currentTemperature.isFinite {
+                    let indicatorPos = indicatorPosition(forTemperature: currentTemperature, in: size)
+                    let thermalColor = FanTelemetryTheme.thermal(celsius: currentTemperature, for: colorScheme)
+
+                    Path { path in
+                        path.move(to: CGPoint(x: indicatorPos.x, y: paddingInset))
+                        path.addLine(to: CGPoint(x: indicatorPos.x, y: size.height - paddingInset))
+                    }
+                    .stroke(
+                        thermalColor.opacity(0.55),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 3])
+                    )
+
+                    Circle()
+                        .fill(thermalColor.opacity(0.28))
+                        .frame(width: 12, height: 12)
+                        .position(indicatorPos)
+
+                    Circle()
+                        .fill(thermalColor)
+                        .overlay(Circle().stroke(Color.white.opacity(0.92), lineWidth: 1))
+                        .frame(width: 6, height: 6)
+                        .position(indicatorPos)
+                }
 
                 ForEach(points.indices, id: \.self) { index in
-                    Circle()
-                        .fill(Color.cyan)
-                        .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1))
-                        .frame(width: draggedPoint == index ? 10 : 8,
-                               height: draggedPoint == index ? 10 : 8)
-                        .position(position(for: points[index], in: geometry.size))
+                    let active = draggedPoint == index
+                    ZStack {
+                        if active {
+                            Circle()
+                                .fill(cyan.opacity(0.26))
+                                .frame(width: 16, height: 16)
+                        }
+                        Circle()
+                            .fill(cyan)
+                            .overlay(Circle().stroke(Color.white.opacity(0.92), lineWidth: 1))
+                            .frame(width: active ? 10 : 8, height: active ? 10 : 8)
+                    }
+                    .position(position(for: points[index], in: size))
                 }
             }
             .contentShape(Rectangle())
@@ -302,13 +1045,45 @@ private struct FanControlCurveGraph: View {
     }
 
     private func position(for point: FanControlCurvePoint, in size: CGSize) -> CGPoint {
-        let width = max(1, size.width - 12)
-        let height = max(1, size.height - 12)
-        let x = Double(point.temperature - FanControlPolicy.minimumCurveTemperature)
-            / Double(FanControlPolicy.maximumCurveTemperature
-                     - FanControlPolicy.minimumCurveTemperature)
-        let y = 1 - Double(point.coolingLevel) / Double(FanControlPolicy.maximumCoolingLevel)
-        return CGPoint(x: 6 + CGFloat(x) * width, y: 6 + CGFloat(y) * height)
+        position(forTemperature: Double(point.temperature), level: Double(point.coolingLevel), in: size)
+    }
+
+    private func position(forTemperature temp: Double, level: Double, in size: CGSize) -> CGPoint {
+        let width = max(1, size.width - paddingInset * 2)
+        let height = max(1, size.height - paddingInset * 2)
+        let minTemp = Double(FanControlPolicy.minimumCurveTemperature)
+        let maxTemp = Double(FanControlPolicy.maximumCurveTemperature)
+        let clampedTemp = min(maxTemp, max(minTemp, temp))
+        let x = (clampedTemp - minTemp) / max(1, maxTemp - minTemp)
+        let clampedLevel = min(Double(FanControlPolicy.maximumCoolingLevel),
+                               max(Double(FanControlPolicy.minimumCoolingLevel), level))
+        let y = 1 - clampedLevel / Double(FanControlPolicy.maximumCoolingLevel)
+        return CGPoint(x: paddingInset + CGFloat(x) * width,
+                       y: paddingInset + CGFloat(y) * height)
+    }
+
+    private func indicatorPosition(forTemperature celsius: Double, in size: CGSize) -> CGPoint {
+        let level = continuousCoolingLevel(at: celsius)
+        return position(forTemperature: celsius, level: level, in: size)
+    }
+
+    private func continuousCoolingLevel(at celsius: Double) -> Double {
+        guard let first = points.first, let last = points.last else {
+            return Double(FanControlPolicy.minimumCoolingLevel)
+        }
+        if celsius <= Double(first.temperature) { return Double(first.coolingLevel) }
+        if celsius >= Double(last.temperature) { return Double(last.coolingLevel) }
+        for index in 1..<points.count {
+            let upper = points[index]
+            guard celsius <= Double(upper.temperature) else { continue }
+            let lower = points[index - 1]
+            let span = Double(upper.temperature - lower.temperature)
+            guard span > 0 else { return Double(upper.coolingLevel) }
+            let progress = (celsius - Double(lower.temperature)) / span
+            return Double(lower.coolingLevel)
+                + Double(upper.coolingLevel - lower.coolingLevel) * progress
+        }
+        return Double(last.coolingLevel)
     }
 
     private func nearestPoint(to location: CGPoint, in size: CGSize) -> Int? {
@@ -325,8 +1100,8 @@ private struct FanControlCurveGraph: View {
     }
 
     private func temperature(at x: CGFloat, in size: CGSize) -> Int {
-        let width = max(1, size.width - 12)
-        let fraction = min(1, max(0, (x - 6) / width))
+        let width = max(1, size.width - paddingInset * 2)
+        let fraction = min(1, max(0, (x - paddingInset) / width))
         let temperatureRange = FanControlPolicy.maximumCurveTemperature
             - FanControlPolicy.minimumCurveTemperature
         return FanControlPolicy.minimumCurveTemperature
@@ -335,8 +1110,8 @@ private struct FanControlCurveGraph: View {
 
     private func movePoint(at index: Int, to location: CGPoint, in size: CGSize) {
         guard points.indices.contains(index) else { return }
-        let height = max(1, size.height - 12)
-        let y = min(1, max(0, (location.y - 6) / height))
+        let height = max(1, size.height - paddingInset * 2)
+        let y = min(1, max(0, (location.y - paddingInset) / height))
         var temperature = temperature(at: location.x, in: size)
         var level = Int(((1 - y) * CGFloat(FanControlPolicy.maximumCoolingLevel)
                          / CGFloat(FanControlPolicy.coolingLevelStep)).rounded())

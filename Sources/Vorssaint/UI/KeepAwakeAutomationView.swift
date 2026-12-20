@@ -6,6 +6,7 @@ import SwiftUI
 struct KeepAwakeAutomationEditor: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.keepAwakeExternalDisplay) private var externalDisplay = false
     @AppStorage(DefaultsKey.keepAwakeConnectedToPower) private var connectedToPower = false
     @AppStorage(DefaultsKey.keepAwakePowerDisconnectDelay) private var powerDisconnectDelay = 0
@@ -114,38 +115,44 @@ struct KeepAwakeAutomationEditor: View {
                                icon: String,
                                selected: Bool,
                                action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let activeTint = PanelPalette.awakeActive(for: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: compact ? DS.Radius.pill : DS.Radius.tile, style: .continuous)
+        return Button(action: action) {
             VStack(alignment: .leading, spacing: compact ? DS.Space.xSmall : DS.Space.small) {
                 HStack {
                     Image(systemName: icon)
                         .font(compact ? DS.Font.rowIcon : DS.Font.cardTitle)
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                    Spacer(minLength: 4)
+                        .foregroundStyle(selected ? activeTint : Color.secondary)
+                    Spacer(minLength: DS.Space.xxSmall)
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.rowIcon)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(activeTint)
                     }
                 }
                 Text(title)
-                .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.panelBody)
+                    .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.panelBody)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
             .padding(compact ? DS.Space.small : DS.Space.medium)
-            .frame(maxWidth: .infinity, minHeight: compact ? 65 : 78, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: compact ? 64 : 78, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: compact ? 9 : 11, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.11) : Color.primary.opacity(0.045))
+                shape.fill(selected
+                    ? activeTint.opacity(colorScheme == .light ? 0.12 : 0.18)
+                    : PanelSurface.tileFill(for: colorScheme))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: compact ? 9 : 11, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.32) : Color.primary.opacity(0.08))
+                shape.strokeBorder(
+                    selected ? activeTint.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
+                    lineWidth: selected ? 1.0 : 0.7
+                )
             )
-            .contentShape(RoundedRectangle(cornerRadius: compact ? 9 : 11, style: .continuous))
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
 }

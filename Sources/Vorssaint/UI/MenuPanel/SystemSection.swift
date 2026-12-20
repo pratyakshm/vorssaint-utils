@@ -25,6 +25,7 @@ struct SystemSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var collapsible = true
     let showConnectedDevices: () -> Void
     @State private var expanded: BreakdownKind?
@@ -49,6 +50,8 @@ struct SystemSection: View {
     @AppStorage(DefaultsKey.monitorSysConnectedDevices) private var sysConnectedDevices = true
     @AppStorage(DefaultsKey.panelSystemOrder) private var systemOrderRaw = ""
     @State private var draggingBlock: Block?
+    @State private var hoveredHero: BreakdownKind?
+    @State private var connectedDevicesHovered = false
 
     var body: some View {
         PanelSection(.system, title: l10n.s.systemSection, collapsible: collapsible,
@@ -71,7 +74,12 @@ struct SystemSection: View {
                         }
                     }
                 }
+                if !editing, showsBottomUtilityStrip {
+                    if !currentBlocks.isEmpty { Divider() }
+                    bottomUtilityStrip
+                }
             }
+            .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: expanded)
             .panelCard()
         }
         .onReceive(monitor.$snapshot) { _ in
@@ -101,6 +109,10 @@ struct SystemSection: View {
 
     private var usageVisible: Bool {
         (sysCPU && cpuAvailable) || (sysGPU && gpuAvailable)
+    }
+
+    private var showsBottomUtilityStrip: Bool {
+        sysUptime || (sysConnectedDevices && AppFeature.connectedDevices.isAvailable) || usageVisible || sysMemory
     }
 
     private var visibleBlocks: [Block] {
@@ -137,12 +149,11 @@ struct SystemSection: View {
 
     private func isVisible(_ block: Block) -> Bool {
         switch block {
-        case .temps: return sysTemps
+        case .temps: return sysTemps && !usageVisible
         case .usage: return usageVisible
         case .memory: return sysMemory
         case .alerts: return sysAlerts
-        case .uptime: return sysUptime
-        case .connectedDevices: return sysConnectedDevices
+        case .uptime, .connectedDevices: return false
         }
     }
 
@@ -168,6 +179,65 @@ struct SystemSection: View {
         case .alerts: alertRows(editing: editing)
         case .uptime: uptimeRow(editing: editing)
         case .connectedDevices: connectedDevicesRow(editing: editing)
+        }
+    }
+
+    // MARK: Bottom utility strip
+
+    private var bottomUtilityStrip: some View {
+        HStack(spacing: DS.Space.small) {
+            if sysUptime {
+                let uptime = Self.uptimeString()
+                HStack(spacing: DS.Space.xxSmall) {
+                    Image(systemName: "clock")
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(.secondary)
+                    Text(uptime)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                .help("\(l10n.s.systemUptime) \(uptime)")
+            }
+            Spacer(minLength: DS.Space.small)
+            if sysConnectedDevices, AppFeature.connectedDevices.isAvailable {
+                let strings = FeatureStrings.connectedDevices(l10n.language)
+                let count = monitor.snapshot.connectedDevices.count
+                Button(action: showConnectedDevices) {
+                    HStack(spacing: DS.Space.xxSmall) {
+                        Image(systemName: "cable.connector")
+                            .font(DS.Font.panelFloor)
+                            .foregroundStyle(PanelPalette.fan(for: colorScheme))
+                        Text("\(count)")
+                            .font(DS.Font.panelFloorEmphasis)
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                        Image(systemName: "chevron.right")
+                            .font(DS.Font.panelFloor)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, DS.Space.small)
+                    .padding(.vertical, DS.Space.xxSmall)
+                    .background(
+                        Capsule()
+                            .fill(connectedDevicesHovered
+                                  ? PanelSurface.rowHoverFill(for: colorScheme)
+                                  : PanelSurface.tileFill(for: colorScheme))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+                    )
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(TactilePressStyle())
+                .onHover { connectedDevicesHovered = $0 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: connectedDevicesHovered)
+                .help(strings.title)
+                .accessibilityLabel(strings.title)
+                .accessibilityValue(strings.formattedCount(count))
+            }
+            ActivityMonitorButton()
         }
     }
 
@@ -270,18 +340,19 @@ struct SystemSection: View {
     @ViewBuilder
     private func breakdownList(for kind: BreakdownKind) -> some View {
         if expanded == kind {
-            VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
                 if breakdownRows.isEmpty {
                     Text(breakdownIsLoading ? l10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
                         .font(DS.Font.panelFloor)
                         .foregroundStyle(.tertiary)
-                        .padding(.leading, 38)
+                        .padding(.horizontal, DS.Space.xSmall)
+                        .padding(.vertical, DS.Space.xxSmall)
                 } else {
                     ForEach(breakdownRows) { row in
                         ProcessUsageRow(row: row,
                                         value: breakdownValue(row, for: kind),
                                         iconSize: 14,
-                                        leadingPadding: 38)
+                                        leadingPadding: 0)
                     }
                 }
             }
@@ -314,14 +385,18 @@ struct SystemSection: View {
                         PanelInlineHideButton(isVisible: $sysTemps)
                     }
                 }
-                HStack(spacing: DS.Space.rowTitleGap) {
+                HStack(spacing: DS.Space.small) {
                     if cpuAvailable {
-                        temperatureCell(icon: "cpu", label: l10n.s.cpuLabel,
-                                        value: monitor.snapshot.cpuTemperature)
+                        temperatureTile(icon: "cpu",
+                                        label: l10n.s.cpuLabel,
+                                        celsius: monitor.snapshot.cpuTemperature,
+                                        accent: PanelPalette.compute(for: colorScheme))
                     }
                     if gpuAvailable {
-                        temperatureCell(icon: "memorychip", label: l10n.s.gpuLabel,
-                                        value: monitor.snapshot.gpuTemperature)
+                        temperatureTile(icon: "memorychip",
+                                        label: l10n.s.gpuLabel,
+                                        celsius: monitor.snapshot.gpuTemperature,
+                                        accent: PanelPalette.gpu(for: colorScheme))
                     }
                 }
                 if monitor.snapshot.cpuTemperature == nil,
@@ -334,25 +409,33 @@ struct SystemSection: View {
         }
     }
 
-    private func temperatureCell(icon: String, label: String, value: Double?) -> some View {
-        VStack(spacing: DS.Space.rowTextStack) {
-            HStack(spacing: DS.Space.rowTextStack) {
+    private func temperatureTile(icon: String, label: String, celsius: Double?, accent: Color) -> some View {
+        let formatted = celsius.map { MetricFormat.temperature($0, unit: displayTemperatureUnit) } ?? "-"
+        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            HStack(spacing: DS.Space.xxSmall) {
                 Image(systemName: icon)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(accent)
                 Text(label)
-                    .font(DS.Font.panelFloor)
+                    .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                ThermalPill(celsius: celsius, formatted: formatted, compact: true)
             }
-            Text(value.map { MetricFormat.temperature($0, unit: displayTemperatureUnit) } ?? "-")
-                .font(DS.Font.cardTitle)
-                .monospacedDigit()
+            if let celsius {
+                ThermalGradientBar(celsius: celsius)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, DS.Space.xSmall)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DS.Space.small)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .fill(PanelSurface.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
         )
     }
 
@@ -362,69 +445,193 @@ struct SystemSection: View {
 
     // MARK: Hardware usage
 
+    @ViewBuilder
     private func usageRows(editing: Bool) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack(spacing: DS.Space.xSmall) {
+        if editing {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 subsectionLabel(l10n.s.usageSection)
-                Spacer(minLength: 0)
-                if !editing {
-                    ActivityMonitorButton()
+                if sysCPU, cpuAvailable {
+                    usageRow(label: l10n.s.cpuLabel, fraction: monitor.snapshot.cpuUsage,
+                             kind: .cpu, editing: true, visible: $sysCPU)
+                } else if cpuAvailable {
+                    PanelHiddenItemRow(title: l10n.s.cpuLabel, systemImage: "cpu", isVisible: $sysCPU)
+                }
+                if sysGPU, gpuAvailable {
+                    usageRow(label: l10n.s.gpuLabel, fraction: monitor.snapshot.gpuUsage,
+                             kind: .gpu, editing: true, visible: $sysGPU)
+                } else if gpuAvailable {
+                    PanelHiddenItemRow(title: l10n.s.gpuLabel, systemImage: "memorychip", isVisible: $sysGPU)
                 }
             }
-            if sysCPU, cpuAvailable {
-                usageRow(label: l10n.s.cpuLabel, fraction: monitor.snapshot.cpuUsage,
-                         kind: .cpu, editing: editing, visible: $sysCPU)
-                if graphCPU, monitor.snapshot.cpuHistory.count >= 2 {
-                    Sparkline(values: monitor.snapshot.cpuHistory,
-                              color: .accentColor,
-                              maxValue: 1,
-                              showsZeroBaseline: true)
-                        .frame(height: 30)
-                        .graphCeilingLabel(MetricFormat.percent(1))
-                }
-                // The apps list folds only under the per-core bars; without
-                // them CPU expands straight to its apps, like GPU and Memory.
-                if sysCPUCores, expanded == .cpu {
-                    if !monitor.snapshot.cpuCoreUsage.isEmpty {
-                        CPUCoreMatrix(usage: monitor.snapshot.cpuCoreUsage)
+        } else {
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                HStack(alignment: .top, spacing: DS.Space.small) {
+                    if sysCPU, cpuAvailable {
+                        computeHeroCard(kind: .cpu,
+                                        icon: "cpu",
+                                        label: l10n.s.cpuLabel,
+                                        fraction: monitor.snapshot.cpuUsage,
+                                        temperature: sysTemps ? monitor.snapshot.cpuTemperature : nil,
+                                        history: graphCPU ? monitor.snapshot.cpuHistory : [],
+                                        accent: PanelPalette.compute(for: colorScheme))
                     }
-                    Button {
-                        toggleCPUApps()
-                    } label: {
-                        HStack(spacing: DS.Space.rowTitleGap) {
-                            Image(systemName: "chevron.right")
-                                .font(DS.Font.panelFloorEmphasis)
-                                .foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(cpuAppsExpanded ? 90 : 0))
-                            subsectionLabel(FeatureStrings.cpuCores(l10n.language).apps)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
+                    if sysGPU, gpuAvailable {
+                        computeHeroCard(kind: .gpu,
+                                        icon: "memorychip",
+                                        label: l10n.s.gpuLabel,
+                                        fraction: monitor.snapshot.gpuUsage,
+                                        temperature: sysTemps ? monitor.snapshot.gpuTemperature : nil,
+                                        history: graphGPU ? monitor.snapshot.gpuHistory : [],
+                                        accent: PanelPalette.gpu(for: colorScheme))
                     }
-                    .buttonStyle(.plain)
                 }
-                if !sysCPUCores || cpuAppsExpanded {
-                    breakdownList(for: .cpu)
+
+                if expanded == .cpu, sysCPU, cpuAvailable {
+                    cpuDetailDrawer
+                } else if expanded == .gpu, sysGPU, gpuAvailable {
+                    gpuDetailDrawer
                 }
-            } else if editing, cpuAvailable {
-                PanelHiddenItemRow(title: l10n.s.cpuLabel, systemImage: "cpu", isVisible: $sysCPU)
-            }
-            if sysGPU, gpuAvailable {
-                usageRow(label: l10n.s.gpuLabel, fraction: monitor.snapshot.gpuUsage,
-                         kind: .gpu, editing: editing, visible: $sysGPU)
-                if graphGPU, monitor.snapshot.gpuHistory.count >= 2 {
-                    Sparkline(values: monitor.snapshot.gpuHistory,
-                              color: PanelMetricColor.cyan(for: colorScheme),
-                              maxValue: 1,
-                              showsZeroBaseline: true)
-                        .frame(height: 30)
-                        .graphCeilingLabel(MetricFormat.percent(1))
-                }
-                breakdownList(for: .gpu)
-            } else if editing, gpuAvailable {
-                PanelHiddenItemRow(title: l10n.s.gpuLabel, systemImage: "memorychip", isVisible: $sysGPU)
             }
         }
+    }
+
+    private func computeHeroCard(kind: BreakdownKind,
+                                 icon: String,
+                                 label: String,
+                                 fraction: Double?,
+                                 temperature: Double?,
+                                 history: [Double],
+                                 accent: Color) -> some View {
+        let isExpanded = expanded == kind
+        let isHovered = hoveredHero == kind
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+        let percentageText = fraction.map {
+            String(format: "%.0f%%", locale: MetricFormat.locale, $0 * 100)
+        } ?? "-"
+
+        return Button {
+            toggleBreakdown(kind)
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+                HStack(spacing: DS.Space.xxSmall) {
+                    Image(systemName: icon)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(accent)
+                    Text(label)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 2)
+                    if let temperature {
+                        ThermalPill(celsius: temperature,
+                                    formatted: MetricFormat.temperature(temperature, unit: displayTemperatureUnit),
+                                    compact: true)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isExpanded)
+                }
+
+                VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+                    Text(percentageText)
+                        .font(DS.Font.heroValue)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: percentageText)
+                    UsageBar(fraction: fraction ?? 0, tint: accent)
+                }
+
+                if history.count >= 2 {
+                    Sparkline(values: history,
+                              color: accent,
+                              maxValue: 1,
+                              showsZeroBaseline: true,
+                              formatValue: { MetricFormat.percent($0) })
+                        .frame(height: 32)
+                }
+            }
+            .padding(DS.Space.small)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                shape.fill(
+                    isExpanded
+                        ? accent.opacity(colorScheme == .light ? 0.09 : 0.12)
+                        : (isHovered ? PanelSurface.rowHoverFill(for: colorScheme) : PanelSurface.tileFill(for: colorScheme))
+                )
+            )
+            .overlay(
+                shape.strokeBorder(
+                    isExpanded ? accent.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
+                    lineWidth: isExpanded ? 1 : 0.7
+                )
+            )
+            .overlay {
+                if isExpanded {
+                    HUDCornerReticle(color: accent.opacity(0.55), length: 6, inset: 4, lineWidth: 1)
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovering in
+            hoveredHero = hovering ? kind : (hoveredHero == kind ? nil : hoveredHero)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+    }
+
+    private var cpuDetailDrawer: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            if sysCPUCores, !monitor.snapshot.cpuCoreUsage.isEmpty {
+                CPUCoreMatrix(usage: monitor.snapshot.cpuCoreUsage)
+            }
+            if sysCPUCores {
+                Button {
+                    toggleCPUApps()
+                } label: {
+                    HStack(spacing: DS.Space.xSmall) {
+                        Image(systemName: "chevron.right")
+                            .font(DS.Font.panelFloorEmphasis)
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(cpuAppsExpanded ? 90 : 0))
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: cpuAppsExpanded)
+                        subsectionLabel(FeatureStrings.cpuCores(l10n.language).apps)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, DS.Space.xxSmall)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if !sysCPUCores || cpuAppsExpanded {
+                breakdownList(for: .cpu)
+            }
+        }
+        .padding(DS.Space.small)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .fill(PanelSurface.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+        )
+    }
+
+    private var gpuDetailDrawer: some View {
+        breakdownList(for: .gpu)
+            .padding(DS.Space.small)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .fill(PanelSurface.tileFill(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+            )
     }
 
     // MARK: Uptime
@@ -496,7 +703,8 @@ struct SystemSection: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(width: 52, alignment: .leading)
-            UsageBar(fraction: fraction ?? 0)
+            UsageBar(fraction: fraction ?? 0,
+                     tint: kind == .gpu ? PanelPalette.gpu(for: colorScheme) : PanelPalette.compute(for: colorScheme))
             Text(fraction.map { String(format: "%.0f%%", locale: MetricFormat.locale, $0 * 100) } ?? "-")
                 .font(DS.Font.panelFloorEmphasis)
                 .monospacedDigit()
@@ -514,79 +722,141 @@ struct SystemSection: View {
                                systemImage: "memorychip.fill",
                                isVisible: $sysMemory)
         } else {
-            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                HStack(spacing: DS.Space.xSmall) {
-                    subsectionLabel(l10n.s.memorySection)
-                    Spacer(minLength: 0)
-                    if editing {
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                if editing {
+                    HStack(spacing: DS.Space.xSmall) {
+                        memoryHeaderContent(isInteractive: false)
                         PanelInlineHideButton(isVisible: $sysMemory)
                     }
-                }
-                if editing {
-                    memoryRowContent(isInteractive: false)
                 } else {
                     Button {
                         toggleBreakdown(.memory)
                     } label: {
-                        memoryRowContent(isInteractive: true)
+                        memoryHeaderContent(isInteractive: true)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TactilePressStyle())
                 }
-                memorySecondaryRow(l10n.s.memoryCompressed, monitor.snapshot.memoryCompressed)
-                memorySecondaryRow(l10n.s.memoryCachedFiles, monitor.snapshot.memoryCached)
-                memorySecondaryRow(l10n.s.memorySwapUsed, monitor.snapshot.memorySwapUsed)
+
+                memoryCapacityBar
+
+                HStack(spacing: DS.Space.xSmall) {
+                    memoryStatWell(label: l10n.s.memoryCompressed,
+                                   bytes: monitor.snapshot.memoryCompressed,
+                                   dotColor: PanelPalette.awakeActive(for: colorScheme))
+                    memoryStatWell(label: l10n.s.memoryCachedFiles,
+                                   bytes: monitor.snapshot.memoryCached,
+                                   dotColor: PanelPalette.gpu(for: colorScheme))
+                    memoryStatWell(label: l10n.s.memorySwapUsed,
+                                   bytes: monitor.snapshot.memorySwapUsed,
+                                   dotColor: PanelPalette.powerSystem(for: colorScheme))
+                }
+
                 let memoryHistory = MonitorMemoryMetric.current.history(in: monitor.snapshot)
                 if graphMemory, memoryHistory.count >= 2 {
                     Sparkline(values: memoryHistory,
-                              color: PanelMetricColor.mint(for: colorScheme),
+                              color: PanelPalette.memory(for: colorScheme),
                               maxValue: 1,
-                              showsZeroBaseline: true)
-                        .frame(height: 30)
+                              showsZeroBaseline: true,
+                              formatValue: { MetricFormat.percent($0) })
+                        .frame(height: 28)
                         .graphCeilingLabel(MetricFormat.percent(1))
                 }
-                breakdownList(for: .memory)
+
+                if expanded == .memory {
+                    breakdownList(for: .memory)
+                        .padding(DS.Space.small)
+                        .background(
+                            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                                .fill(PanelSurface.tileFill(for: colorScheme))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+                        )
+                }
+            }
+        }
+    }
+
+    private func memoryHeaderContent(isInteractive: Bool) -> some View {
+        HStack(spacing: DS.Space.xSmall) {
+            Image(systemName: "memorychip.fill")
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(PanelPalette.memory(for: colorScheme))
+            Text(l10n.s.memorySection)
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            PressureIndicator(pressure: monitor.snapshot.memoryPressure)
+            Spacer(minLength: 4)
+            let memoryValue = MonitorMemoryMetric.current.value(in: monitor.snapshot)
+            if let used = memoryValue, let total = monitor.snapshot.memoryTotal {
+                Text("\(formatMemory(used)) / \(formatMemory(total))")
+                    .font(DS.Font.metricCompact)
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            if isInteractive {
+                Image(systemName: "chevron.right")
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(expanded == .memory ? 90 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: expanded == .memory)
             }
         }
     }
 
     @ViewBuilder
-    private func memorySecondaryRow(_ title: String, _ bytes: UInt64?) -> some View {
-        if let bytes {
-            HStack(spacing: DS.Space.rowTitleGap) {
-                Text(title)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(formatMemory(bytes))
-                    .font(DS.Font.panelFloorEmphasis)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.leading, DS.Space.large)
+    private var memoryCapacityBar: some View {
+        let memoryValue = MonitorMemoryMetric.current.value(in: monitor.snapshot)
+        let total = Double(monitor.snapshot.memoryTotal ?? 0)
+        if total > 0 {
+            let used = Double(memoryValue ?? 0)
+            let compressed = Double(monitor.snapshot.memoryCompressed ?? 0)
+            let cached = Double(monitor.snapshot.memoryCached ?? 0)
+            let active = max(0, used - compressed)
+            SegmentedCapacityBar(segments: [
+                .init(id: "active", fraction: active / total, color: PanelPalette.memory(for: colorScheme)),
+                .init(id: "compressed", fraction: compressed / total, color: PanelPalette.awakeActive(for: colorScheme)),
+                .init(id: "cached", fraction: cached / total, color: PanelPalette.gpu(for: colorScheme)),
+            ])
         }
     }
 
-    private func memoryRowContent(isInteractive: Bool) -> some View {
-        HStack(spacing: DS.Space.rowTitleGap) {
-            Image(systemName: "chevron.right")
-                .font(DS.Font.panelFloorEmphasis)
-                .foregroundStyle(.secondary)
-                .rotationEffect(.degrees(expanded == .memory ? 90 : 0))
-                .opacity(isInteractive ? 1 : 0.35)
-            Text(l10n.s.memoryPressure)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-            PressureIndicator(pressure: monitor.snapshot.memoryPressure)
-            Spacer()
-            let memoryValue = MonitorMemoryMetric.current.value(in: monitor.snapshot)
-            if let used = memoryValue, let total = monitor.snapshot.memoryTotal {
-                Text("\(formatMemory(used)) / \(formatMemory(total))")
-                    .font(DS.Font.panelFloorEmphasis)
-                    .monospacedDigit()
+    private func memoryStatWell(label: String, bytes: UInt64?, dotColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.micro) {
+            HStack(spacing: DS.Space.xxSmall) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 5, height: 5)
+                Text(label)
+                    .font(DS.Font.panelFloor)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
+            Text(bytes.map(formatMemory) ?? "-")
+                .font(DS.Font.panelFloorEmphasis)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .fill(PanelSurface.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.6)
+        )
     }
 
     private func subsectionLabel(_ text: String) -> some View {
@@ -613,6 +883,7 @@ struct SystemSection: View {
                                 .font(DS.Font.panelFloorEmphasis)
                                 .foregroundStyle(.secondary)
                                 .rotationEffect(.degrees(alertsExpanded ? 90 : 0))
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: alertsExpanded)
                             subsectionLabel(text.section)
                             Spacer(minLength: 0)
                         }
@@ -638,26 +909,36 @@ struct SystemSection: View {
 /// Thin capacity bar for CPU/GPU usage.
 struct UsageBar: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let fraction: Double
     var tint: Color? = nil
 
+    private var clampedFraction: Double {
+        guard fraction.isFinite else { return 0 }
+        return min(1, max(0, fraction))
+    }
+
     var body: some View {
         GeometryReader { proxy in
+            let fillWidth = clampedFraction > 0.005 ? max(4, proxy.size.width * clampedFraction) : 0
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(tint ?? barColor)
-                    .frame(width: max(3, proxy.size.width * min(1, fraction)))
+                if fillWidth > 0 {
+                    Capsule()
+                        .fill(tint ?? barColor)
+                        .frame(width: fillWidth)
+                }
             }
+            .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: clampedFraction)
         }
-        .frame(height: 5)
+        .frame(height: 4.5)
     }
 
     private var barColor: Color {
         switch fraction {
-        case ..<0.6: return .accentColor
-        case ..<0.85: return PanelMetricColor.yellow(for: colorScheme)
+        case ..<0.6: return PanelPalette.compute(for: colorScheme)
+        case ..<0.85: return PanelPalette.awakeActive(for: colorScheme)
         default: return PanelMetricColor.red(for: colorScheme)
         }
     }
@@ -671,24 +952,28 @@ struct PressureIndicator: View {
     let pressure: MemoryPressure
 
     var body: some View {
-        HStack(spacing: DS.Space.xSmall) {
+        HStack(spacing: DS.Space.xxSmall) {
             Circle()
                 .fill(color)
-                .frame(width: 7, height: 7)
-                .shadow(color: color.opacity(0.6), radius: 2)
+                .frame(width: 6, height: 6)
+                .shadow(color: color.opacity(0.55), radius: 2)
             Text(label)
                 .font(DS.Font.panelFloorEmphasis)
                 .foregroundStyle(color)
         }
-        .padding(.horizontal, DS.Space.small)
-        .padding(.vertical, DS.Space.xxSmall)
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, 2)
         .background(Capsule().fill(color.opacity(0.13)))
+        .overlay(
+            Capsule()
+                .strokeBorder(color.opacity(0.24), lineWidth: 0.5)
+        )
     }
 
     private var color: Color {
         switch pressure {
-        case .normal: return PanelMetricColor.green(for: colorScheme)
-        case .warning: return PanelMetricColor.yellow(for: colorScheme)
+        case .normal: return PanelPalette.memory(for: colorScheme)
+        case .warning: return PanelPalette.awakeActive(for: colorScheme)
         case .critical: return PanelMetricColor.red(for: colorScheme)
         case .unknown: return .secondary
         }

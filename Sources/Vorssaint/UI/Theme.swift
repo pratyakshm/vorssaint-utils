@@ -38,6 +38,11 @@ enum DS {
         /// Panel row titles and values (was 9-10.5).
         static let panelTitle = SwiftUI.Font.system(size: 12.5, weight: .semibold)
         static let panelBody = SwiftUI.Font.system(size: 12, weight: .regular)
+        /// Orbital telemetry hero, metric, and tab typography.
+        static let heroValue = SwiftUI.Font.system(size: 24, weight: .bold, design: .rounded)
+        static let metricValue = SwiftUI.Font.system(size: 18, weight: .semibold, design: .rounded)
+        static let metricCompact = SwiftUI.Font.system(size: 14, weight: .semibold, design: .rounded)
+        static let tabLabel = SwiftUI.Font.system(size: 11, weight: .medium)
         /// Smallest text allowed in panels and the command bar (was 8-9.5).
         static let panelFloor = SwiftUI.Font.system(size: 11, weight: .regular)
         static let panelFloorEmphasis = SwiftUI.Font.system(size: 11, weight: .semibold)
@@ -96,6 +101,8 @@ enum DS {
         static let barControl: CGFloat = 8
         static let menuPanel: CGFloat = 16
         static let menuRow: CGFloat = 6
+        static let tile: CGFloat = 11
+        static let pill: CGFloat = 8
     }
 
     enum Size {
@@ -130,31 +137,126 @@ enum Theme {
 
 enum PanelMetricColor {
     static func green(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.00, green: 0.44, blue: 0.18) : .green
+        scheme == .light
+            ? Color(red: 0x0A / 255, green: 0x7E / 255, blue: 0x4E / 255)
+            : Color(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255)
     }
 
     static func cyan(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.00, green: 0.43, blue: 0.54) : .cyan
+        scheme == .light
+            ? Color(red: 0x02 / 255, green: 0x78 / 255, blue: 0xB8 / 255)
+            : Color(red: 0x38 / 255, green: 0xBD / 255, blue: 0xF8 / 255)
     }
 
     static func mint(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.00, green: 0.44, blue: 0.40) : .mint
+        scheme == .light
+            ? Color(red: 0x0B / 255, green: 0x7D / 255, blue: 0x76 / 255)
+            : Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255)
     }
 
     static func yellow(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.56, green: 0.36, blue: 0.00) : .yellow
+        scheme == .light
+            ? Color(red: 0xB8 / 255, green: 0x62 / 255, blue: 0x00 / 255)
+            : Color(red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
     }
 
     static func red(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.68, green: 0.08, blue: 0.10) : .red
+        scheme == .light
+            ? Color(red: 0xC8 / 255, green: 0x1E / 255, blue: 0x2E / 255)
+            : Color(red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255)
     }
 
     static func orange(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.68, green: 0.30, blue: 0.00) : .orange
+        scheme == .light
+            ? Color(red: 0xC9 / 255, green: 0x4A / 255, blue: 0x12 / 255)
+            : Color(red: 0xFB / 255, green: 0x92 / 255, blue: 0x3C / 255)
     }
 
     static func pink(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color(red: 0.68, green: 0.06, blue: 0.34) : .pink
+        scheme == .light
+            ? Color(red: 0xBE / 255, green: 0x18 / 255, blue: 0x5D / 255)
+            : Color(red: 0xF4 / 255, green: 0x72 / 255, blue: 0xB6 / 255)
+    }
+}
+
+/// Orbital Telemetry accent palette calibrated for light porcelain and dark
+/// obsidian panel surfaces.
+enum PanelPalette {
+    static func compute(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x2B / 255, green: 0x5C / 255, blue: 0xE6 / 255)
+            : Color(red: 0x66 / 255, green: 0x9B / 255, blue: 0xFF / 255)
+    }
+
+    static func gpu(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x0B / 255, green: 0x82 / 255, blue: 0x96 / 255)
+            : Color(red: 0x32 / 255, green: 0xD4 / 255, blue: 0xEA / 255)
+    }
+
+    static func memory(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x0A / 255, green: 0x8A / 255, blue: 0x5F / 255)
+            : Color(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255)
+    }
+
+    static func awakeActive(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0xD9 / 255, green: 0x6B / 255, blue: 0x08 / 255)
+            : Color(red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
+    }
+
+    static func awakeIdle(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x55 / 255, green: 0x60 / 255, blue: 0x7A / 255)
+            : Color(red: 0x90 / 255, green: 0x9C / 255, blue: 0xB8 / 255)
+    }
+
+    static func powerSystem(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0xD9 / 255, green: 0x4E / 255, blue: 0x1F / 255)
+            : Color(red: 0xFB / 255, green: 0x92 / 255, blue: 0x3C / 255)
+    }
+
+    static func powerAdapter(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x24 / 255, green: 0x5C / 255, blue: 0xE0 / 255)
+            : Color(red: 0x60 / 255, green: 0xA5 / 255, blue: 0xFA / 255)
+    }
+
+    static func powerBattery(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x06 / 255, green: 0x86 / 255, blue: 0x5A / 255)
+            : Color(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255)
+    }
+
+    static func powerHealth(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0xCE / 255, green: 0x1D / 255, blue: 0x4E / 255)
+            : Color(red: 0xFB / 255, green: 0x71 / 255, blue: 0x85 / 255)
+    }
+
+    static func fan(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0x02 / 255, green: 0x80 / 255, blue: 0xC4 / 255)
+            : Color(red: 0x38 / 255, green: 0xBD / 255, blue: 0xF8 / 255)
+    }
+
+    static func thermal(celsius: Double, for scheme: ColorScheme) -> Color {
+        if celsius < 45 { return fan(for: scheme) }
+        if celsius < 62 { return memory(for: scheme) }
+        if celsius < 78 { return awakeActive(for: scheme) }
+        return PanelMetricColor.red(for: scheme)
+    }
+
+    static func sectionAccent(for section: PanelSectionID, scheme: ColorScheme) -> Color {
+        switch section {
+        case .system, .network: return compute(for: scheme)
+        case .keepAwake, .disk: return awakeActive(for: scheme)
+        case .power: return powerBattery(for: scheme)
+        case .fanControl: return fan(for: scheme)
+        default: return .accentColor
+        }
     }
 }
 
@@ -182,11 +284,33 @@ enum PanelSurface {
     }
 
     static func baseFill(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.white.opacity(0.68) : Color.black.opacity(0.42)
+        scheme == .light
+            ? Color(red: 0.96, green: 0.97, blue: 0.985).opacity(0.76)
+            : Color(red: 0.04, green: 0.05, blue: 0.08).opacity(0.54)
     }
 
     static func cardFill(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.white.opacity(0.38) : Color.white.opacity(0.075)
+        scheme == .light ? Color.white.opacity(0.74) : Color.white.opacity(0.075)
+    }
+
+    static func tileFill(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.045)
+            : Color.white.opacity(0.055)
+    }
+
+    static func tileBorder(for scheme: ColorScheme) -> Color {
+        scheme == .light ? Color.black.opacity(0.065) : Color.white.opacity(0.09)
+    }
+
+    static func cardShadow(for scheme: ColorScheme) -> Color {
+        scheme == .light ? Color.black.opacity(0.055) : Color.black.opacity(0.28)
+    }
+
+    static func reticleStroke(for scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0.08, green: 0.12, blue: 0.22).opacity(0.14)
+            : Color.white.opacity(0.18)
     }
 
     static func controlFill(for scheme: ColorScheme) -> Color {
@@ -284,16 +408,19 @@ private struct PanelCardModifier: ViewModifier {
         if notchPresentation {
             content.padding(padded ? DS.Space.card : 0).modifier(NotchControlSurface(cornerRadius: 18, interactive: interactive))
         } else {
-        content
-            .padding(padded ? DS.Space.medium : 0)
-            .background(
-                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                    .fill(PanelSurface.cardFill(for: colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-            )
+            let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+            content
+                .padding(padded ? DS.Space.medium : 0)
+                .background(shape.fill(PanelSurface.cardFill(for: colorScheme)))
+                .overlay(
+                    shape
+                        .strokeBorder(PanelSurface.rimHighlight(for: colorScheme), lineWidth: 0.7)
+                        .opacity(colorScheme == .light ? 0.65 : 0.45)
+                )
+                .overlay(
+                    shape.strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
+                )
+                .shadow(color: PanelSurface.cardShadow(for: colorScheme), radius: 5, x: 0, y: 2)
         }
     }
 }

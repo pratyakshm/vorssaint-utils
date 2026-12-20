@@ -199,6 +199,7 @@ private struct MenuBarPanelMiniature: View {
     let onSelect: (PanelSectionID) -> Void
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let width: CGFloat = 232
     private static let padding: CGFloat = 8
@@ -243,13 +244,10 @@ private struct MenuBarPanelMiniature: View {
     }
 
     private var panel: some View {
-        VStack(spacing: 8) {
-            BrandMark(width: 32, tint: colorScheme == .light ? Color(white: 0.03) : .white)
-                .frame(height: 18)
-                .accessibilityHidden(true)
+        VStack(spacing: DS.Space.xSmall) {
+            topBar
             tabStrip
             openTab
-            footer
         }
         .padding(Self.padding)
         .padding(.top, Self.arrowHeight)
@@ -266,61 +264,98 @@ private struct MenuBarPanelMiniature: View {
         }
     }
 
+    private var topBar: some View {
+        HStack(spacing: DS.Space.xSmall) {
+            BrandMark(width: 15, tint: colorScheme == .light ? Color(white: 0.03) : .white)
+                .accessibilityHidden(true)
+            if let active {
+                Text(active.title(l10n.s))
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: DS.Space.xxSmall)
+            HStack(spacing: 3) {
+                miniTopIcon("gearshape")
+                miniTopIcon("power")
+            }
+            .accessibilityHidden(true)
+        }
+        .frame(height: 18)
+    }
+
+    private func miniTopIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 8.5, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 16, height: 16)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(PanelSurface.tileFill(for: colorScheme))
+            )
+    }
+
     private var tabStrip: some View {
         HStack(spacing: 1) {
             ForEach(sections) { id in
                 let isActive = active == id
+                let accent = PanelPalette.sectionAccent(for: id, scheme: colorScheme)
                 Button {
                     onSelect(id)
                 } label: {
                     Image(systemName: id.symbolName)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 8.5, weight: .semibold))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 20)
-                        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .frame(height: 18)
+                        .contentShape(Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(isActive ? Color.accentColor : Color.secondary.opacity(0.86))
-                .background(isActive ? activeFill : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .foregroundStyle(isActive ? accent : Color.secondary.opacity(0.86))
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(isActive ? activeFill(for: accent) : Color.clear)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(isActive ? accent.opacity(0.35) : Color.clear, lineWidth: 0.6)
+                )
                 .help(id.title(l10n.s))
                 .accessibilityLabel(id.title(l10n.s))
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(PanelSurface.cardFill(for: colorScheme),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: active)
+        .padding(2.5)
+        .background(PanelSurface.tileFill(for: colorScheme),
+                    in: Capsule(style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
+            Capsule(style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
         }
     }
 
-    private var activeFill: Color {
-        colorScheme == .light ? Color.accentColor.opacity(0.13) : Color.accentColor.opacity(0.20)
+    private func activeFill(for accent: Color) -> Color {
+        accent.opacity(colorScheme == .light ? 0.14 : 0.22)
     }
 
     private var openTab: some View {
         let inner = Self.width - 2 * Self.padding - 2 * 8
-        return VStack(alignment: .leading, spacing: 7) {
-            if let active {
-                Text(active.title(l10n.s).uppercased())
-                    .font(.system(size: 8, weight: .semibold))
-                    .kerning(0.4)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+        let accent = active.map { PanelPalette.sectionAccent(for: $0, scheme: colorScheme) } ?? .accentColor
+        return VStack(alignment: .leading, spacing: 6) {
+            Capsule()
+                .fill(accent.opacity(colorScheme == .light ? 0.45 : 0.55))
+                .frame(width: inner * 0.36, height: 5)
             placeholderLine(width: inner)
-            placeholderLine(width: inner * 0.62)
-            placeholderLine(width: inner * 0.8)
+            placeholderLine(width: inner * 0.68)
+            placeholderLine(width: inner * 0.84)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
+        .padding(DS.Space.small)
         .background(PanelSurface.cardFill(for: colorScheme),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
                 .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
         }
         .accessibilityHidden(true)
@@ -330,28 +365,6 @@ private struct MenuBarPanelMiniature: View {
         Capsule()
             .fill(PanelSurface.controlFill(for: colorScheme))
             .frame(width: width, height: 5)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 6) {
-            footerPill("gearshape")
-            footerPill("power")
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func footerPill(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 8, weight: .medium))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 18)
-            .background(PanelSurface.cardFill(for: colorScheme),
-                        in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-            }
     }
 }
 

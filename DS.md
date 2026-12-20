@@ -15,6 +15,17 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Orbital Telemetry menu panel overhaul
+
+Done (`swiftc -typecheck` across `Sources/Vorssaint/**/*.swift` OK; `./build.sh --test-suite=metrics` 605 checks OK, `--test-suite=repository` 384 checks OK, `--test-suite=features` 2,129 checks OK):
+
+- **Design tokens & foundation (`UI/Theme.swift`, `UI/MenuPanel/PanelGraphics.swift`, `UI/MenuPanel/Sparkline.swift`):**
+  Added `DS.Font.heroValue`, `metricValue`, `metricCompact`, `tabLabel` and `DS.Radius.tile`, `pill`; added `PanelPalette` adaptive light porcelain / dark obsidian accents and `PanelSurface` tile/reticle/shadow tokens. Added `PanelGraphics.swift` (`RadialGaugeRing`, `HUDCornerReticle`, `ThermalPill`, `ThermalGradientBar`, `SegmentedCapacityBar`, `TactilePressStyle`, `PanelIconButton`, plus `NotchDecorativeClock`-backed `CALayer` `OrbitalCoreBeacon`, `PowerFlowDiagram`, and `TacticalStatusDot`). Upgraded `Sparkline` to a smooth single-`Canvas` oscilloscope curve with reticle guides and hover value scrubbing.
+- **Popover shell & Keep Awake (`UI/MenuPanel/MenuPanelView.swift`, `UI/MenuPanel/PanelLayout.swift`, `UI/MenuPanel/KeepAwakeEndTimePicker.swift`, `UI/KeepAwakeIconPicker.swift`, `UI/KeepAwakeAutomationView.swift`, `UI/Settings/PanelLayoutEditor.swift`):**
+  Widened popover to 356 pt, replaced the standalone logo header, duplicate section headers, and bulky bottom footer with one unified top bar (`PanelToolbarBridge`), live-beacon dock strip (`⌘1`–`⌘9` and two-finger swipe via `NotchSectionSwipeCatcher`), Orbital Keep Awake hero card, 2×4 duration pad grid, direct Lid Closed / Display Sleep tiles, collapsed Options drawer, and matching `MenuBarPanelMiniature`.
+- **System, Power, Fan Control & Metric Detail (`UI/MenuPanel/SystemSection.swift`, `UI/MenuPanel/CPUCoreMatrix.swift`, `UI/MenuPanel/MetricDetailView.swift`, `UI/MenuPanel/ProcessUsageRow.swift`, `UI/MenuPanel/PowerSection.swift`, `UI/MenuPanel/FanControlSection.swift`, `UI/MenuPanel/FanControlCurveEditor.swift`):**
+  Unified CPU/GPU hero instrument tiles with integrated thermal pills and inline drawers, segmented Memory bar + 3-column stat strip, compact bottom utility strip, color-coded CPU core groups, Power radial charge dial + live energy conduit diagram + peripheral grid, Fan Control `NotchDecorativeClock`-backed `FanTurbineDial` + RPM tachometer gauges + 3-up thermal tiles + manual speed presets + live curve temperature indicator, and radial gauge `MetricDetailView`.
+
 ### 2026-12-17 — sixth slice (used features, sidebar & remaining notch views)
 
 Done (`swiftc -parse` OK on all 50 modified files; builds and tests skipped

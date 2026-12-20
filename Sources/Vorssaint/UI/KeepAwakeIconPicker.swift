@@ -5,6 +5,7 @@ import SwiftUI
 
 struct KeepAwakeIconPicker: View {
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.menuBarIconSymbol) private var menuBarSymbol = ""
     @Binding var iconValue: String
     @Binding var tintValue: String
@@ -41,8 +42,14 @@ struct KeepAwakeIconPicker: View {
         .padding(compact ? DS.Space.small : 0)
         .background {
             if compact {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.secondary.opacity(0.055))
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .fill(PanelSurface.tileFill(for: colorScheme))
+            }
+        }
+        .overlay {
+            if compact {
+                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
             }
         }
     }
@@ -52,16 +59,20 @@ struct KeepAwakeIconPicker: View {
             Text(title)
                 .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.panelBody)
                 .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+            if !compact {
+                Spacer(minLength: DS.Space.small)
+                Text(value)
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
         }
     }
 
     private func iconButton(_ icon: KeepAwakeActiveIcon) -> some View {
         let selected = icon == selectedIcon
+        let activeTint = PanelPalette.awakeActive(for: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
         return Button {
             iconValue = icon.rawValue
         } label: {
@@ -71,31 +82,32 @@ struct KeepAwakeIconPicker: View {
                         .renderingMode(selectedTint == .none ? .template : .original)
                         .resizable()
                         .scaledToFit()
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(selected ? activeTint : .primary)
                 } else {
                     Image(systemName: "circle.fill")
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(selected ? activeTint : .primary)
                 }
             }
-            .frame(maxWidth: 21, maxHeight: compact ? 14 : 16)
+            .frame(maxWidth: 21, maxHeight: compact ? 15 : 16)
             .frame(maxWidth: .infinity)
-            .frame(height: compact ? 29 : 35)
+            .frame(height: compact ? 32 : 36)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.14)
-                                   : Color.secondary.opacity(0.06))
+                shape.fill(selected
+                    ? activeTint.opacity(colorScheme == .light ? 0.14 : 0.20)
+                    : PanelSurface.tileFill(for: colorScheme))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.75)
-                                           : Color.secondary.opacity(0.13),
-                                  lineWidth: selected ? 1.2 : 1)
+                shape.strokeBorder(
+                    selected ? activeTint.opacity(0.75) : PanelSurface.tileBorder(for: colorScheme),
+                    lineWidth: selected ? 1.2 : 0.7
+                )
             )
-            .contentShape(Rectangle())
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressStyle())
         .help(title(icon))
         .accessibilityLabel(title(icon))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// The Vorssaint choice draws whatever the menu bar shows, which can be a
@@ -109,6 +121,8 @@ struct KeepAwakeIconPicker: View {
 
     private func tintButton(_ tint: KeepAwakeIconTint) -> some View {
         let selected = tint == selectedTint
+        let activeTint = tintColor(tint) ?? PanelPalette.awakeActive(for: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
         return Button {
             tintValue = tint.rawValue
         } label: {
@@ -116,11 +130,15 @@ struct KeepAwakeIconPicker: View {
                 if let color = tintColor(tint) {
                     Circle()
                         .fill(color)
-                        .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                        )
+                        .frame(width: compact ? 14 : 16, height: compact ? 14 : 16)
                 } else {
                     Circle()
                         .strokeBorder(Color.secondary, lineWidth: 1.2)
-                        .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
+                        .frame(width: compact ? 14 : 16, height: compact ? 14 : 16)
                     // "slash" is not a symbol the system has, so the bar
                     // across the circle was never drawn: the choice for no
                     // icon showed an empty ring.
@@ -130,21 +148,24 @@ struct KeepAwakeIconPicker: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: compact ? 24 : 28)
+            .frame(height: compact ? 26 : 30)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.12) : Color.clear)
+                shape.fill(selected
+                    ? activeTint.opacity(colorScheme == .light ? 0.14 : 0.20)
+                    : PanelSurface.tileFill(for: colorScheme))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.7) : Color.clear,
-                                  lineWidth: 1.1)
+                shape.strokeBorder(
+                    selected ? activeTint.opacity(0.75) : PanelSurface.tileBorder(for: colorScheme),
+                    lineWidth: selected ? 1.2 : 0.7
+                )
             )
-            .contentShape(Rectangle())
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressStyle())
         .help(tint.title(l10n.s))
         .accessibilityLabel(tint.title(l10n.s))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func tintColor(_ tint: KeepAwakeIconTint) -> Color? {

@@ -120,6 +120,7 @@ extension MenuBarMetric {
 
 struct ActivityMonitorButton: View {
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
@@ -140,7 +141,7 @@ struct ActivityMonitorButton: View {
         .onHover { isHovered = $0 }
         .help(l10n.s.monitorOpenActivityMonitor)
         .accessibilityLabel(l10n.s.monitorOpenActivityMonitor)
-        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
     }
 }
 
@@ -149,6 +150,7 @@ struct MetricDetailView: View {
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var speed = SpeedTest.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
     @AppStorage(DefaultsKey.networkSpeedUnit) private var speedUnit = NetworkSpeedUnit.bytes
@@ -196,25 +198,125 @@ struct MetricDetailView: View {
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Space.rowTitleGap) {
-                Image(systemName: kind.symbolName)
-                    .font(DS.Font.cardTitle)
-                    .foregroundStyle(summaryColor)
-                    .frame(width: 18)
-                VStack(alignment: .leading, spacing: DS.Space.rowTextStack) {
-                    Text(primaryValue)
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                    Text(secondaryValue)
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+            if let fraction = summaryFraction {
+                HStack(alignment: .center, spacing: DS.Space.medium) {
+                    RadialGaugeRing(fraction: fraction,
+                                    color: summaryColor,
+                                    size: 68,
+                                    centerValue: primaryValue)
+                    VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+                        Text(kind.title(l10n.s))
+                            .font(DS.Font.cardTitle)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        summaryStatusView
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+            } else {
+                HStack(alignment: .center, spacing: DS.Space.medium) {
+                    ZStack {
+                        Circle()
+                            .fill(summaryColor.opacity(0.14))
+                        Circle()
+                            .strokeBorder(summaryColor.opacity(0.28), lineWidth: 0.75)
+                        Image(systemName: kind.symbolName)
+                            .font(DS.Font.metricValue)
+                            .foregroundStyle(summaryColor)
+                    }
+                    .frame(width: 46, height: 46)
+                    VStack(alignment: .leading, spacing: DS.Space.micro) {
+                        Text(kind.title(l10n.s))
+                            .font(DS.Font.panelFloorEmphasis)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Text(primaryValue)
+                            .font(DS.Font.heroValue)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: primaryValue)
+                        Text(secondaryValue)
+                            .font(DS.Font.panelFloorEmphasis)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
             }
             graph
         }
         .panelCard()
+        .overlay {
+            HUDCornerReticle(color: summaryColor.opacity(0.28), length: 7, inset: 5, lineWidth: 1)
+        }
+    }
+
+    private var summaryFraction: Double? {
+        let snapshot = monitor.snapshot
+        switch kind {
+        case .cpu:
+            return snapshot.cpuUsage ?? 0
+        case .gpu:
+            return snapshot.gpuUsage ?? 0
+        case .memory:
+            let memoryValue = MonitorMemoryMetric.current.value(in: snapshot)
+            guard let used = memoryValue, let total = snapshot.memoryTotal, total > 0 else { return 0 }
+            return Double(used) / Double(total)
+        case .disk:
+            return primaryDisk(from: snapshot.disk)?.usedFraction ?? 0
+        case .battery:
+            if PowerSampler.hasInternalBattery {
+                return snapshot.power?.chargePercent.map { Double($0) / 100.0 } ?? 0
+            }
+            return PeripheralBatterySupport.sorted(snapshot.peripheralBatteries).first
+                .map { Double($0.percent) / 100.0 } ?? 0
+        case .network, .power, .fan, .connectedDevices:
+            return nil
+        }
+    }
+
+    @ViewBuilder
+    private var summaryStatusView: some View {
+        let snapshot = monitor.snapshot
+        switch kind {
+        case .cpu:
+            if let temp = snapshot.cpuTemperature {
+                ThermalPill(celsius: temp, formatted: formatTemperature(temp), compact: false)
+            } else {
+                Text(secondaryValue)
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
+            }
+        case .gpu:
+            if let temp = snapshot.gpuTemperature {
+                ThermalPill(celsius: temp, formatted: formatTemperature(temp), compact: false)
+            } else {
+                Text(secondaryValue)
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
+            }
+        case .memory:
+            PressureIndicator(pressure: snapshot.memoryPressure)
+            Text(secondaryValue)
+                .font(DS.Font.panelFloorEmphasis)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        case .battery:
+            Text(secondaryValue)
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            if PowerSampler.hasInternalBattery, let temp = snapshot.batteryTemperature {
+                ThermalPill(celsius: temp, formatted: formatTemperature(temp), compact: true)
+            }
+        default:
+            Text(secondaryValue)
+                .font(DS.Font.panelFloorEmphasis)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
     }
 
     @ViewBuilder
@@ -238,7 +340,8 @@ struct MetricDetailView: View {
         case .power:
             let peak = MetricFormat.graphCeiling(monitor.snapshot.systemPowerHistory.max() ?? 0, unitStep: 1000)
             historyGraph(monitor.snapshot.systemPowerHistory, color: summaryColor, maxValue: peak,
-                         ceilingLabel: MetricFormat.watts(peak))
+                         ceilingLabel: MetricFormat.watts(peak),
+                         formatValue: { MetricFormat.watts($0) })
         case .fan, .connectedDevices:
             EmptyView()
         }
@@ -246,12 +349,14 @@ struct MetricDetailView: View {
 
     @ViewBuilder
     private func historyGraph(_ values: [Double], color: Color, maxValue: Double = 1,
-                              ceilingLabel: String = MetricFormat.percent(1)) -> some View {
+                              ceilingLabel: String = MetricFormat.percent(1),
+                              formatValue: @escaping (Double) -> String = { MetricFormat.percent($0) }) -> some View {
         if values.count >= 2 {
             Sparkline(values: values,
                       color: color,
                       maxValue: maxValue,
-                      showsZeroBaseline: true)
+                      showsZeroBaseline: true,
+                      formatValue: formatValue)
                 .frame(height: 38)
                 .graphCeilingLabel(ceilingLabel)
         }
@@ -266,9 +371,13 @@ struct MetricDetailView: View {
             let peak = MetricFormat.networkGraphCeiling(max(down.max() ?? 0, up.max() ?? 0, 1),
                                                         inBits: inBits)
             ZStack {
-                Sparkline(values: down, color: .accentColor, maxValue: peak, showsZeroBaseline: true)
+                Sparkline(values: down,
+                          color: PanelPalette.compute(for: colorScheme),
+                          maxValue: peak,
+                          showsZeroBaseline: true,
+                          formatValue: { MetricFormat.networkRate($0, inBits: inBits) })
                 Sparkline(values: up,
-                          color: PanelMetricColor.green(for: colorScheme),
+                          color: PanelPalette.memory(for: colorScheme),
                           maxValue: peak,
                           fillOpacity: 0.08)
             }
@@ -284,9 +393,13 @@ struct MetricDetailView: View {
         if read.count >= 2 || write.count >= 2 {
             let peak = MetricFormat.graphCeiling(max(read.max() ?? 0, write.max() ?? 0, 1), unitStep: 1024)
             ZStack {
-                Sparkline(values: read, color: summaryColor, maxValue: peak, showsZeroBaseline: true)
+                Sparkline(values: read,
+                          color: summaryColor,
+                          maxValue: peak,
+                          showsZeroBaseline: true,
+                          formatValue: { MetricFormat.bytesPerSec($0) })
                 Sparkline(values: write,
-                          color: PanelMetricColor.pink(for: colorScheme),
+                          color: PanelPalette.powerHealth(for: colorScheme),
                           maxValue: peak,
                           fillOpacity: 0.08)
             }
@@ -296,12 +409,50 @@ struct MetricDetailView: View {
     }
 
     private var detailCard: some View {
-        VStack(alignment: .leading, spacing: DS.Space.rowTitleGap) {
-            ForEach(detailRows) { row in
-                detailRow(row)
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            ForEach(detailGroups) { group in
+                switch group {
+                case .tiles(_, let rows):
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: DS.Space.small),
+                            GridItem(.flexible(), spacing: DS.Space.small),
+                        ],
+                        spacing: DS.Space.small
+                    ) {
+                        ForEach(rows) { row in
+                            detailTile(row)
+                        }
+                    }
+                case .fullWidth(let row):
+                    detailRow(row)
+                }
             }
         }
         .panelCard()
+    }
+
+    private var detailGroups: [MetricDetailGroup] {
+        var groups: [MetricDetailGroup] = []
+        var pendingTiles: [MetricDetailRow] = []
+
+        func flushTiles() {
+            guard !pendingTiles.isEmpty else { return }
+            let id = pendingTiles.map(\.id).joined(separator: "|")
+            groups.append(.tiles(id: id, rows: pendingTiles))
+            pendingTiles.removeAll()
+        }
+
+        for item in detailRows {
+            if item.isFullWidth {
+                flushTiles()
+                groups.append(.fullWidth(item))
+            } else {
+                pendingTiles.append(item)
+            }
+        }
+        flushTiles()
+        return groups
     }
 
     private var speedTestCard: some View {
@@ -404,11 +555,11 @@ struct MetricDetailView: View {
                     snapshot.netDownBytesPerSec.map { MetricFormat.networkRate($0) } ?? l10n.s.networkMeasuring),
                 row(l10n.s.networkUpload,
                     snapshot.netUpBytesPerSec.map { MetricFormat.networkRate($0) } ?? l10n.s.networkMeasuring),
-                row(l10n.s.networkThisSession, sessionNetworkText(snapshot)),
+                row(l10n.s.networkThisSession, sessionNetworkText(snapshot), isFullWidth: true),
             ]
         case .disk:
             guard let disk = primaryDisk(from: snapshot.disk) else {
-                return [row(l10n.s.diskSection, l10n.s.diskNoDisks)]
+                return [row(l10n.s.diskSection, l10n.s.diskNoDisks, isFullWidth: true)]
             }
             let activity = diskActivity(from: snapshot.disk)
             var rows: [MetricDetailRow] = [
@@ -438,10 +589,11 @@ struct MetricDetailView: View {
             if snapshot.peripheralBatteries.isEmpty {
                 rows.append(row(l10n.s.monitorShowPeripheralBattery,
                                 l10n.s.peripheralBatteryNoDevices,
-                                wrapsValue: true))
+                                wrapsValue: true,
+                                isFullWidth: true))
             } else {
                 for device in PeripheralBatterySupport.sorted(snapshot.peripheralBatteries).prefix(5) {
-                    rows.append(row(device.name, "\(device.percent)%"))
+                    rows.append(row(device.name, "\(device.percent)%", isFullWidth: true))
                 }
             }
             return rows
@@ -465,7 +617,7 @@ struct MetricDetailView: View {
         case .fan:
             let strings = FeatureStrings.fanControl(l10n.language)
             guard !snapshot.fanSpeeds.isEmpty else {
-                return [row(strings.menuBarTitle, l10n.s.monitorUnavailable)]
+                return [row(strings.menuBarTitle, l10n.s.monitorUnavailable, isFullWidth: true)]
             }
             return snapshot.fanSpeeds.enumerated().map { index, rpm in
                 row(String(format: strings.fanNameFormat, index + 1),
@@ -474,13 +626,14 @@ struct MetricDetailView: View {
         case .connectedDevices:
             let strings = FeatureStrings.connectedDevices(l10n.language)
             guard !snapshot.connectedDevices.isEmpty else {
-                return [row(strings.noDevices, "")]
+                return [row(strings.noDevices, "", isFullWidth: true)]
             }
             return snapshot.connectedDevices.map { device in
                 row(id: device.id,
                     device.name.isEmpty ? strings.unnamedDevice : device.name,
                     device.vendorName ?? "",
-                    symbolName: "cable.connector")
+                    symbolName: "cable.connector",
+                    isFullWidth: true)
             }
         }
     }
@@ -559,19 +712,19 @@ struct MetricDetailView: View {
     private var summaryColor: Color {
         switch kind {
         case .cpu, .network:
-            return .accentColor
+            return PanelPalette.compute(for: colorScheme)
         case .gpu:
-            return PanelMetricColor.cyan(for: colorScheme)
+            return PanelPalette.gpu(for: colorScheme)
         case .memory:
-            return PanelMetricColor.mint(for: colorScheme)
+            return PanelPalette.memory(for: colorScheme)
         case .disk:
-            return PanelMetricColor.yellow(for: colorScheme)
+            return PanelPalette.awakeActive(for: colorScheme)
         case .battery:
-            return PanelMetricColor.green(for: colorScheme)
+            return PanelPalette.powerBattery(for: colorScheme)
         case .power:
-            return PanelMetricColor.orange(for: colorScheme)
+            return PanelPalette.powerSystem(for: colorScheme)
         case .fan, .connectedDevices:
-            return PanelMetricColor.cyan(for: colorScheme)
+            return PanelPalette.fan(for: colorScheme)
         }
     }
 
@@ -589,6 +742,33 @@ struct MetricDetailView: View {
         case .network: return l10n.s.networkApps
         default: return l10n.s.usageSection
         }
+    }
+
+    private func detailTile(_ row: MetricDetailRow) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.micro) {
+            Text(row.title)
+                .font(DS.Font.panelFloor)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Text(row.value)
+                .font(DS.Font.metricCompact)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DS.Space.small)
+        .padding(.vertical, DS.Space.xSmall)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .fill(PanelSurface.tileFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
+        )
     }
 
     @ViewBuilder
@@ -609,7 +789,7 @@ struct MetricDetailView: View {
                 if let symbolName = row.symbolName {
                     Image(systemName: symbolName)
                         .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(summaryColor)
                         .frame(width: 14)
                 }
                 Text(row.title)
@@ -637,13 +817,15 @@ struct MetricDetailView: View {
                      _ value: String,
                      showsPressure: Bool = false,
                      wrapsValue: Bool = false,
-                     symbolName: String? = nil) -> MetricDetailRow {
+                     symbolName: String? = nil,
+                     isFullWidth: Bool = false) -> MetricDetailRow {
         MetricDetailRow(id: id ?? title,
                         title: title,
                         value: value,
                         showsPressure: showsPressure,
                         wrapsValue: wrapsValue,
-                        symbolName: symbolName)
+                        symbolName: symbolName,
+                        isFullWidth: isFullWidth || showsPressure || wrapsValue || symbolName != nil)
     }
 
     private func refreshProcessRows(force: Bool, delay: TimeInterval = 0) {
@@ -818,4 +1000,17 @@ private struct MetricDetailRow: Identifiable {
     var showsPressure = false
     var wrapsValue = false
     var symbolName: String?
+    var isFullWidth = false
+}
+
+private enum MetricDetailGroup: Identifiable {
+    case tiles(id: String, rows: [MetricDetailRow])
+    case fullWidth(MetricDetailRow)
+
+    var id: String {
+        switch self {
+        case .tiles(let id, _): return id
+        case .fullWidth(let row): return "full:\(row.id)"
+        }
+    }
 }

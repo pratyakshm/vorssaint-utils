@@ -4,6 +4,58 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct PanelChromeHostsHeaderKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var panelChromeHostsHeader: Bool {
+        get { self[PanelChromeHostsHeaderKey.self] }
+        set { self[PanelChromeHostsHeaderKey.self] = newValue }
+    }
+}
+
+/// Bridges the active `PanelSection`'s editing capability into the panel's
+/// unified top bar so the section does not repeat a separate header row.
+final class PanelToolbarBridge: ObservableObject {
+    static let shared = PanelToolbarBridge()
+
+    @Published var sectionID: PanelSectionID?
+    @Published var supportsEditing = false
+    @Published var editButtonVisible = false
+    @Published var isEditing = false
+    var resetAction: (() -> Void)?
+
+    private init() {}
+
+    func register(section: PanelSectionID,
+                  supportsEditing: Bool,
+                  editButtonVisible: Bool,
+                  resetAction: (() -> Void)?) {
+        DispatchQueue.main.async {
+            let didSwitch = self.sectionID != section
+            if didSwitch { self.sectionID = section }
+            if self.supportsEditing != supportsEditing { self.supportsEditing = supportsEditing }
+            if self.editButtonVisible != editButtonVisible { self.editButtonVisible = editButtonVisible }
+            self.resetAction = resetAction
+            if (didSwitch || !supportsEditing || !editButtonVisible), self.isEditing {
+                self.isEditing = false
+            }
+        }
+    }
+
+    func clear(section: PanelSectionID) {
+        DispatchQueue.main.async {
+            guard self.sectionID == section else { return }
+            self.sectionID = nil
+            self.supportsEditing = false
+            self.editButtonVisible = false
+            self.isEditing = false
+            self.resetAction = nil
+        }
+    }
+}
+
 protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue == String {}
 
 /// The major, user-customizable sections of the menu panel. Raw values are the
@@ -200,6 +252,8 @@ enum PanelLayout {
 /// the panel uses this so they all collapse and reorder consistently.
 struct PanelSection<Content: View>: View {
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var toolbarBridge = PanelToolbarBridge.shared
+    @Environment(\.panelChromeHostsHeader) private var chromeHostsHeader
     private let id: PanelSectionID
     private let title: String
     private let collapsible: Bool
@@ -239,12 +293,53 @@ struct PanelSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
-            header
+            if !usesChromeHeader {
+                header
+            }
 
             if !collapsible || !collapsed {
-                content(isEditing)
+                content(effectiveEditing)
             }
         }
+        .onAppear { syncToolbarRegistration() }
+        .onChange(of: editButtonVisible) { _, _ in syncToolbarRegistration() }
+        .onChange(of: id) { oldID, _ in
+            if usesChromeHeader {
+                toolbarBridge.clear(section: oldID)
+            }
+            syncToolbarRegistration()
+        }
+        .onChange(of: chromeHostsHeader) { _, hosts in
+            if hosts && !collapsible {
+                syncToolbarRegistration()
+            } else {
+                toolbarBridge.clear(section: id)
+            }
+        }
+        .onDisappear {
+            if usesChromeHeader {
+                toolbarBridge.clear(section: id)
+            }
+        }
+    }
+
+    private var usesChromeHeader: Bool {
+        !collapsible && chromeHostsHeader
+    }
+
+    private var effectiveEditing: Bool {
+        supportsEditing && editButtonVisible
+            && (usesChromeHeader
+                ? (toolbarBridge.sectionID == id && toolbarBridge.isEditing)
+                : editing)
+    }
+
+    private func syncToolbarRegistration() {
+        guard usesChromeHeader else { return }
+        toolbarBridge.register(section: id,
+                               supportsEditing: supportsEditing,
+                               editButtonVisible: editButtonVisible,
+                               resetAction: resetAction)
     }
 
     private var header: some View {
@@ -293,18 +388,18 @@ struct PanelSection<Content: View>: View {
                     .labelStyle(.titleAndIcon)
                     .padding(.horizontal, DS.Space.small)
                     .frame(height: 24)
-                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous))
             } else {
                 Image(systemName: "slider.horizontal.3")
                     .font(DS.Font.panelFloorEmphasis)
                     .frame(width: 22, height: 18)
-                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.thumbnail, style: .continuous))
             }
         }
         .buttonStyle(.plain)
         .foregroundStyle(isEditing ? Color.white : Color.secondary)
         .background(
-            RoundedRectangle(cornerRadius: isEditing ? 8 : 6, style: .continuous)
+            RoundedRectangle(cornerRadius: isEditing ? DS.Radius.pill : DS.Radius.thumbnail, style: .continuous)
                 .fill(isEditing ? Color.accentColor : Color.clear)
         )
         .help(isEditing ? l10n.s.uninstallerDoneTitle : l10n.s.menuEdit)
@@ -317,18 +412,18 @@ struct PanelSection<Content: View>: View {
             Image(systemName: "arrow.counterclockwise")
                 .font(DS.Font.panelFloorEmphasis)
                 .frame(width: 22, height: 22)
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: DS.Radius.thumbnail, style: .continuous))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.thumbnail, style: .continuous)
                 .fill(Color.primary.opacity(0.07))
         )
         .help(l10n.s.mixerOutputDefault)
     }
 
-    private var isEditing: Bool { supportsEditing && editButtonVisible && editing }
+    private var isEditing: Bool { effectiveEditing }
 
     private func toggleEditing() {
         if collapsed {

@@ -72,7 +72,13 @@ struct MenuPanelView: View {
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @ObservedObject private var features = FeatureRuntime.shared
+    @ObservedObject private var awake = KeepAwakeManager.shared
+    @ObservedObject private var fanControl = FanControlService.shared
+    @ObservedObject private var monitor = SystemMonitor.shared
+    @ObservedObject private var toolbarBridge = PanelToolbarBridge.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabNamespace
     @AppStorage(DefaultsKey.monitorShowMixer) private var showMixer = true
     @AppStorage(DefaultsKey.monitorShowSystem) private var showSystem = true
     @AppStorage(DefaultsKey.monitorShowNetwork) private var showNetwork = true
@@ -92,7 +98,12 @@ struct MenuPanelView: View {
     @State private var updateBannerHeight: CGFloat = 0
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
+    @State private var sectionSwipeOffset: CGFloat = 0
     @FocusState private var focusedSection: PanelSectionID?
+
+    private static let panelWidth: CGFloat = 356
+    private static let panelPadding: CGFloat = 14
+    private static let innerWidth: CGFloat = 328
 
     /// Cap the panel to the usable screen height so it never overflows the menu
     /// bar; taller content scrolls inside. Measured against the display the
@@ -143,6 +154,22 @@ struct MenuPanelView: View {
         }
         .onChange(of: focusedSection) { _, section in
             if let section { selectedSection = section }
+        }
+        .onChange(of: selectedSection) { _, _ in
+            toolbarBridge.isEditing = false
+        }
+        .onChange(of: activeSection) { _, _ in
+            toolbarBridge.isEditing = false
+        }
+        .onChange(of: selectedMetric) { _, metric in
+            if metric != nil {
+                toolbarBridge.isEditing = false
+            }
+        }
+        .onChange(of: canSwipeSections) { _, enabled in
+            if !enabled {
+                sectionSwipeOffset = 0
+            }
         }
     }
 
@@ -206,46 +233,65 @@ struct MenuPanelView: View {
     }
 
     private var navigablePanel: some View {
-        VStack(alignment: .leading, spacing: DS.Space.medium) {
-            UpdateBanner()
-                .reportHeight($updateBannerHeight)
-            header
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            if updates.state.showsMenuPanelBanner {
+                UpdateBanner()
+                    .reportHeight($updateBannerHeight)
+            }
+            panelTopBar(metric: nil)
             sectionNavigation
 
-            OverlayScrollView(measuredHeight: $navigableContentHeight) {
-                VStack(alignment: .leading, spacing: DS.Space.medium) {
-                    section(for: activeSection, collapsible: false)
+            ZStack {
+                OverlayScrollView(measuredHeight: $navigableContentHeight) {
+                    VStack(alignment: .leading, spacing: DS.Space.medium) {
+                        section(for: activeSection, collapsible: false)
+                    }
+                    .frame(width: Self.innerWidth)
+                    .environment(\.panelChromeHostsHeader, true)
                 }
-                .frame(width: 308)
+                .frame(width: Self.innerWidth, height: navigableScrollHeight)
+                .offset(x: canSwipeSections && !reduceMotion ? sectionSwipeOffset : 0)
+                .opacity(canSwipeSections && !reduceMotion
+                    ? 1 - min(0.25, abs(sectionSwipeOffset) / max(1, Self.innerWidth) * 0.6)
+                    : 1)
             }
-            .frame(width: 308, height: navigableScrollHeight)
-
-            footer
+            .frame(width: Self.innerWidth, height: navigableScrollHeight)
+            .clipped()
+            .overlay {
+                NotchSectionSwipeCatcher(
+                    enabled: canSwipeSections,
+                    takesOnlyScrolls: true,
+                    onChanged: { swipeChanged($0) },
+                    onCommit: { swipeCommitted($0) },
+                    onCancelled: { swipeCancelled() }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
-        .padding(DS.Space.medium)
-        .frame(width: 332, height: navigablePanelHeight)
+        .padding(Self.panelPadding)
+        .frame(width: Self.panelWidth, height: navigablePanelHeight)
+        .background(sectionShortcutButtons)
         .panelGlassSurface()
     }
 
     private var metricPanel: some View {
-        VStack(alignment: .leading, spacing: DS.Space.medium) {
-            UpdateBanner()
-                .reportHeight($updateBannerHeight)
-            header
-
-            if let selectedMetric {
-                metricNavigationHeader(selectedMetric)
-                OverlayScrollView(measuredHeight: $metricContentHeight) {
-                    MetricDetailView(kind: selectedMetric)
-                        .frame(width: 308)
-                }
-                .frame(width: 308, height: metricScrollHeight)
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            if updates.state.showsMenuPanelBanner {
+                UpdateBanner()
+                    .reportHeight($updateBannerHeight)
             }
 
-            footer
+            if let selectedMetric {
+                panelTopBar(metric: selectedMetric)
+                OverlayScrollView(measuredHeight: $metricContentHeight) {
+                    MetricDetailView(kind: selectedMetric)
+                        .frame(width: Self.innerWidth)
+                }
+                .frame(width: Self.innerWidth, height: metricScrollHeight)
+            }
         }
-        .padding(DS.Space.medium)
-        .frame(width: 332, height: metricPanelHeight)
+        .padding(Self.panelPadding)
+        .frame(width: Self.panelWidth, height: metricPanelHeight)
         .panelGlassSurface()
     }
 
@@ -277,23 +323,31 @@ struct MenuPanelView: View {
 
     private var metricScrollHeight: CGFloat {
         let measured = metricContentHeight == 0 ? estimatedMetricContentHeight : metricContentHeight
-        return min(measured, max(80, maxHeight - navigableChromeHeight))
+        return min(measured, max(80, maxHeight - metricChromeHeight))
     }
 
     private var metricPanelHeight: CGFloat {
-        min(maxHeight, max(220, metricScrollHeight + navigableChromeHeight))
+        min(maxHeight, max(220, metricScrollHeight + metricChromeHeight))
     }
 
     private var navigableChromeHeight: CGFloat {
         let bannerHeight = updates.state.showsMenuPanelBanner
-            ? (max(updateBannerHeight, 48) + 12)
+            ? (max(updateBannerHeight, 48) + DS.Space.small)
             : 0
-        return 180 + bannerHeight
+        let dockHeight: CGFloat = (notchSize == nil && visibleSections.count <= 4) ? 40 : 36
+        return 74 + dockHeight + bannerHeight
+    }
+
+    private var metricChromeHeight: CGFloat {
+        let bannerHeight = updates.state.showsMenuPanelBanner
+            ? (max(updateBannerHeight, 48) + DS.Space.small)
+            : 0
+        return 66 + bannerHeight
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
         switch activeSection {
-        case .keepAwake: return 250
+        case .keepAwake: return 276
         case .brightness: return 140
         case .mixer: return 250
         case .system: return 460
@@ -370,47 +424,299 @@ struct MenuPanelView: View {
     }
 
     private var sectionNavigation: some View {
-        HStack(spacing: DS.Space.micro) {
+        let dockScheme: ColorScheme = notchSize != nil ? .dark : colorScheme
+        let showsLabels = visibleSections.count <= 4
+        let stackedLabels = showsLabels && notchSize == nil
+        let pillHeight: CGFloat = stackedLabels ? 34 : 30
+
+        return HStack(spacing: DS.Space.micro) {
             ForEach(visibleSections) { id in
                 let isActive = activeSection == id
+                let activeTint = tabAccent(for: id, scheme: dockScheme)
+                let beacon = tabStatusBeacon(for: id, scheme: dockScheme)
+
                 Button {
+                    toolbarBridge.isEditing = false
                     selectedSection = id
                     focusedSection = id
                 } label: {
-                    Image(systemName: id.symbolName)
-                        .font(DS.Font.rowIcon)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 30)
-                        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous))
+                    Group {
+                        if stackedLabels {
+                            VStack(spacing: 1) {
+                                Image(systemName: id.symbolName)
+                                    .font(DS.Font.rowIcon)
+                                Text(id.title(l10n.s))
+                                    .font(DS.Font.tabLabel)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .padding(.horizontal, DS.Space.xxSmall)
+                        } else if showsLabels {
+                            HStack(spacing: DS.Space.xxSmall) {
+                                Image(systemName: id.symbolName)
+                                    .font(DS.Font.rowIcon)
+                                Text(id.title(l10n.s))
+                                    .font(DS.Font.tabLabel)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .padding(.horizontal, DS.Space.xSmall)
+                        } else {
+                            Image(systemName: id.symbolName)
+                                .font(DS.Font.rowIcon)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: pillHeight)
+                    .overlay(alignment: .topTrailing) {
+                        if let beacon {
+                            TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
+                                .padding(.top, 4)
+                                .padding(.trailing, 5)
+                        }
+                    }
+                    .contentShape(Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactilePressStyle(scale: 0.96))
                 .focused($focusedSection, equals: id)
-                .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.secondary.opacity(0.86))
-                .background(
-                    RoundedRectangle(cornerRadius: DS.Radius.barControl, style: .continuous)
-                        .fill(isActive ? navigationActiveFill : Color.clear)
-                )
+                .foregroundStyle(isActive ? activeTint : Color.secondary.opacity(0.86))
+                .background {
+                    if isActive {
+                        Capsule(style: .continuous)
+                            .fill(activeTint.opacity(dockScheme == .light ? 0.14 : 0.22))
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(activeTint.opacity(dockScheme == .light ? 0.30 : 0.38),
+                                                  lineWidth: 0.7)
+                            )
+                            .matchedGeometryEffect(id: "activeTab", in: tabNamespace)
+                    }
+                }
                 .help(id.title(l10n.s))
-                // Icon-only tabs: VoiceOver reads the section name, not the
-                // symbol's, and hears which one is showing.
+                // VoiceOver reads the section name, not the symbol's, and
+                // hears which one is showing.
                 .accessibilityLabel(id.title(l10n.s))
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .padding(DS.Space.xxSmall)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: activeSection)
+        .padding(3)
+        .frame(height: pillHeight + 6)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
+            Capsule(style: .continuous)
+                .fill(notchSize != nil ? Color.black : PanelSurface.tileFill(for: dockScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
+            Capsule(style: .continuous)
+                .strokeBorder(PanelSurface.tileBorder(for: dockScheme), lineWidth: 0.7)
         )
     }
 
-    private var navigationActiveFill: Color {
-        if notchSize != nil { return .black }
-        return colorScheme == .light ? Color.accentColor.opacity(0.13) : Color.accentColor.opacity(0.20)
+    private func tabAccent(for id: PanelSectionID, scheme: ColorScheme) -> Color {
+        if id == .keepAwake {
+            return awake.isActive
+                ? PanelPalette.awakeActive(for: scheme)
+                : PanelPalette.awakeIdle(for: scheme)
+        }
+        return PanelPalette.sectionAccent(for: id, scheme: scheme)
+    }
+
+    private func tabStatusBeacon(for id: PanelSectionID, scheme: ColorScheme) -> (color: Color, pulsing: Bool)? {
+        switch id {
+        case .keepAwake:
+            guard awake.isActive else { return nil }
+            return (PanelPalette.awakeActive(for: scheme), true)
+        case .fanControl:
+            guard fanControl.snapshot.isCooling else { return nil }
+            return (PanelPalette.fan(for: scheme), true)
+        case .power:
+            guard let power = monitor.snapshot.power else { return nil }
+            if power.isCharging {
+                return (PanelPalette.powerBattery(for: scheme), false)
+            }
+            if !power.externalConnected, (power.chargePercent ?? 100) < 20 {
+                return (PanelMetricColor.red(for: scheme), true)
+            }
+            return nil
+        case .system:
+            switch monitor.snapshot.memoryPressure {
+            case .warning: return (PanelMetricColor.yellow(for: scheme), false)
+            case .critical: return (PanelMetricColor.red(for: scheme), true)
+            case .normal, .unknown: return nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    private var canSwipeSections: Bool {
+        notchSize == nil && visibleSections.count > 1 && !toolbarBridge.isEditing && selectedMetric == nil
+    }
+
+    private func swipeTarget(_ direction: NotchSectionSwipeDirection) -> PanelSectionID? {
+        guard visibleSections.count > 1,
+              let index = visibleSections.firstIndex(of: activeSection) else { return nil }
+        let offset = direction == .previous ? visibleSections.count - 1 : 1
+        return visibleSections[(index + offset) % visibleSections.count]
+    }
+
+    private func swipeChanged(_ offset: CGFloat) {
+        guard canSwipeSections else { return }
+        sectionSwipeOffset = reduceMotion ? 0 : offset
+    }
+
+    private func swipeCancelled() {
+        guard sectionSwipeOffset != 0 else { return }
+        if reduceMotion {
+            sectionSwipeOffset = 0
+        } else {
+            withAnimation(.spring(duration: 0.5, bounce: 0.2)) { sectionSwipeOffset = 0 }
+        }
+    }
+
+    private func swipeCommitted(_ direction: NotchSectionSwipeDirection) {
+        guard canSwipeSections, let target = swipeTarget(direction) else {
+            swipeCancelled()
+            return
+        }
+        guard target != activeSection else {
+            swipeCancelled()
+            return
+        }
+        toolbarBridge.isEditing = false
+        if reduceMotion {
+            sectionSwipeOffset = 0
+            selectedSection = target
+            focusedSection = target
+            return
+        }
+        selectedSection = target
+        focusedSection = target
+        sectionSwipeOffset = direction == .next ? Self.innerWidth : -Self.innerWidth
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) { sectionSwipeOffset = 0 }
+    }
+
+    private var sectionShortcutButtons: some View {
+        ZStack {
+            ForEach(0..<9, id: \.self) { index in
+                Button("Tab \(index + 1)") {
+                    guard selectedMetric == nil,
+                          visibleSections.indices.contains(index) else { return }
+                    let target = visibleSections[index]
+                    toolbarBridge.isEditing = false
+                    selectedSection = target
+                    focusedSection = target
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+            }
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func panelTopBar(metric: MetricDetailKind?) -> some View {
+        let markTint: Color = colorScheme == .light ? Color(white: 0.03) : .white
+        let showBetaPill = AppInfo.isBeta || (metric == nil && activeSection == .fanControl) || metric == .fan
+        let titleText = metric?.title(l10n.s) ?? activeSection.title(l10n.s)
+
+        return HStack(spacing: DS.Space.xSmall) {
+            if let kind = metric {
+                PanelIconButton(systemImage: "chevron.left", help: l10n.s.actionBack) {
+                    toolbarBridge.isEditing = false
+                    selectedMetric = nil
+                    selectedSection = kind.panelSection
+                    MenuPanelFocus.shared.clearMetricFocus()
+                }
+            }
+
+            BrandMark(width: 22, tint: markTint)
+                .accessibilityHidden(true)
+
+            Text(titleText)
+                .font(DS.Font.cardTitle)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            if showBetaPill {
+                PanelBetaBadge(text: l10n.s.betaBadgeLabel)
+            }
+
+            Spacer(minLength: DS.Space.xxSmall)
+
+            HStack(spacing: DS.Space.xxSmall) {
+                if metric == nil, toolbarBridge.supportsEditing, toolbarBridge.editButtonVisible {
+                    if toolbarBridge.isEditing {
+                        if let resetAction = toolbarBridge.resetAction {
+                            PanelIconButton(systemImage: "arrow.counterclockwise",
+                                            help: l10n.s.mixerOutputDefault,
+                                            action: resetAction)
+                        }
+                        Button {
+                            toolbarBridge.isEditing = false
+                        } label: {
+                            Label("OK", systemImage: "checkmark")
+                                .font(DS.Font.panelFloorEmphasis)
+                                .labelStyle(.titleAndIcon)
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, DS.Space.small)
+                                .frame(height: 26)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(Color.accentColor)
+                                )
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .help(l10n.s.uninstallerDoneTitle)
+                        .accessibilityLabel(l10n.s.uninstallerDoneTitle)
+                    } else {
+                        PanelIconButton(systemImage: "slider.horizontal.3",
+                                        help: l10n.s.menuEdit) {
+                            toolbarBridge.isEditing = true
+                        }
+                    }
+                }
+
+                if AppInfo.isBeta {
+                    PanelIconButton(systemImage: "bubble.left.and.text.bubble.right",
+                                    help: FeatureStrings.feedback(l10n.language).openButton) {
+                        appDelegate()?.openFeedbackWindow()
+                    }
+                }
+
+                PanelIconButton(systemImage: "gearshape", help: l10n.s.panelSettings) {
+                    SettingsRouter.shared.page = settingsDestinationPage
+                    appDelegate()?.openSettingsWindow()
+                }
+
+                PanelIconButton(systemImage: "power",
+                                help: l10n.s.panelQuit,
+                                hoverTint: PanelMetricColor.red(for: colorScheme)) {
+                    NSApp.terminate(nil)
+                }
+            }
+            .layoutPriority(1)
+        }
+        .frame(height: 30)
+    }
+
+    private var settingsDestinationPage: SettingsPage {
+        if let hosted = PanelInteractionState.shared.hostedSettingsPage {
+            return hosted
+        }
+        let targetSection = selectedMetric?.panelSection ?? activeSection
+        switch targetSection {
+        case .keepAwake, .brightness:
+            return .energy
+        case .system, .network, .disk, .power, .fanControl, .mixer:
+            return .monitor
+        case .toggles:
+            return .quickTools
+        default:
+            return .general
+        }
     }
 
     private func metricNavigationHeader(_ kind: MetricDetailKind) -> some View {
@@ -452,18 +758,12 @@ struct MenuPanelView: View {
         CleaningModeManager.shared.activate()
     }
 
-    private var header: some View {
-        MenuPanelHeader()
-    }
-
     private var footer: some View {
         HStack(spacing: DS.Space.small) {
             footerButton(l10n.s.panelSettings,
                          systemImage: "gearshape",
                          horizontalPadding: 7) {
-                // The hosted utility's own page, or the general one from the
-                // panel's lists: the router is sticky, so it is set every time.
-                SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
+                SettingsRouter.shared.page = settingsDestinationPage
                 appDelegate()?.openSettingsWindow()
             }
 
@@ -502,52 +802,6 @@ struct MenuPanelView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-    }
-}
-
-private struct MenuPanelHeader: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject private var l10n = L10n.shared
-
-    var body: some View {
-        ZStack {
-            BrandMark(width: 48, tint: markTint)
-                .frame(height: 28)
-                .accessibilityHidden(true)
-
-            if AppInfo.isBeta {
-                HStack {
-                    Text(l10n.s.betaBadgeLabel.uppercased())
-                        .font(DS.Font.panelFloorEmphasis)
-                        .padding(.horizontal, DS.Space.xSmall)
-                        .padding(.vertical, DS.Space.micro)
-                        .background(Color.orange.opacity(0.18))
-                        .foregroundStyle(.orange)
-                        .clipShape(Capsule())
-
-                    Spacer()
-
-                    Button {
-                        appDelegate()?.openFeedbackWindow()
-                    } label: {
-                        Image(systemName: "bubble.left.and.text.bubble.right")
-                            .font(DS.Font.sectionHeader)
-                            .foregroundStyle(.secondary)
-                            .padding(DS.Space.xxSmall)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(FeatureStrings.feedback(l10n.language).openButton)
-                }
-            }
-        }
-        .frame(height: 28)
-        .padding(.vertical, DS.Space.xxSmall)
-        .frame(maxWidth: .infinity)
-    }
-
-    private var markTint: Color {
-        colorScheme == .light ? Color(white: 0.03) : .white
     }
 }
 
@@ -2712,9 +2966,17 @@ struct UpdateBanner: View {
 // MARK: - Keep awake
 
 struct KeepAwakeCard: View {
+    private enum OptionsTab: Hashable {
+        case rules
+        case icon
+    }
+
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
     @ObservedObject private var permissions = Permissions.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.defaultDuration) private var defaultDuration: Int = 0
     @AppStorage(DefaultsKey.keepAwakeAutoStart) private var keepAwakeAutoStart = false
     @AppStorage(DefaultsKey.keepAwakeAllowDisplaySleep) private var keepAwakeAllowDisplaySleep = false
@@ -2727,7 +2989,7 @@ struct KeepAwakeCard: View {
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
     @State private var optionsExpanded = false
-    @State private var automationExpanded = false
+    @State private var optionsTab: OptionsTab = .rules
     /// The last started end time, which the popover opens on.
     @AppStorage(DefaultsKey.keepAwakeUntilTime) private var savedUntilTime = 0.0
     /// An edit not started yet; only starting saves it, so the switch keeps
@@ -2746,80 +3008,43 @@ struct KeepAwakeCard: View {
     }
     var collapsible = true
 
+    private var heroTint: Color {
+        awake.isActive ? PanelPalette.awakeActive(for: colorScheme) : PanelPalette.awakeIdle(for: colorScheme)
+    }
+
     var body: some View {
-        // The collapsible header supplies the "Keep awake" title, so the card's
-        // first row is just the live status and the on/off switch.
         PanelSection(.keepAwake, title: l10n.s.keepAwakeTitle, collapsible: collapsible) {
-            VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-                HStack {
-                    if awake.isActive, awake.endDate != nil {
-                        // Beside the extend chips a narrow panel has no room for the
-                        // status; the highlighted chip already shows the countdown
-                        // or the end time.
-                        ViewThatFits(in: .horizontal) {
-                            statusLine.fixedSize()
-                            Color.clear.frame(width: 0, height: 0)
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                heroStatusCard
+
+                VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
+                    durationPadGrid
+                    behaviorTiles
+
+                    TimelineView(.periodic(from: .now, by: 30)) { _ in
+                        if let percent = awake.batteryProtectionPercent() {
+                            Label(batteryNote(percent), systemImage: "battery.25percent")
+                                .font(DS.Font.panelFloor)
+                                .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
+                                .padding(.horizontal, DS.Space.small)
+                                .padding(.vertical, DS.Space.xSmall)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                                        .fill(PanelMetricColor.orange(for: colorScheme).opacity(0.12))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                                        .strokeBorder(PanelMetricColor.orange(for: colorScheme).opacity(0.28), lineWidth: 0.7)
+                                )
                         }
-                        Spacer(minLength: 4)
-                        HStack(spacing: DS.Space.xxSmall) {
-                            ForEach([15, 30, 60], id: \.self) { minutes in
-                                Button("+" + DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language)) {
-                                    awake.extend(minutes: minutes)
-                                }
-                                .buttonStyle(KeepAwakeChipStyle())
-                                .fixedSize()
-                            }
-                        }
-                    } else {
-                        // Without the extend chips a long status, such as the
-                        // conditions of an automatic session, wraps instead.
-                        statusLine
-                        Spacer(minLength: 4)
                     }
-                    Toggle(l10n.s.keepAwakeTitle, isOn: activeBinding)
-                        .toggleStyle(.switch)
-                        .labelsHidden()
+
+                    Divider()
+                    optionsDisclosure
                 }
-
-                // One click starts (or switches) a session; clicking the
-                // highlighted chip stops it. The switch reuses the last pick.
-                // The menu bar panel is narrower than the island, so the row
-                // folds into two rows of four when a single row would truncate.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: DS.Space.xxSmall) {
-                        ForEach(DurationPicker.choices, id: \.self, content: durationChip)
-                        untilChip
-                    }
-                    VStack(spacing: DS.Space.xxSmall) {
-                        HStack(spacing: DS.Space.xxSmall) {
-                            ForEach(DurationPicker.choices.prefix(4), id: \.self, content: durationChip)
-                        }
-                        HStack(spacing: DS.Space.xxSmall) {
-                            ForEach(DurationPicker.choices.dropFirst(4), id: \.self, content: durationChip)
-                            untilChip
-                        }
-                    }
-                }
-
-                TimelineView(.periodic(from: .now, by: 30)) { _ in
-                    if let percent = awake.batteryProtectionPercent() {
-                        Label(batteryNote(percent), systemImage: "battery.25percent")
-                            .font(DS.Font.panelFloor)
-                            .foregroundStyle(.orange)
-                    }
-                }
-
-                optionsDisclosure
-
-                Divider()
-
-                optionRow(title: l10n.s.clamshellTitle,
-                          caption: clamshellCaption,
-                          isOn: $awake.clamshellPreferred,
-                          disabled: awake.clamshellSetupInProgress,
-                          captionIsError: awake.clamshellSetupFailed)
+                .panelCard()
             }
-            .panelCard()
         }
         .onAppear {
             defaultDuration = Defaults.sanitizedDefaultDuration(defaultDuration)
@@ -2829,142 +3054,363 @@ struct KeepAwakeCard: View {
         }
     }
 
+    private var heroStatusCard: some View {
+        let tint = heroTint
+        let cardRadius = notchPresentation ? 18 : DS.Radius.card
+        let shape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(spacing: DS.Space.medium) {
+                OrbitalCoreBeacon(isActive: awake.isActive, tint: tint, size: 42) {
+                    heroGlyph
+                }
+
+                heroStatusText(tint: tint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Toggle(l10n.s.keepAwakeTitle, isOn: activeBinding)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+            }
+
+            if awake.isActive, awake.endDate != nil {
+                HStack(spacing: DS.Space.xSmall) {
+                    ForEach([15, 30, 60], id: \.self) { minutes in
+                        Button("+" + DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language)) {
+                            awake.extend(minutes: minutes)
+                        }
+                        .buttonStyle(KeepAwakeChipStyle(compact: true))
+                    }
+                }
+            }
+        }
+        .padding(DS.Space.medium)
+        .background {
+            if awake.isActive {
+                RadialGradient(
+                    colors: [
+                        tint.opacity(0.12),
+                        tint.opacity(0.03),
+                        Color.clear
+                    ],
+                    center: .topLeading,
+                    startRadius: 4,
+                    endRadius: 210
+                )
+                .clipShape(shape)
+            }
+        }
+        .overlay {
+            HUDCornerReticle(
+                color: tint.opacity(0.28),
+                length: 6,
+                inset: notchPresentation ? 9 : 6
+            )
+        }
+        .panelCard(interactive: false, padded: false)
+        .help(heroTooltip)
+        .accessibilityHint(heroTooltip)
+    }
+
+    @ViewBuilder
+    private var heroGlyph: some View {
+        let icon = Defaults.sanitizedKeepAwakeActiveIcon(keepAwakeActiveIcon)
+        let tint = Defaults.sanitizedKeepAwakeIconTint(keepAwakeIconTint)
+        if awake.isActive, let nsImage = BlackHoleGlyph.activeImage(style: icon, tint: tint) {
+            Image(nsImage: nsImage)
+                .renderingMode(tint == .none ? .template : .original)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .foregroundStyle(heroTint)
+                .frame(width: 22, height: 18)
+        } else {
+            Image(systemName: "moon.zzz.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(heroTint)
+        }
+    }
+
+    @ViewBuilder
+    private func heroStatusText(tint: Color) -> some View {
+        if awake.isActive {
+            if let end = awake.endDate {
+                VStack(alignment: .leading, spacing: 1) {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(Self.countdownText(until: end))
+                            .font(DS.Font.metricValue)
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .contentTransition(.numericText())
+                            .lineLimit(1)
+                    }
+                    Text(activeTriggerLabel)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l10n.s.keepAwakeTitle)
+                        .font(DS.Font.panelTitle)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(activeIndefiniteSubtitle)
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(tint)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(automationStrings.automationOff)
+                    .font(DS.Font.panelTitle)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(l10n.s.keepAwakeTitle)
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var activeTriggerLabel: String {
+        if awake.sessionTrigger == .automation || awake.waitingForPower {
+            return automationStrings.activeStatus(for: awake.activeAutomationConditions,
+                                                  waitingForPower: awake.waitingForPower)
+        }
+        return l10n.s.keepAwakeTitle
+    }
+
+    private var activeIndefiniteSubtitle: String {
+        if awake.sessionTrigger == .automation || awake.waitingForPower {
+            return automationStrings.activeStatus(for: awake.activeAutomationConditions,
+                                                  waitingForPower: awake.waitingForPower)
+        }
+        return l10n.s.keepAwakeUntilDisabled
+    }
+
+    private var heroTooltip: String {
+        guard awake.isActive else { return l10n.s.keepAwakeNormalRules }
+        if awake.sessionTrigger == .automation || awake.waitingForPower {
+            return automationStrings.activeStatus(for: awake.activeAutomationConditions,
+                                                  waitingForPower: awake.waitingForPower)
+        }
+        if let end = awake.endDate {
+            return "\(l10n.s.keepAwakeEndsIn) \(Self.remainingText(until: end))"
+        }
+        return l10n.s.keepAwakeUntilDisabled
+    }
+
+    private var durationPadGrid: some View {
+        let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: DS.Space.xSmall), count: 4)
+        return LazyVGrid(columns: columns, spacing: DS.Space.xSmall) {
+            ForEach(DurationPicker.choices, id: \.self, content: durationChip)
+            untilChip
+        }
+    }
+
+    private var behaviorTiles: some View {
+        let activeTint = PanelPalette.awakeActive(for: colorScheme)
+        return HStack(spacing: DS.Space.small) {
+            Toggle(l10n.s.clamshellTitle, isOn: $awake.clamshellPreferred)
+                .toggleStyle(KeepAwakeBehaviorTileStyle(
+                    systemImage: "laptopcomputer",
+                    activeTint: activeTint,
+                    dotTint: awake.clamshellSetupFailed ? PanelMetricColor.red(for: colorScheme) : activeTint,
+                    statusCaption: clamshellInlineWarning,
+                    captionIsError: awake.clamshellSetupFailed
+                ))
+                .disabled(awake.clamshellSetupInProgress)
+                .help(clamshellCaption)
+                .accessibilityHint(clamshellCaption)
+
+            Toggle(displaySleepStrings.allowDisplaySleep, isOn: $keepAwakeAllowDisplaySleep)
+                .toggleStyle(KeepAwakeBehaviorTileStyle(
+                    systemImage: "display",
+                    activeTint: activeTint,
+                    dotTint: activeTint,
+                    statusCaption: nil,
+                    captionIsError: false
+                ))
+                .help(displaySleepStrings.allowDisplaySleepCaption)
+                .accessibilityHint(displaySleepStrings.allowDisplaySleepCaption)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var clamshellInlineWarning: String? {
+        if awake.clamshellSetupInProgress { return l10n.s.configuring }
+        if awake.clamshellSetupFailed { return l10n.s.sudoersFailed }
+        return nil
+    }
+
     private var optionsDisclosure: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
             Button {
-                optionsExpanded.toggle()
+                if reduceMotion {
+                    optionsExpanded.toggle()
+                } else {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        optionsExpanded.toggle()
+                    }
+                }
             } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: optionsExpanded ? "chevron.down" : "chevron.right")
+                HStack(spacing: DS.Space.xSmall) {
+                    Image(systemName: "chevron.right")
                         .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
                         .frame(width: 12)
                     Text(l10n.s.keepAwakeOptions)
                         .font(DS.Font.panelFloorEmphasis)
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
+                    Spacer(minLength: DS.Space.xSmall)
+                    optionsPreviewPills
                 }
+                .padding(.vertical, 2)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if optionsExpanded {
                 VStack(alignment: .leading, spacing: DS.Space.small) {
-                    KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
-                                        tintValue: $keepAwakeIconTint,
-                                        compact: true)
-                    compactOptionToggle(
-                        icon: "display",
-                        title: displaySleepStrings.allowDisplaySleep,
-                        isOn: $keepAwakeAllowDisplaySleep
-                    )
-                    compactOptionToggle(
-                        icon: "play.circle",
-                        title: l10n.s.keepAwakeAutoStart,
-                        isOn: $keepAwakeAutoStart
-                    )
-                    automationDisclosure
-                    compactOptionToggle(
-                        icon: "cursorarrow.motionlines",
-                        title: l10n.s.keepAwakeMouseJiggle,
-                        isOn: $keepAwakeMouseJiggle,
-                        errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
-                    )
-                    if keepAwakeMouseJiggle {
-                        mouseJiggleIntervalRow
-                        if mouseJiggleNeedsAccessibility {
-                            Button(l10n.s.permissionRequest) {
-                                grantAccessibility()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
+                    Picker(l10n.s.keepAwakeOptions, selection: $optionsTab) {
+                        Text(FeatureStrings.notchEditor(l10n.language).behavior)
+                            .tag(OptionsTab.rules)
+                        Text(FeatureStrings.radialMenu(l10n.language).iconLabel)
+                            .tag(OptionsTab.icon)
+                    }
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .labelsHidden()
+
+                    switch optionsTab {
+                    case .rules:
+                        rulesOptionsContent
+                    case .icon:
+                        KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
+                                            tintValue: $keepAwakeIconTint,
+                                            compact: true)
                     }
                 }
-                .padding(.leading, 19)
             }
         }
     }
 
-    private var automationDisclosure: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Button {
-                automationExpanded.toggle()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "bolt.fill")
-                        .font(DS.Font.panelFloorEmphasis)
+    private var rulesOptionsContent: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            compactOptionToggle(
+                icon: "play.circle",
+                title: l10n.s.keepAwakeAutoStart,
+                help: l10n.s.keepAwakeAutoStartCaption,
+                isOn: $keepAwakeAutoStart
+            )
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: DS.Space.small) {
+                Label(automationStrings.automationSection, systemImage: "bolt.fill")
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
+                KeepAwakeAutomationEditor(compact: true)
+                compactOptionToggle(
+                    icon: "lock.fill",
+                    title: automationStrings.pauseWhenLockedToggle,
+                    help: automationStrings.pauseWhenLockedCaption,
+                    isOn: $keepAwakePauseWhenLocked
+                )
+            }
+
+            Divider()
+
+            compactOptionToggle(
+                icon: "cursorarrow.motionlines",
+                title: l10n.s.keepAwakeMouseJiggle,
+                help: l10n.s.keepAwakeMouseJiggleCaption,
+                isOn: $keepAwakeMouseJiggle,
+                errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
+            )
+            if keepAwakeMouseJiggle {
+                mouseJiggleIntervalRow
+                if mouseJiggleNeedsAccessibility {
+                    Button(l10n.s.permissionRequest) {
+                        grantAccessibility()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private var optionsPreviewPills: some View {
+        let icon = Defaults.sanitizedKeepAwakeActiveIcon(keepAwakeActiveIcon)
+        let tint = Defaults.sanitizedKeepAwakeIconTint(keepAwakeIconTint)
+        let activeTint = PanelPalette.awakeActive(for: colorScheme)
+
+        return HStack(spacing: DS.Space.xxSmall) {
+            if keepAwakeExternalDisplay {
+                optionsStatusBadge("display", tint: activeTint)
+            }
+            if keepAwakeConnectedToPower {
+                optionsStatusBadge("powerplug.fill", tint: activeTint)
+            }
+            if keepAwakeRunningApps {
+                optionsStatusBadge("app.fill", tint: activeTint)
+            }
+            if keepAwakePauseWhenLocked {
+                optionsStatusBadge("lock.fill", tint: activeTint)
+            }
+            if keepAwakeMouseJiggle {
+                optionsStatusBadge(
+                    "cursorarrow.motionlines",
+                    tint: mouseJiggleNeedsAccessibility ? PanelMetricColor.orange(for: colorScheme) : activeTint
+                )
+            }
+            Group {
+                if let nsImage = BlackHoleGlyph.activeImage(style: icon, tint: tint) {
+                    Image(nsImage: nsImage)
+                        .renderingMode(tint == .none ? .template : .original)
+                        .resizable()
+                        .scaledToFit()
                         .foregroundStyle(.secondary)
-                        .frame(width: 15)
-                    Text(automationStrings.automationSection)
-                        .font(DS.Font.sectionHeader)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    automationSummaryBadges
-                    Image(systemName: automationExpanded ? "chevron.down" : "chevron.right")
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.tertiary)
+                } else {
+                    Image(systemName: "circle.fill")
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(activeTint)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-
-            if automationExpanded {
-                VStack(alignment: .leading, spacing: DS.Space.small) {
-                    KeepAwakeAutomationEditor(compact: true)
-                    compactOptionToggle(
-                        icon: "lock.fill",
-                        title: automationStrings.pauseWhenLockedToggle,
-                        isOn: $keepAwakePauseWhenLocked
-                    )
-                }
-                .padding(.leading, 22)
-            }
+            .frame(width: 12, height: 11)
+            .padding(.horizontal, 5)
+            .frame(height: 18)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(PanelSurface.tileFill(for: colorScheme))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.6)
+            )
         }
     }
 
-    @ViewBuilder
-    private var automationSummaryBadges: some View {
-        if !keepAwakeExternalDisplay,
-           !keepAwakeConnectedToPower,
-           !keepAwakeRunningApps,
-           !keepAwakePauseWhenLocked {
-            Text(automationStrings.automationOff)
-                .font(DS.Font.sectionHeader)
-                .foregroundStyle(.tertiary)
-        } else {
-            HStack(spacing: DS.Space.xxSmall) {
-                if keepAwakeExternalDisplay {
-                    automationSystemBadge("display")
-                }
-                if keepAwakeConnectedToPower {
-                    automationSystemBadge("powerplug.fill")
-                }
-                if keepAwakeRunningApps {
-                    automationSystemBadge("app.fill")
-                }
-                if keepAwakePauseWhenLocked {
-                    automationSystemBadge("lock.fill")
-                }
-            }
-        }
-    }
-
-    private func automationSystemBadge(_ icon: String) -> some View {
+    private func optionsStatusBadge(_ icon: String, tint: Color) -> some View {
         Image(systemName: icon)
             .font(DS.Font.panelFloorEmphasis)
-            .foregroundStyle(Color.accentColor)
-            .frame(width: 17, height: 17)
-            .background(Circle().fill(Color.accentColor.opacity(0.12)))
+            .foregroundStyle(tint)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(tint.opacity(0.14)))
     }
 
     private func compactOptionToggle(icon: String,
                                      title: String,
+                                     help: String,
                                      isOn: Binding<Bool>,
                                      errorText: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 7) {
+            HStack(spacing: DS.Space.xSmall) {
                 Image(systemName: icon)
                     .font(DS.Font.sectionHeader)
                     .foregroundStyle(.secondary)
@@ -2973,17 +3419,19 @@ struct KeepAwakeCard: View {
                     .font(DS.Font.sectionHeader)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
+                Spacer(minLength: DS.Space.small)
                 Toggle(title, isOn: isOn)
                     .toggleStyle(.switch)
                     .controlSize(.mini)
                     .labelsHidden()
+                    .accessibilityHint(help)
             }
+            .help(help)
             if let errorText {
                 Text(errorText)
                     .font(DS.Font.footnote)
-                    .foregroundStyle(.red)
-                    .padding(.leading, 22)
+                    .foregroundStyle(PanelMetricColor.red(for: colorScheme))
+                    .padding(.leading, 21)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -3009,27 +3457,6 @@ struct KeepAwakeCard: View {
             : l10n.s.keepAwakeMouseJiggleCaption
     }
 
-    private var statusLine: some View {
-        Group {
-            if awake.isActive {
-                if awake.sessionTrigger == .automation || awake.waitingForPower {
-                    Text(automationStrings.activeStatus(for: awake.activeAutomationConditions,
-                                                        waitingForPower: awake.waitingForPower))
-                } else if let end = awake.endDate {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text("\(l10n.s.keepAwakeEndsIn) \(Self.remainingText(until: end))")
-                    }
-                } else {
-                    Text(l10n.s.keepAwakeUntilDisabled)
-                }
-            } else {
-                Text(l10n.s.keepAwakeNormalRules)
-            }
-        }
-        .font(DS.Font.panelFloor)
-        .foregroundStyle(.secondary)
-    }
-
     private func durationChip(_ minutes: Int) -> some View {
         let selected = showsSessionPick && awake.sessionMinutes == minutes
         return Button {
@@ -3039,23 +3466,16 @@ struct KeepAwakeCard: View {
                 awake.activate(minutes: minutes)
             }
         } label: {
-            // Every timed chip reserves "0:00:00", so ViewThatFits measures the
-            // countdown and neither a start nor an extend can overflow the row.
             ZStack {
                 Text(DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language))
-                if minutes > 0 {
-                    Text("0:00:00").hidden()
-                }
-            }
-                .opacity(selected && awake.endDate != nil ? 0 : 1)
-                .overlay {
-                    if selected, let end = awake.endDate {
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            Text(Self.countdownText(until: end))
-                                .fixedSize()
-                        }
+                    .opacity(selected && awake.endDate != nil ? 0 : 1)
+                if selected, let end = awake.endDate {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(Self.countdownText(until: end))
+                            .fixedSize()
                     }
                 }
+            }
         }
         .buttonStyle(KeepAwakeChipStyle(isSelected: selected))
         .accessibilityLabel(DurationPicker.title(for: minutes, l10n.s))
@@ -3149,32 +3569,6 @@ struct KeepAwakeCard: View {
         Permissions.shared.openAccessibilitySettings()
     }
 
-    private func optionRow(title: String,
-                           caption: String?,
-                           isOn: Binding<Bool>,
-                           disabled: Bool,
-                           captionIsError: Bool = false) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(DS.Font.panelBody)
-                if let caption {
-                    Text(caption)
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(captionIsError ? Color.red : Color.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 8)
-            Toggle(title, isOn: isOn)
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-                .disabled(disabled)
-        }
-    }
-
     /// "1 h 05 min" style countdown, shared with the Energy page's status line.
     static func remainingText(until end: Date) -> String {
         let total = max(0, Int(end.timeIntervalSinceNow))
@@ -3184,6 +3578,74 @@ struct KeepAwakeCard: View {
         if hours > 0 { return String(format: "%d h %02d min", hours, minutes) }
         if minutes > 0 { return String(format: "%d min %02d s", minutes, seconds) }
         return "\(seconds) s"
+    }
+}
+
+private struct KeepAwakeBehaviorTileStyle: ToggleStyle {
+    let systemImage: String
+    let activeTint: Color
+    let dotTint: Color
+    let statusCaption: String?
+    let captionIsError: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isOn = configuration.isOn
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+        return Button {
+            configuration.isOn.toggle()
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+                HStack(spacing: DS.Space.xSmall) {
+                    Image(systemName: systemImage)
+                        .font(DS.Font.rowIcon)
+                        .foregroundStyle(isOn ? activeTint : Color.secondary)
+                    Spacer(minLength: DS.Space.xxSmall)
+                    TacticalStatusDot(
+                        color: isOn ? dotTint : Color.secondary.opacity(0.32),
+                        size: 6,
+                        pulsing: false
+                    )
+                }
+                configuration.label
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(isOn ? .primary : .secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let statusCaption {
+                    Text(statusCaption)
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(captionIsError ? PanelMetricColor.red(for: colorScheme) : Color.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(DS.Space.small)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(
+                shape.fill(isOn
+                    ? activeTint.opacity(colorScheme == .light ? 0.11 : 0.16)
+                    : PanelSurface.tileFill(for: colorScheme))
+                    .overlay(
+                        shape.fill(Color.primary.opacity(isHovered ? 0.04 : 0))
+                    )
+            )
+            .overlay(
+                shape.strokeBorder(
+                    isOn
+                        ? activeTint.opacity(colorScheme == .light ? 0.36 : 0.45)
+                        : PanelSurface.tileBorder(for: colorScheme),
+                    lineWidth: isOn ? 1.0 : 0.7
+                )
+            )
+            .contentShape(shape)
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { isHovered = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isOn)
     }
 }
 
@@ -3218,31 +3680,54 @@ enum DurationPicker {
     }
 }
 
-/// Capsule chip used for the Keep awake presets and extensions.
+/// Tactile rounded pad used for the Keep awake presets and extensions.
 struct KeepAwakeChipStyle: ButtonStyle {
     var isSelected = false
+    var compact = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
+        let glowTint = PanelPalette.awakeActive(for: colorScheme)
+        let solidFill = PanelPalette.awakeActive(for: .light)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+
         configuration.label
-            .font(DS.Font.sectionHeader)
+            .font(DS.Font.panelFloorEmphasis)
             .monospacedDigit()
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .padding(.horizontal, DS.Space.small)
-            .frame(minHeight: 22)
+            .padding(.horizontal, compact ? DS.Space.small : DS.Space.xSmall)
             .frame(maxWidth: .infinity)
-            .background(Capsule().fill(isSelected
-                ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1)
-                : Color.primary.opacity(configuration.isPressed ? 0.16 : 0.07)))
-            .contentShape(Capsule())
+            .frame(height: compact ? 24 : 30)
+            .background(
+                shape.fill(isSelected
+                    ? solidFill.opacity(configuration.isPressed ? 0.85 : 1)
+                    : PanelSurface.tileFill(for: colorScheme))
+                    .overlay(
+                        shape.fill(Color.primary.opacity(!isSelected && configuration.isPressed ? 0.08 : 0))
+                    )
+            )
+            .overlay(
+                shape.strokeBorder(
+                    isSelected ? glowTint.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
+                    lineWidth: 0.7
+                )
+            )
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.94 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(shape)
     }
 }
 
 struct KeepAwakeMouseJiggleIntervalPicker: View {
+    @ObservedObject private var l10n = L10n.shared
     @Binding var selection: Int
 
     var body: some View {
-        Picker("", selection: $selection) {
+        Picker(l10n.s.keepAwakeMouseJiggleInterval, selection: $selection) {
             ForEach(Defaults.allowedKeepAwakeMouseJiggleIntervals, id: \.self) { minutes in
                 Text(Self.label(for: minutes)).tag(minutes)
             }
