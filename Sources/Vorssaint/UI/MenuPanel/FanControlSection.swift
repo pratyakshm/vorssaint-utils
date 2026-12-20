@@ -97,8 +97,19 @@ struct FanControlCardContent: View {
     let stopCooling: () -> Void
 
     @SwiftUI.Environment(\.colorScheme) private var colorScheme
+    @SwiftUI.Environment(\.notchPresentation) private var notchPresentation
+    @SwiftUI.Environment(\.panelAccent) private var accent
 
     var body: some View {
+        if notchPresentation {
+            notchBody
+        } else {
+            hudBody
+        }
+    }
+
+    /// The island keeps the instrument tiles; the popover uses `hudBody`.
+    private var notchBody: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
             statusHeader
 
@@ -576,5 +587,366 @@ struct FanControlCardContent: View {
         guard FanControlPolicy.validCurves(curves) else { return false }
         let available = snapshot.availableTemperatureSources
         return curves.allSatisfy { available.contains($0.sensor) }
+    }
+
+    // MARK: Popover HUD
+
+    private var hudBody: some View {
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
+            hero
+            statusRow
+
+            if let message = stateMessage {
+                hudStateMessage(message)
+            }
+
+            if !metaItems.isEmpty {
+                PanelMetaGrid(items: metaItems)
+            }
+
+            if canConfigure {
+                hudModePicker
+                switch mode {
+                case .system:
+                    EmptyView()
+                case .manual:
+                    hudManualControl
+                case .curve:
+                    FanControlCurveEditor(strings: strings,
+                                          curves: $curves,
+                                          snapshot: snapshot,
+                                          temperatureUnit: temperatureUnit,
+                                          disabled: isWorking)
+                    if !curveCanRun {
+                        Text(strings.curveUnavailable)
+                            .font(DS.Font.hudLabel)
+                            .foregroundStyle(PanelAccent.critical)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            hudAction
+
+            if canConfigure, mode != .system {
+                Toggle(strings.resumeAfterRestart, isOn: $resume)
+                    .font(DS.Font.panelFloor)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .tint(accent)
+            }
+        }
+    }
+
+    private var isAppControlling: Bool {
+        snapshot.isCooling && !systemControlUnconfirmed
+    }
+
+    private var usesFallbackFans: Bool {
+        !fallbackFanSpeeds.isEmpty && (snapshot.fans.isEmpty || error == .helperUnavailable)
+    }
+
+    private var fanReadings: [(rpm: Double, maximum: Double)] {
+        if usesFallbackFans {
+            return fallbackFanSpeeds.map { (rpm: $0, maximum: 6000.0) }
+        }
+        return snapshot.fans.map { (rpm: $0.actualRPM, maximum: $0.maximumRPM) }
+    }
+
+    private var averageRPM: Double? {
+        let readings = fanReadings
+        guard !readings.isEmpty else { return nil }
+        let average = readings.map { $0.rpm }.reduce(0, +) / Double(readings.count)
+        return average.isFinite ? average : nil
+    }
+
+    private var heroValue: Double? {
+        let readings = fanReadings
+        guard let current = averageRPM else { return nil }
+        let maximum = readings.map { $0.maximum }.reduce(0, +) / Double(readings.count)
+        guard maximum.isFinite, maximum > 1 else { return nil }
+        return min(1, max(0, current / maximum))
+    }
+
+    private var heroReadout: String? {
+        guard let average = averageRPM else { return nil }
+        let rounded = Int(average.rounded())
+        return rounded > 0 ? "\(rounded)" : nil
+    }
+
+    private var hero: some View {
+        HeroGauge(value: heroValue,
+                  isOn: isAppControlling,
+                  readout: heroReadout,
+                  caption: heroReadout == nil ? nil : rpmUnitLabel,
+                  accessibilityLabel: strings.title,
+                  action: heroAction)
+            .disabled(isWorking)
+            .frame(maxWidth: .infinity)
+    }
+
+    /// Authorize, apply the selected mode, or return to the system, like the buttons below.
+    private var heroAction: (() -> Void)? {
+        if error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
+            return nil
+        }
+        if accessState == .notRegistered || accessState == .requiresApproval {
+            return snapshot.fans.isEmpty ? nil : authorize
+        }
+        guard accessState == .enabled, controlsCanAppear else { return nil }
+        if snapshot.isCooling {
+            return { stopCooling() }
+        }
+        guard !systemControlUnconfirmed else { return nil }
+        switch mode {
+        case .system:
+            return nil
+        case .manual:
+            return {
+                coolingLevel = selectedCoolingLevel
+                applyConfiguration(.manual(level: selectedCoolingLevel))
+            }
+        case .curve:
+            guard curveCanRun else { return nil }
+            return { applyConfiguration(.curve(curves)) }
+        }
+    }
+
+    private var statusRow: some View {
+        HStack(spacing: DS.Space.xSmall) {
+            Text(statusText)
+                .font(DS.Font.hudLabel.monospacedDigit())
+                .foregroundStyle(isAppControlling ? accent : Color.white.opacity(0.55))
+                .lineLimit(2)
+                .accessibilityIdentifier("fanControl.status")
+
+            if isWorking {
+                ProgressView().controlSize(.small)
+            }
+
+            PanelTag(betaLabel, color: Color.white.opacity(0.35))
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    private func hudStateMessage(_ message: String) -> some View {
+        let iconName: String = {
+            if messageIsError { return "exclamationmark.triangle.fill" }
+            if error == .authorizationRequired
+                || accessState == .notRegistered
+                || accessState == .requiresApproval {
+                return "lock.fill"
+            }
+            return "info.circle.fill"
+        }()
+        let tint: Color = messageIsError ? PanelAccent.critical : Color.white.opacity(0.6)
+
+        return HStack(alignment: .top, spacing: DS.Space.xSmall) {
+            Image(systemName: iconName)
+                .font(DS.Font.hudLabel)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(messageIsError ? DS.Font.hudLabel : DS.Font.panelFloor)
+                .foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rpmText(_ value: Double) -> String {
+        value.isFinite ? "\(Int(value.rounded()))" : "\u{2014}"
+    }
+
+    private var activeModeName: String {
+        guard isAppControlling else { return strings.systemControl }
+        switch snapshot.configuration?.mode ?? .manual {
+        case .system: return strings.systemControl
+        case .manual: return strings.manualControl
+        case .curve: return strings.customCurve
+        }
+    }
+
+    private var targetValue: String {
+        guard isAppControlling else { return "\u{2014}" }
+        let targets = snapshot.fans.filter { $0.isManuallyControlled }.map { $0.targetRPM }
+        guard !targets.isEmpty else { return "\u{2014}" }
+        return rpmText(targets.reduce(0, +) / Double(targets.count))
+    }
+
+    private func temperatureItem(icon: String,
+                                 label: String,
+                                 source: FanControlTemperatureSource) -> PanelMetaItem {
+        if let reading = (snapshot.temperatures ?? []).first(where: { $0.source == source }) {
+            return PanelMetaItem(icon: icon,
+                                 label: label,
+                                 value: MetricFormat.temperature(reading.celsius, unit: temperatureUnit),
+                                 valueColor: reading.celsius >= 78 ? PanelAccent.critical : nil)
+        }
+        if source == .hottestGPU, snapshot.gpuPoweredDown == true {
+            return PanelMetaItem(icon: icon, label: label, value: strings.gpuIdle)
+        }
+        return PanelMetaItem(icon: icon, label: label, value: "\u{2014}")
+    }
+
+    private var metaItems: [PanelMetaItem] {
+        var items = [
+            PanelMetaItem(icon: "slider.horizontal.3", label: "Mode", value: activeModeName),
+            PanelMetaItem(icon: "scope", label: "Target", value: targetValue),
+            temperatureItem(icon: "cpu", label: "CPU Temp", source: .hottestCPU),
+            temperatureItem(icon: "display", label: "GPU Temp", source: .hottestGPU)
+        ]
+        let readings = fanReadings
+        if readings.count >= 2 {
+            for index in 0..<2 {
+                items.append(PanelMetaItem(icon: "fanblades",
+                                           label: String(format: strings.fanNameFormat, index + 1),
+                                           value: rpmText(readings[index].rpm)))
+            }
+        } else if let only = readings.first {
+            if usesFallbackFans {
+                items.append(PanelMetaItem(icon: "fanblades",
+                                           label: String(format: strings.fanNameFormat, 1),
+                                           value: rpmText(only.rpm)))
+            } else {
+                items.append(PanelMetaItem(icon: "fanblades",
+                                           label: "Max " + rpmUnitLabel,
+                                           value: rpmText(only.maximum)))
+            }
+        }
+        return items
+    }
+
+    private var hudModePicker: some View {
+        HStack(spacing: DS.Space.xSmall) {
+            hudModeSegment(strings.systemControl, .system)
+            hudModeSegment(strings.manualControl, .manual)
+            hudModeSegment(strings.customCurve, .curve)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(strings.mode)
+    }
+
+    private func hudModeSegment(_ title: String, _ value: FanControlMode) -> some View {
+        let selected = mode == value
+        return Button {
+            guard !selected else { return }
+            PanelHaptics.detent()
+            mode = value
+        } label: {
+            Text(title)
+                .font(DS.Font.hudLabel)
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(selected ? accent : Color.white.opacity(0.45))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, DS.Space.xSmall)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressStyle())
+        .disabled(isWorking)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var railLevelBinding: Binding<Int> {
+        Binding(
+            get: { selectedCoolingLevel },
+            set: { coolingLevel = $0 }
+        )
+    }
+
+    private var hudManualControl: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.xSmall) {
+                PanelTag(strings.coolingIntensity)
+                Spacer(minLength: DS.Space.xSmall)
+                Text("\(selectedCoolingLevel)%")
+                    .font(DS.Font.hudValue)
+                    .foregroundStyle(accent)
+            }
+
+            FanManualRail(level: railLevelBinding,
+                          label: strings.coolingIntensity,
+                          disabled: isWorking)
+
+            HStack(spacing: DS.Space.xSmall) {
+                ForEach([25, 50, 75, 100], id: \.self) { preset in
+                    let isSelected = selectedCoolingLevel == preset
+                    Button {
+                        coolingLevel = preset
+                        PanelHaptics.detent()
+                    } label: {
+                        Text("\(preset)%")
+                            .font(DS.Font.hudLabel.monospacedDigit())
+                            .foregroundStyle(isSelected ? accent : Color.white.opacity(0.45))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, DS.Space.xxSmall)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TactilePressStyle())
+                    .disabled(isWorking)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var hudAction: some View {
+        if error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
+            EmptyView()
+        } else if accessState == .notRegistered, !snapshot.fans.isEmpty {
+            flatActionButton(strings.allowControl, filled: true, enabled: true, action: authorize)
+        } else if accessState == .requiresApproval, !snapshot.fans.isEmpty {
+            flatActionButton(strings.openSettings, filled: true, enabled: true, action: authorize)
+        } else if accessState == .enabled, controlsCanAppear {
+            switch mode {
+            case .system:
+                if snapshot.isCooling {
+                    flatActionButton(strings.returnToSystem, filled: false, enabled: !isWorking) {
+                        PanelHaptics.align()
+                        stopCooling()
+                    }
+                }
+            case .manual:
+                flatActionButton(strings.applyManual, filled: true,
+                                 enabled: !(isWorking || systemControlUnconfirmed)) {
+                    PanelHaptics.align()
+                    coolingLevel = selectedCoolingLevel
+                    applyConfiguration(.manual(level: selectedCoolingLevel))
+                }
+            case .curve:
+                flatActionButton(strings.applyCurve, filled: true,
+                                 enabled: !(isWorking || systemControlUnconfirmed || !curveCanRun)) {
+                    PanelHaptics.align()
+                    applyConfiguration(.curve(curves))
+                }
+            }
+        }
+    }
+
+    private func flatActionButton(_ title: String,
+                                  filled: Bool,
+                                  enabled: Bool,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(DS.Font.hudLabel)
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(filled ? Color.black : accent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, DS.Space.xSmall)
+                .background(
+                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                        .fill(filled ? accent : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(title)
     }
 }

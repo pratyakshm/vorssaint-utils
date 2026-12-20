@@ -734,6 +734,13 @@ struct FanControlCurveEditor: View {
     let disabled: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var hudAccent
+
+    private func heatColor(_ celsius: Double) -> Color {
+        if notchPresentation { return FanTelemetryTheme.thermal(celsius: celsius, for: colorScheme) }
+        return celsius >= 78 ? PanelAccent.critical : hudAccent
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
@@ -778,19 +785,25 @@ struct FanControlCurveEditor: View {
                 Spacer(minLength: DS.Space.xxSmall)
 
                 if let temperature = currentTemp {
-                    let tempColor = FanTelemetryTheme.thermal(celsius: temperature, for: colorScheme)
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(tempColor)
-                            .frame(width: 5, height: 5)
+                    let tempColor = heatColor(temperature)
+                    if notchPresentation {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(tempColor)
+                                .frame(width: 5, height: 5)
+                            Text(formattedTemperature(temperature))
+                                .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                                .foregroundStyle(tempColor)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(tempColor.opacity(0.12), in: Capsule())
+                        .overlay(Capsule().strokeBorder(tempColor.opacity(0.24), lineWidth: 0.5))
+                    } else {
                         Text(formattedTemperature(temperature))
-                            .font(DS.Font.panelFloorEmphasis.monospacedDigit())
+                            .font(DS.Font.hudValue)
                             .foregroundStyle(tempColor)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(tempColor.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().strokeBorder(tempColor.opacity(0.24), lineWidth: 0.5))
                 }
 
                 if curves.count > 1 {
@@ -819,8 +832,9 @@ struct FanControlCurveEditor: View {
                 Text(strings.fanSpeed)
                 Spacer().frame(width: 20)
             }
-            .font(DS.Font.panelFloor)
-            .foregroundStyle(.secondary)
+            .font(notchPresentation ? DS.Font.panelFloor : DS.Font.hudLabel)
+            .textCase(notchPresentation ? nil : .uppercase)
+            .foregroundStyle(notchPresentation ? Color.secondary : hudAccent)
 
             VStack(spacing: DS.Space.xxSmall) {
                 ForEach(curve.wrappedValue.points.indices, id: \.self) { pointIndex in
@@ -845,8 +859,8 @@ struct FanControlCurveEditor: View {
 
     private func pointRow(curveIndex: Int, pointIndex: Int) -> some View {
         let point = curves[curveIndex].points[pointIndex]
-        let cyan = FanTelemetryTheme.fan(for: colorScheme)
-        let tempColor = FanTelemetryTheme.thermal(celsius: Double(point.temperature), for: colorScheme)
+        let cyan = notchPresentation ? FanTelemetryTheme.fan(for: colorScheme) : hudAccent
+        let tempColor = heatColor(Double(point.temperature))
 
         return HStack(spacing: DS.Space.xSmall) {
             Text(formattedTemperature(Double(point.temperature)))
@@ -855,7 +869,8 @@ struct FanControlCurveEditor: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .frame(minWidth: 44, alignment: .center)
-                .background(tempColor.opacity(0.11), in: RoundedRectangle(cornerRadius: DS.Radius.keyCap, style: .continuous))
+                .background(tempColor.opacity(notchPresentation ? 0.11 : 0),
+                            in: RoundedRectangle(cornerRadius: DS.Radius.keyCap, style: .continuous))
             Stepper(strings.temperature,
                     value: temperatureBinding(curveIndex: curveIndex,
                                               pointIndex: pointIndex),
@@ -873,7 +888,8 @@ struct FanControlCurveEditor: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .frame(minWidth: 38, alignment: .center)
-                .background(cyan.opacity(0.11), in: RoundedRectangle(cornerRadius: DS.Radius.keyCap, style: .continuous))
+                .background(cyan.opacity(notchPresentation ? 0.11 : 0),
+                            in: RoundedRectangle(cornerRadius: DS.Radius.keyCap, style: .continuous))
             Stepper(strings.fanSpeed,
                     value: levelBinding(curveIndex: curveIndex,
                                         pointIndex: pointIndex),
@@ -905,10 +921,12 @@ struct FanControlCurveEditor: View {
         .background(
             RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
                 .fill(FanTelemetryTheme.tileFill(for: colorScheme))
+                .opacity(notchPresentation ? 1 : 0)
         )
         .overlay(
             RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
                 .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.6)
+                .opacity(notchPresentation ? 1 : 0)
         )
     }
 
@@ -1007,12 +1025,14 @@ private struct FanControlCurveGraph: View {
     let disabled: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var hudAccent
     @State private var draggedPoint: Int?
 
     private let paddingInset: CGFloat = 8
 
     var body: some View {
-        let cyan = FanTelemetryTheme.fan(for: colorScheme)
+        let cyan = notchPresentation ? FanTelemetryTheme.fan(for: colorScheme) : hudAccent
 
         GeometryReader { geometry in
             let size = geometry.size
@@ -1036,12 +1056,14 @@ private struct FanControlCurveGraph: View {
             }
 
             ZStack {
-                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                    .fill(FanTelemetryTheme.tileFill(for: colorScheme))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                            .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.7)
-                    )
+                if notchPresentation {
+                    RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                        .fill(FanTelemetryTheme.tileFill(for: colorScheme))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+                                .strokeBorder(FanTelemetryTheme.tileBorder(for: colorScheme), lineWidth: 0.7)
+                        )
+                }
 
                 ForEach(0..<5, id: \.self) { index in
                     let fraction = CGFloat(index) / 4
@@ -1050,16 +1072,19 @@ private struct FanControlCurveGraph: View {
                         path.move(to: CGPoint(x: paddingInset, y: y))
                         path.addLine(to: CGPoint(x: size.width - paddingInset, y: y))
                     }
-                    .stroke(Color.secondary.opacity(0.14), lineWidth: 0.5)
+                    .stroke(notchPresentation ? Color.secondary.opacity(0.14) : Color.white.opacity(0.07),
+                            lineWidth: 0.5)
                 }
 
-                areaPath.fill(
-                    LinearGradient(
-                        colors: [cyan.opacity(0.20), cyan.opacity(0.0)],
-                        startPoint: .top,
-                        endPoint: .bottom
+                if notchPresentation {
+                    areaPath.fill(
+                        LinearGradient(
+                            colors: [cyan.opacity(0.20), cyan.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
+                }
 
                 curvePath.stroke(
                     cyan,
@@ -1068,7 +1093,9 @@ private struct FanControlCurveGraph: View {
 
                 if let currentTemperature, currentTemperature.isFinite {
                     let indicatorPos = indicatorPosition(forTemperature: currentTemperature, in: size)
-                    let thermalColor = FanTelemetryTheme.thermal(celsius: currentTemperature, for: colorScheme)
+                    let thermalColor = notchPresentation
+                        ? FanTelemetryTheme.thermal(celsius: currentTemperature, for: colorScheme)
+                        : (currentTemperature >= 78 ? PanelAccent.critical : hudAccent)
 
                     Path { path in
                         path.move(to: CGPoint(x: indicatorPos.x, y: paddingInset))
@@ -1086,7 +1113,7 @@ private struct FanControlCurveGraph: View {
 
                     Circle()
                         .fill(thermalColor)
-                        .overlay(Circle().stroke(Color.white.opacity(0.92), lineWidth: 1))
+                        .overlay(Circle().stroke(Color.white.opacity(notchPresentation ? 0.92 : 0), lineWidth: 1))
                         .frame(width: 6, height: 6)
                         .position(indicatorPos)
                 }
@@ -1101,7 +1128,7 @@ private struct FanControlCurveGraph: View {
                         }
                         Circle()
                             .fill(cyan)
-                            .overlay(Circle().stroke(Color.white.opacity(0.92), lineWidth: 1))
+                            .overlay(Circle().stroke(Color.white.opacity(notchPresentation ? 0.92 : 0), lineWidth: 1))
                             .frame(width: active ? 10 : 8, height: active ? 10 : 8)
                     }
                     .position(position(for: points[index], in: size))
@@ -1226,6 +1253,72 @@ private struct FanControlCurveGraph: View {
         if updated != points[index] {
             points[index] = updated
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+}
+
+/// Flat draggable cooling-level rail for the popover: accent fill and thumb on
+/// a faint track, no border or glow.
+struct FanManualRail: View {
+    @Binding var level: Int
+    let label: String
+    var disabled = false
+    var step = FanControlPolicy.coolingLevelStep
+
+    @Environment(\.panelAccent) private var accent
+    @State private var isDragging = false
+
+    private var clampedLevel: Int {
+        min(FanControlPolicy.maximumCoolingLevel, max(FanControlPolicy.minimumCoolingLevel, level))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = max(1, geometry.size.width)
+            let fraction = CGFloat(clampedLevel) / 100
+            let thumb: CGFloat = isDragging ? 14 : 12
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(height: 6)
+                Capsule()
+                    .fill(accent)
+                    .frame(width: max(6, width * fraction), height: 6)
+                Circle()
+                    .fill(accent)
+                    .frame(width: thumb, height: thumb)
+                    .offset(x: max(0, min(width - thumb, width * fraction - thumb / 2)))
+            }
+            .frame(width: width, height: geometry.size.height, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard !disabled else { return }
+                        isDragging = true
+                        let fraction = min(1.0, max(0.0, Double(value.location.x / width)))
+                        let stride = max(1, step)
+                        let snapped = Int((fraction * 100 / Double(stride)).rounded()) * stride
+                        let next = min(FanControlPolicy.maximumCoolingLevel,
+                                       max(FanControlPolicy.minimumCoolingLevel, snapped))
+                        if next != level {
+                            level = next
+                            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                        }
+                    }
+                    .onEnded { _ in isDragging = false }
+            )
+        }
+        .frame(height: 18)
+        .opacity(disabled ? 0.5 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(clampedLevel)%")
+        .accessibilityAdjustableAction { direction in
+            guard !disabled else { return }
+            let delta = direction == .increment ? step : -step
+            level = min(FanControlPolicy.maximumCoolingLevel,
+                        max(FanControlPolicy.minimumCoolingLevel, clampedLevel + delta))
         }
     }
 }

@@ -789,6 +789,24 @@ def main():
           + "}\n}\n")
     fan_control = "Sources/Vorssaint/Services/FanControl/FanControlService.swift"
     fan_panel = "Sources/Vorssaint/UI/MenuPanel"
+    # The popover card draws with the HUD parts and the panel accent; the test
+    # target gets just those types, not the AppKit-heavy Theme.
+    hud = "Sources/Vorssaint/UI/MenuPanel/HUDComponents.swift"
+    theme = "Sources/Vorssaint/UI/Theme.swift"
+    write("FanHUD.swift", "import AppKit\nimport SwiftUI\n"
+          + declaration(theme, "enum PanelAccent:")
+          + declaration(theme, "private struct PanelAccentKey:")
+          + declaration(theme, "private struct NotchPresentationKey:")
+          + "extension EnvironmentValues {\n"
+          + "    var panelAccent: Color {\n        get { self[PanelAccentKey.self] }\n"
+          + "        set { self[PanelAccentKey.self] = newValue }\n    }\n"
+          + "    var notchPresentation: Bool {\n        get { self[NotchPresentationKey.self] }\n"
+          + "        set { self[NotchPresentationKey.self] = newValue }\n    }\n}\n"
+          + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "enum PanelHaptics")
+          + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "struct TactilePressStyle:")
+          + "".join(declaration(hud, prefix) for prefix in [
+                "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:",
+                "private struct GaugeArc:", "private struct GaugeNeedle:", "struct HeroGauge:"]))
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
           + "\nextension FanControlResumeContract {\ntypealias FanControlService = Service\n"
           + declaration(fan_panel + "/FanControlSection.swift", "struct FanControlCardContent:")

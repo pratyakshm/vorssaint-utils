@@ -15,6 +15,14 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Wave 5: Fan Control hero RPM gauge and meta grid
+
+Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):
+
+- **`UI/MenuPanel/FanControlSection.swift`:** popover `FanControlCardContent` is one centered `HeroGauge` (average RPM over average max RPM, RPM number plus caption, on while the app controls the fans; tap authorizes, applies the selected mode, or returns to system), the status line (kept, carries `fanControl.status`), a 6-cell `PanelMetaGrid` (MODE, TARGET, CPU TEMP, GPU TEMP, FAN 1, FAN 2 or MAX RPM; temps at 78 C or more in critical), uppercase flat mode segments, flat manual rail with percent presets, the curve editor, flat accent or accent-filled action buttons and the resume toggle. State and error text is critical-colored `hudLabel` text, no banner. Thermal tiles, turbine dial and tachometer tiles are no longer drawn in the popover. Apply stays visible in manual and curve modes (the resume contract tests require it); the notch (`notchPresentation`) keeps the previous card via `notchBody`.
+- **`UI/MenuPanel/FanControlCurveEditor.swift`:** popover curve graph uses `\.panelAccent` for line and points, faint white grid, no container fill or stroke, no area fill, no white point rings, plain heat-coded temperature text (critical at 78 C or more), no point-row chrome; new flat `FanManualRail` (draggable, adjustable accessibility action). Notch rendering unchanged.
+- **`Tests/generate_sources.py`:** `FanHUD.swift` extracts `PanelAccent`, the accent and notch environment keys, `PanelHaptics`, `TactilePressStyle` and the HUD parts so `FanControlCard.swift` still builds without `Theme.swift`.
+
 ### 2026-12-20 — Wave 4: System big numbers and meta grid
 
 Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):
