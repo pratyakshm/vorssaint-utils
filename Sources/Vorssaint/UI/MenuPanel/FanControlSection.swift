@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
 
 struct FanControlSection: View {
@@ -268,6 +269,7 @@ struct FanControlCardContent: View {
                     let isSelected = selectedCoolingLevel == preset
                     Button {
                         coolingLevel = preset
+                        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                     } label: {
                         Text("\(preset)%")
                             .font(DS.Font.panelFloorEmphasis.monospacedDigit())
@@ -381,7 +383,8 @@ struct FanControlCardContent: View {
             rpmUnit: rpmUnitLabel,
             targetLabel: targetPill,
             compact: compact,
-            accessibilityValueText: accessibilityValue
+            accessibilityValueText: accessibilityValue,
+            interactiveLevel: (canConfigure && mode == .manual && !isWorking) ? $coolingLevel : nil
         )
     }
 
@@ -442,17 +445,22 @@ struct FanControlCardContent: View {
             switch mode {
             case .system:
                 if snapshot.isCooling {
-                    prominentActionButton(strings.returnToSystem, tint: cyan, action: stopCooling)
-                        .disabled(isWorking)
+                    prominentActionButton(strings.returnToSystem, tint: cyan) {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                        stopCooling()
+                    }
+                    .disabled(isWorking)
                 }
             case .manual:
                 prominentActionButton(strings.applyManual, tint: cyan) {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     coolingLevel = selectedCoolingLevel
                     applyConfiguration(.manual(level: selectedCoolingLevel))
                 }
                 .disabled(isWorking || systemControlUnconfirmed)
             case .curve:
                 prominentActionButton(strings.applyCurve, tint: cyan) {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     applyConfiguration(.curve(curves))
                 }
                 .disabled(isWorking || systemControlUnconfirmed || !curveCanRun)
@@ -554,7 +562,13 @@ struct FanControlCardContent: View {
     private var coolingLevelBinding: Binding<Double> {
         Binding(
             get: { Double(selectedCoolingLevel) },
-            set: { coolingLevel = Int($0.rounded()) }
+            set: {
+                let next = Int($0.rounded())
+                if next != selectedCoolingLevel {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                }
+                coolingLevel = next
+            }
         )
     }
 

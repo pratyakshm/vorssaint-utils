@@ -415,9 +415,13 @@ struct FanTachometerTile: View {
     let targetLabel: String?
     let compact: Bool
     let accessibilityValueText: String
+    var interactiveLevel: Binding<Int>? = nil
+    var interactiveStep: Int = FanControlPolicy.coolingLevelStep
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDraggingRail = false
+    @State private var isHoveringRail = false
 
     private var isSpinning: Bool {
         rpm.isFinite && rpm > 1
@@ -514,57 +518,137 @@ struct FanTachometerTile: View {
                                targetFraction: Double?,
                                spinning: Bool,
                                cyan: Color) -> some View {
-        GeometryReader { geometry in
+        let isInteractive = interactiveLevel != nil
+
+        return GeometryReader { geometry in
             let width = max(1, geometry.size.width)
             let fillWidth = spinning ? max(4, width * CGFloat(fraction)) : 0
+            let thumbRadius: CGFloat = isDraggingRail ? 5.5 : 4.5
+            let levelFraction: Double? = interactiveLevel.map {
+                let clamped = min(FanControlPolicy.maximumCoolingLevel,
+                                  max(FanControlPolicy.minimumCoolingLevel, $0.wrappedValue))
+                return Double(clamped) / 100.0
+            }
+            let glowWidth = levelFraction.map { $0 > 0 ? max(4, width * CGFloat($0)) : 0 } ?? 0
 
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(0.08))
-
-                if fillWidth > 0 {
+                ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [cyan.opacity(0.65), cyan],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: fillWidth)
-                }
+                        .fill(Color.primary.opacity(0.08))
 
-                // Subtle calibrated tick marks along the tachometer track.
-                Canvas { context, size in
-                    for index in 1..<5 {
-                        let x = size.width * CGFloat(index) / 5.0
-                        var tick = Path()
-                        tick.move(to: CGPoint(x: x, y: 0.5))
-                        tick.addLine(to: CGPoint(x: x, y: size.height - 0.5))
-                        context.stroke(
-                            tick,
-                            with: .color(Color.primary.opacity(colorScheme == .light ? 0.14 : 0.22)),
-                            lineWidth: 0.75
-                        )
+                    if fillWidth > 0 {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [cyan.opacity(0.65), cyan],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: fillWidth)
                     }
-                    if let targetFraction {
-                        let targetX = min(size.width - 1.5, max(1.5, size.width * CGFloat(targetFraction)))
-                        var marker = Path()
-                        marker.move(to: CGPoint(x: targetX, y: 0))
-                        marker.addLine(to: CGPoint(x: targetX, y: size.height))
-                        context.stroke(
-                            marker,
-                            with: .color(Color.white.opacity(0.85)),
-                            lineWidth: 1.5
-                        )
+
+                    if isDraggingRail, glowWidth > 0 {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [cyan.opacity(0.18), cyan.opacity(0.36)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: glowWidth)
+                            .shadow(color: cyan.opacity(0.45), radius: 3)
+                    }
+
+                    // Subtle calibrated tick marks along the tachometer track.
+                    Canvas { context, size in
+                        for index in 1..<5 {
+                            let x = size.width * CGFloat(index) / 5.0
+                            var tick = Path()
+                            tick.move(to: CGPoint(x: x, y: 0.5))
+                            tick.addLine(to: CGPoint(x: x, y: size.height - 0.5))
+                            context.stroke(
+                                tick,
+                                with: .color(Color.primary.opacity(colorScheme == .light ? 0.14 : 0.22)),
+                                lineWidth: 0.75
+                            )
+                        }
+                        if let targetFraction {
+                            let targetX = min(size.width - 1.5, max(1.5, size.width * CGFloat(targetFraction)))
+                            var marker = Path()
+                            marker.move(to: CGPoint(x: targetX, y: 0))
+                            marker.addLine(to: CGPoint(x: targetX, y: size.height))
+                            context.stroke(
+                                marker,
+                                with: .color(Color.white.opacity(0.85)),
+                                lineWidth: 1.5
+                            )
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .clipShape(Capsule())
+                .overlay {
+                    if isInteractive {
+                        Capsule()
+                            .strokeBorder(
+                                cyan.opacity(isDraggingRail ? 0.72 : (isHoveringRail ? 0.48 : 0.18)),
+                                lineWidth: isHoveringRail || isDraggingRail ? 1.0 : 0.7
+                            )
                     }
                 }
-                .allowsHitTesting(false)
+                .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: fraction)
+
+                if let levelFraction {
+                    let thumbX = max(thumbRadius, min(width - thumbRadius, width * CGFloat(levelFraction)))
+                    Circle()
+                        .fill(cyan)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.white.opacity(0.92), lineWidth: 1.2)
+                        )
+                        .shadow(color: cyan.opacity(isDraggingRail ? 0.55 : 0.25),
+                                radius: isDraggingRail ? 3.5 : 1.5)
+                        .frame(width: thumbRadius * 2, height: thumbRadius * 2)
+                        .position(x: thumbX, y: geometry.size.height / 2)
+                        .allowsHitTesting(false)
+                }
             }
-            .clipShape(Capsule())
-            .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: fraction)
+            .contentShape(Rectangle().inset(by: isInteractive ? -4 : 0))
+            .onHover { hovering in
+                guard isInteractive else { return }
+                isHoveringRail = hovering
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard let levelBinding = interactiveLevel else { return }
+                        if !isDraggingRail { isDraggingRail = true }
+                        let clampedFraction = min(1.0, max(0.0, Double(value.location.x / width)))
+                        let step = max(1, interactiveStep)
+                        let rawLevel = clampedFraction * 100.0
+                        let snappedUnclamped = Int((rawLevel / Double(step)).rounded()) * step
+                        let snapped = min(FanControlPolicy.maximumCoolingLevel,
+                                          max(FanControlPolicy.minimumCoolingLevel, snappedUnclamped))
+                        if snapped != levelBinding.wrappedValue {
+                            levelBinding.wrappedValue = snapped
+                            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                        }
+                    }
+                    .onEnded { _ in
+                        isDraggingRail = false
+                    },
+                including: isInteractive ? .all : .none
+            )
+            .onChange(of: isInteractive) { _, active in
+                if !active {
+                    isDraggingRail = false
+                    isHoveringRail = false
+                }
+            }
         }
-        .frame(height: 5)
+        .frame(height: isInteractive ? 8 : 5)
     }
 }
 
@@ -838,14 +922,22 @@ struct FanControlCurveEditor: View {
     private func temperatureBinding(curveIndex: Int, pointIndex: Int) -> Binding<Int> {
         Binding(
             get: { curves[curveIndex].points[pointIndex].temperature },
-            set: { curves[curveIndex].points[pointIndex].temperature = $0 }
+            set: { newValue in
+                guard curves[curveIndex].points[pointIndex].temperature != newValue else { return }
+                curves[curveIndex].points[pointIndex].temperature = newValue
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
         )
     }
 
     private func levelBinding(curveIndex: Int, pointIndex: Int) -> Binding<Int> {
         Binding(
             get: { curves[curveIndex].points[pointIndex].coolingLevel },
-            set: { curves[curveIndex].points[pointIndex].coolingLevel = $0 }
+            set: { newValue in
+                guard curves[curveIndex].points[pointIndex].coolingLevel != newValue else { return }
+                curves[curveIndex].points[pointIndex].coolingLevel = newValue
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
         )
     }
 
@@ -1037,6 +1129,7 @@ private struct FanControlCurveGraph: View {
                           let updated = FanControlPolicy.addingCurvePoint(to: points,
                                                                         at: clickedTemperature) else { return }
                     points = updated
+                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
                 }))
             .allowsHitTesting(!disabled)
         }
@@ -1129,6 +1222,10 @@ private struct FanControlCurveGraph: View {
                           max(FanControlPolicy.minimumCurveTemperature, temperature))
         level = min(FanControlPolicy.maximumCoolingLevel,
                     max(FanControlPolicy.minimumCoolingLevel, level))
-        points[index] = FanControlCurvePoint(temperature: temperature, coolingLevel: level)
+        let updated = FanControlCurvePoint(temperature: temperature, coolingLevel: level)
+        if updated != points[index] {
+            points[index] = updated
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
     }
 }
