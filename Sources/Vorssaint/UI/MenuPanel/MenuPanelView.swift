@@ -2991,6 +2991,12 @@ struct KeepAwakeCard: View {
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
     @State private var optionsExpanded = false
+    @ObservedObject private var panelFocus = MenuPanelFocus.shared
+    /// Longest remaining time seen this session, so the cooldown arc stays 0...1 after extensions.
+    @State private var heroTotalSeconds: TimeInterval = 0
+    @State private var countdownHovering = false
+    @State private var countdownScrollAccum: CGFloat = 0
+    @State private var countdownScrollMonitor: Any?
     @State private var optionsTab: OptionsTab = .rules
     /// The last started end time, which the popover opens on.
     @AppStorage(DefaultsKey.keepAwakeUntilTime) private var savedUntilTime = 0.0
@@ -3063,9 +3069,7 @@ struct KeepAwakeCard: View {
 
         return VStack(alignment: .leading, spacing: DS.Space.small) {
             HStack(spacing: DS.Space.medium) {
-                OrbitalCoreBeacon(isActive: awake.isActive, tint: tint, size: 42) {
-                    heroGlyph
-                }
+                heroBeacon(tint: tint)
 
                 heroStatusText(tint: tint)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -3112,6 +3116,95 @@ struct KeepAwakeCard: View {
         .panelCard(interactive: false, padded: false)
         .help(heroTooltip)
         .accessibilityHint(heroTooltip)
+        .onAppear { syncHeroTotal() }
+        .onChange(of: awake.endDate) { _, _ in syncHeroTotal() }
+        .onChange(of: awake.sessionMinutes) { _, _ in
+            heroTotalSeconds = 0
+            syncHeroTotal()
+        }
+        .onDisappear { removeCountdownScrollMonitor() }
+    }
+
+    private func syncHeroTotal() {
+        guard let end = awake.endDate, awake.isActive else {
+            heroTotalSeconds = 0
+            return
+        }
+        let seeded = Double(awake.sessionMinutes ?? 0) * 60
+        heroTotalSeconds = max(heroTotalSeconds, seeded, end.timeIntervalSinceNow)
+    }
+
+    private func heroProgress(until end: Date) -> Double {
+        let remaining = max(0, end.timeIntervalSinceNow)
+        let total = max(heroTotalSeconds, remaining, 1)
+        return min(1, remaining / total)
+    }
+
+    /// Clicking the core toggles the session. The cooldown arc only ticks
+    /// (once a second) while the popover is on screen.
+    @ViewBuilder
+    private func heroBeacon(tint: Color) -> some View {
+        Button {
+            activeBinding.wrappedValue.toggle()
+        } label: {
+            if awake.isActive, let end = awake.endDate {
+                if panelFocus.popoverIsVisible || notchPresentation {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        orbitalBeacon(tint: tint, progress: heroProgress(until: end))
+                    }
+                } else {
+                    orbitalBeacon(tint: tint, progress: heroProgress(until: end))
+                }
+            } else {
+                orbitalBeacon(tint: tint, progress: nil)
+            }
+        }
+        .buttonStyle(TactilePressStyle(scale: 0.94))
+        .accessibilityLabel(l10n.s.keepAwakeTitle)
+        .accessibilityAddTraits(awake.isActive ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func orbitalBeacon(tint: Color, progress: Double?) -> some View {
+        OrbitalCoreBeacon(isActive: awake.isActive, tint: tint, size: 42, progress: progress) {
+            heroGlyph
+        }
+    }
+
+    private func installCountdownScrollMonitor() {
+        guard countdownScrollMonitor == nil else { return }
+        countdownScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            guard countdownHovering, awake.isActive, awake.endDate != nil else { return event }
+            // Momentum is ignored so a flick stops where the finger lifts.
+            guard event.momentumPhase.isEmpty else { return nil }
+            let threshold: CGFloat = event.hasPreciseScrollingDeltas ? 8 : 1
+            countdownScrollAccum += event.scrollingDeltaY
+            while abs(countdownScrollAccum) >= threshold {
+                // Scrolling up adds time, down removes it.
+                adjustSession(minutes: countdownScrollAccum > 0 ? 15 : -15)
+                countdownScrollAccum += countdownScrollAccum > 0 ? -threshold : threshold
+            }
+            return nil
+        }
+    }
+
+    private func removeCountdownScrollMonitor() {
+        if let monitor = countdownScrollMonitor { NSEvent.removeMonitor(monitor) }
+        countdownScrollMonitor = nil
+        countdownScrollAccum = 0
+        countdownHovering = false
+    }
+
+    /// Shifts the end of the running timed session; never leaves under a minute.
+    private func adjustSession(minutes: Int) {
+        guard awake.isActive, let end = awake.endDate else { return }
+        var delta = minutes
+        if delta < 0 {
+            let spare = Int((end.timeIntervalSinceNow - 60) / 60)
+            guard spare > 0 else { return }
+            delta = -min(-delta, spare)
+        }
+        awake.extend(minutes: delta)
+        PanelHaptics.detent()
     }
 
     @ViewBuilder
@@ -3144,6 +3237,14 @@ struct KeepAwakeCard: View {
                             .foregroundStyle(.primary)
                             .contentTransition(.numericText())
                             .lineLimit(1)
+                    }
+                    .onHover { inside in
+                        countdownHovering = inside
+                        if inside {
+                            installCountdownScrollMonitor()
+                        } else {
+                            removeCountdownScrollMonitor()
+                        }
                     }
                     Text(activeTriggerLabel)
                         .font(DS.Font.panelFloorEmphasis)

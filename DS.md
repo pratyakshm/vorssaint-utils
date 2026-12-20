@@ -15,6 +15,12 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Shell & Keep Awake tactile pass
+
+Done (`./build.sh` OK; `--test-suite=features` 2,129 checks OK, `--test-suite=metrics` 605 checks OK):
+
+- **`UI/MenuPanel/MenuPanelView.swift`:** popover dock shows one-word labels (top bar keeps full title); active dock pill drifts up to 10 pt toward the swipe target with `sectionSwipeOffset` (none under Reduce Motion); `PanelHaptics.align()` on swipe commit, `.detent()` on duration chips, `.tap()` on the Keep Awake toggle. Keep Awake hero core is a button (toggle, accessibility label), draws a cooldown arc ticking 1 Hz only while the popover is visible, and scrolling over the countdown adds/removes 15 min (min 1 min left) with a detent per step.
+
 ### 2026-12-20 — Orbital Telemetry menu panel overhaul
 
 Done (`swiftc -typecheck` across `Sources/Vorssaint/**/*.swift` OK; `./build.sh --test-suite=metrics` 605 checks OK, `--test-suite=repository` 384 checks OK, `--test-suite=features` 2,129 checks OK):
