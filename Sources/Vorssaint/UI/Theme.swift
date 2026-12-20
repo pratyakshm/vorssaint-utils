@@ -48,6 +48,11 @@ enum DS {
         static let hudLabel = SwiftUI.Font.system(size: 11, weight: .medium)
         /// The glyph beside a `hudLabel`, a touch smaller so it sits on the cap height.
         static let hudIcon = SwiftUI.Font.system(size: 10, weight: .medium)
+        /// Meta-grid labels. One step below `hudLabel` so the two label rows
+        /// (hero columns and meta grid) read as different levels.
+        static let hudMetaLabel = SwiftUI.Font.system(size: 10, weight: .medium)
+        /// Meta-grid values, larger than `hudValue` so the readings carry the grid.
+        static let hudMetaValue = SwiftUI.Font.system(size: 23, weight: .semibold).width(.condensed).monospacedDigit()
         /// Instrument numerals: SF Pro condensed with tabular digits, so a
         /// changing reading keeps its width and reads like a cluster display.
         static let hudValue = SwiftUI.Font.system(size: 20, weight: .semibold).width(.condensed).monospacedDigit()
@@ -311,6 +316,24 @@ enum PanelAccent: String, CaseIterable, Identifiable {
     /// The stored preset, read straight from UserDefaults.
     static var stored: PanelAccent {
         sanitized(UserDefaults.standard.string(forKey: DefaultsKey.panelAccent))
+    }
+}
+
+/// A dial level read as a temperature: calm green, amber past the middle,
+/// red at the top. Shared by the Keep Awake length dial and the fan dial.
+enum PanelGaugeRamp {
+    private static let green = (r: Double(0xA3), g: Double(0xE6), b: Double(0x35))
+    private static let amber = (r: Double(0xFB), g: Double(0xBF), b: Double(0x24))
+    private static let red = (r: Double(0xF8), g: Double(0x71), b: Double(0x71))
+
+    static func color(for fraction: Double) -> Color {
+        let f = min(1, max(0, fraction))
+        let low = f < 0.5 ? green : amber
+        let high = f < 0.5 ? amber : red
+        let t = f < 0.5 ? f / 0.5 : (f - 0.5) / 0.5
+        return Color(red: (low.r + (high.r - low.r) * t) / 255,
+                     green: (low.g + (high.g - low.g) * t) / 255,
+                     blue: (low.b + (high.b - low.b) * t) / 255)
     }
 }
 

@@ -73,6 +73,14 @@ struct PowerSection: View {
                 }
                 appsAndPeripheralsCard(hasPeripherals: hasPeripherals)
             }
+            .overlay {
+                if !notchPresentation, energyAppsExpanded {
+                    PanelDetailCover(title: l10n.s.energyAppsTitle,
+                                     onClose: { energyAppsExpanded = false }) {
+                        EnergyAppsList()
+                    }
+                }
+            }
         }
     }
 
@@ -94,21 +102,32 @@ struct PowerSection: View {
 
     /// Low Power Mode lights the dial amber, charging lights it in the accent,
     /// and a battery that is neither reads in neutral white with no glow.
+    /// Low Power Mode lights the dial amber; with it off the dial stays blue
+    /// whether or not a charger is attached.
+    private var powerTint: Color {
+        lowPower.isEnabled
+            ? PanelAccent.amber.color
+            : PanelPalette.powerAdapter(for: colorScheme)
+    }
+
+    /// Low Power Mode draws less power, so its flow pulses move more slowly.
+    private var powerFlowSpeed: Double {
+        lowPower.isEnabled ? 0.55 : 1
+    }
+
     private var popoverHeroCard: some View {
         let power = monitor.snapshot.power
         let strings = FeatureStrings.lowPower(l10n.language)
         let charge: Int? = (power?.hasBattery ?? false) ? power?.chargePercent : nil
         let lpmOn = lowPower.isEnabled
-        let charging = power?.isCharging ?? false
         let controller = lowPower
         let toggle: (() -> Void)? = charge != nil ? { controller.toggle() } : nil
-        let tint: Color? = charge == nil ? nil
-            : (lpmOn ? PanelAccent.amber.color : (charging ? nil : Color.white))
+        let tint: Color? = charge == nil ? nil : powerTint
         let stateValue = [charge.map { "\($0)%" }, lpmOn ? strings.short : nil]
             .compactMap { $0 }
             .joined(separator: ", ")
 
-        return VStack(spacing: DS.Space.medium) {
+        return VStack(spacing: DS.Space.large) {
             HeroGauge(value: charge.map { Double($0) / 100 },
                       isOn: true,
                       readout: charge.map { "\($0)" } ?? power?.systemWatts.map(MetricFormat.watts),
@@ -116,7 +135,7 @@ struct PowerSection: View {
                       caption: nil,
                       scale: charge != nil ? ("0", "100") : nil,
                       tint: tint,
-                      glows: charge == nil || lpmOn || charging,
+                      glows: true,
                       accessibilityLabel: strings.title,
                       accessibilityValue: stateValue.isEmpty ? nil : stateValue,
                       action: toggle)
@@ -376,7 +395,9 @@ struct PowerSection: View {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                         energyAppsExpanded.toggle()
                     }
-                } : nil
+                } : nil,
+                tint: powerTint,
+                flowSpeed: powerFlowSpeed
             )
 
             if pwrSystem, showGraph,
@@ -385,7 +406,7 @@ struct PowerSection: View {
                                                      unitStep: 1000)
                 Sparkline(
                     values: monitor.snapshot.systemPowerHistory,
-                    color: notchPresentation ? PanelPalette.powerSystem(for: colorScheme) : accent,
+                    color: notchPresentation ? PanelPalette.powerSystem(for: colorScheme) : powerTint,
                     maxValue: peak,
                     showsZeroBaseline: true,
                     formatValue: { MetricFormat.watts($0) }
@@ -399,7 +420,7 @@ struct PowerSection: View {
 
     private func appsAndPeripheralsCard(hasPeripherals: Bool) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
-            EnergyAppsBreakdown(expanded: $energyAppsExpanded)
+            EnergyAppsBreakdown(expanded: $energyAppsExpanded, opensDetail: true)
 
             if hasPeripherals {
                 if notchPresentation {
@@ -847,16 +868,27 @@ private struct EnergyAppsBreakdown: View {
     @Environment(\.panelAccent) private var accent
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
     @Binding var expanded: Bool
+    /// In the popover, the breakdown opens as a cover over the section rather
+    /// than growing in place, so the panel height never changes.
+    var opensDetail: Bool = false
     @State private var isHovered = false
     @State private var rows: [ProcessUsage] = []
     @State private var loading = false
     @State private var lastRefresh = Date.distantPast
     @State private var requestID = UUID()
 
+    private var showsInlineRows: Bool {
+        expanded && !(opensDetail && !notchPresentation)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             Button {
                 PanelHaptics.tap()
+                if opensDetail && !notchPresentation {
+                    expanded = true
+                    return
+                }
                 let toggleExpansion = {
                     expanded.toggle()
                 }
@@ -874,7 +906,7 @@ private struct EnergyAppsBreakdown: View {
             .onHover { isHovered = $0 }
             .accessibilityLabel(l10n.s.energyAppsTitle)
 
-            if expanded {
+            if showsInlineRows {
                 if rows.isEmpty {
                     Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
                         .font(DS.Font.panelFloor)
@@ -892,6 +924,7 @@ private struct EnergyAppsBreakdown: View {
             }
         }
         .onChange(of: expanded) { _, isExpanded in
+            guard !opensDetail || notchPresentation else { return }
             requestID = UUID()
             if isExpanded {
                 rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
@@ -969,6 +1002,47 @@ private struct EnergyAppsBreakdown: View {
             let result = ProcessUsageService.shared.top(.energy, limit: 15, sampleInterval: interval)
             DispatchQueue.main.async {
                 guard expanded, requestID == currentRequest else { return }
+                loading = false
+                if !result.isEmpty || rows.isEmpty { rows = result }
+            }
+        }
+    }
+}
+
+/// The energy-app list shown in the popover's detail cover. Same rows as the
+/// inline breakdown, with its own fetch so it loads while open.
+private struct EnergyAppsList: View {
+    @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
+    @State private var rows: [ProcessUsage] = []
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            if rows.isEmpty {
+                Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(.tertiary)
+            } else {
+                ForEach(rows) { row in
+                    ProcessUsageRow(row: row,
+                                    value: String(format: "%.1f%%", locale: MetricFormat.locale, row.value),
+                                    iconSize: 14, leadingPadding: 0)
+                }
+            }
+        }
+        .onAppear {
+            rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
+            loading = rows.isEmpty
+            refresh()
+        }
+    }
+
+    private func refresh() {
+        let interval = Double(Defaults.sanitizedMonitorInterval(monitorInterval))
+        DispatchQueue.global(qos: .utility).async {
+            let result = ProcessUsageService.shared.top(.energy, limit: 15, sampleInterval: interval)
+            DispatchQueue.main.async {
                 loading = false
                 if !result.isEmpty || rows.isEmpty { rows = result }
             }

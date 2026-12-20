@@ -3021,6 +3021,14 @@ struct KeepAwakeCard: View {
                 }
                 .panelCard()
             }
+            .overlay {
+                if optionsExpanded {
+                    PanelDetailCover(title: l10n.s.keepAwakeOptions,
+                                     onClose: { optionsExpanded = false }) {
+                        optionsCoverContent
+                    }
+                }
+            }
         }
         .onAppear { syncHeroTotal() }
         .onChange(of: awake.endDate) { _, _ in syncHeroTotal() }
@@ -3094,7 +3102,7 @@ struct KeepAwakeCard: View {
     // MARK: Popover hero
 
     private var popoverHero: some View {
-        VStack(spacing: DS.Space.medium) {
+        VStack(spacing: DS.Space.large) {
             heroGauge
                 .onHover { inside in
                     countdownHovering = inside
@@ -3120,26 +3128,30 @@ struct KeepAwakeCard: View {
         let ticking = panelFocus.popoverIsVisible && awake.isActive && awake.endDate != nil && dialDrag == nil
         return TimelineView(.animation(minimumInterval: 1, paused: !ticking)) { _ in
             let reading = dialReading
-            gaugeView(value: reading.value, isOn: reading.isOn, readout: reading.readout)
+            gaugeView(value: reading.value, isOn: reading.isOn, readout: reading.readout, tint: reading.tint)
         }
     }
 
-    private var dialReading: (value: Double?, isOn: Bool, readout: String?) {
+    private var dialReading: (value: Double?, isOn: Bool, readout: String?, tint: Color?) {
         if let index = dialDrag {
-            return (Double(index) / Double(Self.dialSteps), index > 0, dialLabel(index))
+            let fraction = Double(index) / Double(Self.dialSteps)
+            return (fraction, index > 0, dialLabel(index), PanelGaugeRamp.color(for: fraction))
         }
-        guard awake.isActive else { return (nil, false, nil) }
-        guard let end = awake.endDate else { return (1, true, "∞") }
-        return (dialPosition(until: end), true, Self.countdownText(until: end))
+        guard awake.isActive else { return (nil, false, nil, nil) }
+        guard let end = awake.endDate else { return (1, true, "∞", nil) }
+        return (dialPosition(until: end), true, Self.countdownText(until: end), nil)
     }
 
-    /// A tap toggles the session; dragging the pointer picks its length.
-    private func gaugeView(value: Double?, isOn: Bool, readout: String?) -> some View {
+    /// A tap toggles the session; dragging the pointer picks its length, and
+    /// the longer the pick the hotter the dial runs (green to amber to red).
+    private func gaugeView(value: Double?, isOn: Bool, readout: String?, tint: Color?) -> some View {
         HeroGauge(value: value,
                   isOn: isOn,
                   readout: readout,
                   caption: dialDrag == nil ? popoverHeroCaption : nil,
                   scale: ("0", "∞"),
+                  tint: tint,
+                  readoutTint: tint,
                   majorTicks: Self.dialSteps,
                   accessibilityLabel: l10n.s.keepAwakeTitle,
                   action: { activeBinding.wrappedValue.toggle() },
@@ -3527,72 +3539,67 @@ struct KeepAwakeCard: View {
     }
 
     private var optionsDisclosure: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            Button {
-                if reduceMotion {
-                    optionsExpanded.toggle()
+        Button {
+            PanelHaptics.tap()
+            optionsExpanded = true
+        } label: {
+            HStack(spacing: DS.Space.xSmall) {
+                if notchPresentation {
+                    Image(systemName: "chevron.right")
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
+                        .frame(width: 12)
+                    Text(l10n.s.keepAwakeOptions)
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(.secondary)
                 } else {
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        optionsExpanded.toggle()
-                    }
+                    Image(systemName: "chevron.right")
+                        .font(DS.Font.hudIcon)
+                        .foregroundStyle(accent)
+                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
+                        .frame(width: 12)
+                    PanelTag(l10n.s.keepAwakeOptions)
                 }
-            } label: {
-                HStack(spacing: DS.Space.xSmall) {
-                    if notchPresentation {
-                        Image(systemName: "chevron.right")
-                            .font(DS.Font.panelFloorEmphasis)
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                            .frame(width: 12)
-                        Text(l10n.s.keepAwakeOptions)
-                            .font(DS.Font.panelFloorEmphasis)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Image(systemName: "chevron.right")
-                            .font(DS.Font.hudIcon)
-                            .foregroundStyle(accent)
-                            .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                            .frame(width: 12)
-                        PanelTag(l10n.s.keepAwakeOptions)
-                    }
-                    Spacer(minLength: DS.Space.xSmall)
-                    if notchPresentation {
-                        optionsPreviewPills
-                    } else {
-                        optionsPreviewIcons
-                    }
+                Spacer(minLength: DS.Space.xSmall)
+                if notchPresentation {
+                    optionsPreviewPills
+                } else {
+                    optionsPreviewIcons
                 }
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 
-            if optionsExpanded {
-                VStack(alignment: .leading, spacing: DS.Space.small) {
-                    // The popover's gauge has no end-time detent; an exact
-                    // end time lives here.
-                    if !notchPresentation {
-                        untilChip
-                    }
-                    Picker(l10n.s.keepAwakeOptions, selection: $optionsTab) {
-                        Text(FeatureStrings.notchEditor(l10n.language).behavior)
-                            .tag(OptionsTab.rules)
-                        Text(FeatureStrings.radialMenu(l10n.language).iconLabel)
-                            .tag(OptionsTab.icon)
-                    }
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .labelsHidden()
+    /// The options page, opened as an overlay over the section so the popover
+    /// keeps its height and nothing behind it moves.
+    private var optionsCoverContent: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            // The popover's gauge has no end-time detent; an exact
+            // end time lives here.
+            if !notchPresentation {
+                untilChip
+            }
+            Picker(l10n.s.keepAwakeOptions, selection: $optionsTab) {
+                Text(FeatureStrings.notchEditor(l10n.language).behavior)
+                    .tag(OptionsTab.rules)
+                Text(FeatureStrings.radialMenu(l10n.language).iconLabel)
+                    .tag(OptionsTab.icon)
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+            .labelsHidden()
 
-                    switch optionsTab {
-                    case .rules:
-                        rulesOptionsContent
-                    case .icon:
-                        KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
-                                            tintValue: $keepAwakeIconTint,
-                                            compact: true)
-                    }
-                }
+            switch optionsTab {
+            case .rules:
+                rulesOptionsContent
+            case .icon:
+                KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
+                                    tintValue: $keepAwakeIconTint,
+                                    compact: true)
             }
         }
     }

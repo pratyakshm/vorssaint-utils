@@ -608,6 +608,10 @@ struct PowerFlowDiagram: View {
     var onBattery: Bool = false
     var isSystemExpanded: Bool = false
     var onSystemTap: (() -> Void)? = nil
+    /// Color of every lit node and conduit; nil uses the panel accent.
+    var tint: Color? = nil
+    /// Pulse speed multiplier; below 1 runs the flow slower (Low Power Mode).
+    var flowSpeed: Double = 1
 
     @State private var systemNodeHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -631,9 +635,10 @@ struct PowerFlowDiagram: View {
         let adapterActive = adapterConnected && (adapterWatts ?? 0) > 0.1
         let systemActive = (systemWatts ?? 0) > 0.1
         let lowBattery = isDischarging && (chargePercent ?? 100) < 20
+        let light = tint ?? accent
         let batteryTint: Color = lowBattery
             ? PanelAccent.critical
-            : ((isCharging || isDischarging) ? accent : Self.idleTint)
+            : ((isCharging || isDischarging) ? light : Self.idleTint)
         let dash = "\u{2014}"
         // The charge level is the hero gauge's readout; the node carries the flow.
         let batteryValue = (isCharging || isDischarging) && abs(batteryFlow) > 0.1
@@ -647,23 +652,25 @@ struct PowerFlowDiagram: View {
                 label: adapterLabel,
                 value: adapterConnected ? (adapterWatts.map(MetricFormat.watts) ?? dash) : dash,
                 subtitle: adapterConnected ? adapterMaxWatts.flatMap { $0 > 0 ? MetricFormat.wattsCompact($0) : nil } : nil,
-                tint: adapterActive ? accent : Self.idleTint,
+                tint: adapterActive ? light : Self.idleTint,
                 highlighted: false,
                 valueDimmed: !adapterActive
             )
 
-            EnergyConduitView(active: adapterActive, direction: .forward, color: accent, rich: true,
-                              intensity: Self.intensity(adapterWatts))
+            EnergyConduitView(active: adapterActive, direction: .forward, color: light, rich: true,
+                              intensity: Self.intensity(adapterWatts),
+                              speed: flowSpeed)
                 .frame(minWidth: 22, maxWidth: .infinity)
 
-            systemNode(tint: systemActive ? accent : Self.idleTint)
+            systemNode(tint: systemActive ? light : Self.idleTint)
 
             if hasBattery {
                 EnergyConduitView(active: isCharging || isDischarging,
                                   direction: isDischarging ? .backward : .forward,
-                                  color: lowBattery ? PanelAccent.critical : accent,
+                                  color: lowBattery ? PanelAccent.critical : light,
                                   rich: true,
-                                  intensity: Self.intensity(abs(batteryFlow)))
+                                  intensity: Self.intensity(abs(batteryFlow)),
+                                  speed: flowSpeed)
                     .frame(minWidth: 22, maxWidth: .infinity)
 
                 nodeTile(
@@ -919,6 +926,8 @@ private struct EnergyConduitView: View {
     var rich: Bool = false
     /// Popover glow strength, 0...1 (scales with the watts carried).
     var intensity: Double = 1
+    /// Pulse speed multiplier; below 1 runs the pulses slower.
+    var speed: Double = 1
 
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -936,7 +945,8 @@ private struct EnergyConduitView: View {
                           direction: direction,
                           tint: NSColor(color),
                           rich: rich,
-                          intensity: intensity)
+                          intensity: intensity,
+                          speed: speed)
             .frame(height: rich ? 22 : 16)
     }
 }
@@ -948,6 +958,7 @@ private struct EnergyConduitHost: NSViewRepresentable {
     let tint: NSColor
     var rich: Bool = false
     var intensity: Double = 1
+    var speed: Double = 1
 
     func makeNSView(context: Context) -> EnergyConduitNSView {
         EnergyConduitNSView()
@@ -955,7 +966,7 @@ private struct EnergyConduitHost: NSViewRepresentable {
 
     func updateNSView(_ view: EnergyConduitNSView, context: Context) {
         view.configure(active: active, animates: animates, direction: direction, tint: tint, rich: rich,
-                       intensity: intensity)
+                       intensity: intensity, speed: speed)
     }
 
     static func dismantleNSView(_ view: EnergyConduitNSView, coordinator: ()) {
@@ -973,6 +984,7 @@ private final class EnergyConduitNSView: NSView {
     private let richPulses: [CAShapeLayer] = (0..<3).map { _ in CAShapeLayer() }
     private var rich = false
     private var intensity: Double = 1
+    private var speed: Double = 1
     private var active = false
     private var animates = false
     private var direction: ConduitDirection = .forward
@@ -1017,9 +1029,10 @@ private final class EnergyConduitNSView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func configure(active: Bool, animates: Bool, direction: ConduitDirection, tint: NSColor, rich: Bool = false,
-                   intensity: Double = 1) {
+                   intensity: Double = 1, speed: Double = 1) {
         self.rich = rich
         self.intensity = min(1, max(0, intensity))
+        self.speed = min(2, max(0.1, speed))
         self.active = active
         self.animates = animates
         self.direction = direction
@@ -1146,7 +1159,7 @@ private final class EnergyConduitNSView: NSView {
             for pulse in richPulses { pulse.opacity = 0 }
             return
         }
-        let raw = ((time - motionStart) / 1.35).truncatingRemainder(dividingBy: 1.0)
+        let raw = ((time - motionStart) / (1.35 / speed)).truncatingRemainder(dividingBy: 1.0)
         let progress = raw < 0 ? raw + 1 : raw
         if rich {
             for (index, pulse) in richPulses.enumerated() {

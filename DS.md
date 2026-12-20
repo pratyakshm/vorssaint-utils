@@ -15,6 +15,18 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-21 01:09 — Popover feedback pass: single gauge hot spot, stable covers, live RPM, tinted flow
+
+Done (`./build.sh --dev --optimized --install` OK; checked with `--panel-snapshot-active`; tests not run):
+
+- **`UI/Theme.swift`:** new `DS.Font.hudMetaLabel` (10 pt medium) and `hudMetaValue` (23 pt semibold condensed tabular) so grid labels shrink and readings carry the grid. New `PanelGaugeRamp.color(for:)` shared green-to-amber-to-red ramp.
+- **`HUDComponents.swift`:** `HeroGauge.pointerOuter` matches `arcRadius` (70) and the arc's separate end dot is gone, so needle and arc meet at one hot spot. Optional `readoutTint`. `PanelMetaGrid` rows use `DS.Space.large` and split rows `DS.Space.xLarge`. New `PanelDetailCover` draws detail pages over a card at its current height, so opening a detail never grows the popover.
+- **`SystemSection.swift` / `PowerSection.swift` / `MenuPanelView.swift` (OPTIONS):** CPU/GPU/memory breakdowns, energy-apps list, and Keep Awake options open as `PanelDetailCover` overlays instead of inline rows. Energy-apps list loads in the cover.
+- **`PowerSection.swift` / `PanelGraphics.swift`:** power dial, flow nodes, conduits and graph share one tint: amber in Low Power Mode, blue otherwise. Conduit pulses run slower (`flowSpeed`) in Low Power Mode.
+- **`FanControlSection.swift` / `Core/FanControlStrings.swift`:** popover mode picker removed. Tap gauge hands control to the system; drag sets manual speed and shows target RPM (never percent) on the gauge. Gauge is blue when system managed and uses `PanelGaugeRamp` for custom speed; live RPM shows in system mode too. One `Custom fan curve…` button opens the curve editor as a `PanelDetailCover` and applies the curve. New `customCurveButton` string in all 18 languages.
+- **`MenuPanelView.swift` (Keep Awake):** dragging the gauge ramps the dial and timer readout green to amber to red.
+- **Dev only:** snapshots checked in `panel-v4` and `panel-v5` scratch dirs.
+
 ### 2026-12-21 00:11 — Popover HUD pass: progressive gauge light, draggable dials, condensed numerals, no card plates
 
 Done (`./build.sh --dev --optimized --install` OK; checked with `--panel-snapshot` and `--panel-snapshot-active`; tests not run). Dock status dots ride the glyph corner; a drag past either end of the sweep holds that end:

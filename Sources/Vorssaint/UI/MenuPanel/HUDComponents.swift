@@ -89,7 +89,7 @@ struct PanelMetaGrid: View {
     }
 
     private func grid(_ slice: ArraySlice<PanelMetaItem>) -> some View {
-        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: DS.Space.medium) {
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: DS.Space.large) {
             ForEach(Array(slice)) { item in
                 cell(item)
             }
@@ -100,7 +100,7 @@ struct PanelMetaGrid: View {
         let capped = items.prefix(6)
         if let breakAfterRow, breakAfterRow > 0, capped.count > breakAfterRow * 3 {
             let cut = capped.startIndex + breakAfterRow * 3
-            VStack(alignment: .leading, spacing: DS.Space.large) {
+            VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 grid(capped[capped.startIndex..<cut])
                 grid(capped[cut...])
             }
@@ -146,17 +146,74 @@ struct PanelMetaGrid: View {
                             .frame(minWidth: 12, alignment: .leading)
                             .accessibilityHidden(true)
                     }
-                    PanelTag(item.label, color: tint, fits: true)
+                    Text(item.label)
+                        .font(DS.Font.hudMetaLabel)
+                        .tracking(0.6)
+                        .textCase(.uppercase)
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             Text(item.value)
-                .font(DS.Font.hudValue)
+                .font(DS.Font.hudMetaValue)
                 .foregroundStyle(valueTint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A page opened on top of a section card: options, a per-app breakdown, the
+/// curve editor. It is an overlay, so opening it covers the card instead of
+/// growing the popover, and nothing on the page behind it moves. The content
+/// scrolls inside the card's own height.
+struct PanelDetailCover<Content: View>: View {
+    let title: String
+    let onClose: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.panelAccent) private var accent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            Button(action: onClose) {
+                HStack(spacing: DS.Space.xSmall) {
+                    Image(systemName: "chevron.left")
+                        .font(DS.Font.hudIcon)
+                        .foregroundStyle(accent)
+                    PanelTag(title)
+                    Spacer(minLength: DS.Space.small)
+                    Image(systemName: "xmark")
+                        .font(DS.Font.hudIcon)
+                        .foregroundStyle(Color.white.opacity(0.45))
+                }
+                .frame(height: 20)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(DS.Space.medium)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                .fill(PanelSurface.baseFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.7)
+        )
+        .shadow(color: Color.black.opacity(0.55), radius: 16, x: 0, y: 8)
+        .transition(.opacity)
     }
 }
 
@@ -332,6 +389,8 @@ struct HeroGauge: View {
     var scale: (start: String, end: String)?
     /// Light color; nil uses the panel accent.
     var tint: Color?
+    /// Readout digit color; nil keeps the numerals white.
+    var readoutTint: Color?
     /// False lights the arc, ticks and needle in `tint` with no bloom,
     /// backlight or digit glow (a neutral, unpowered reading).
     var glows: Bool
@@ -357,6 +416,7 @@ struct HeroGauge: View {
          caption: String?,
          scale: (start: String, end: String)? = nil,
          tint: Color? = nil,
+         readoutTint: Color? = nil,
          glows: Bool = true,
          majorTicks: Int = 10,
          accessibilityLabel: String,
@@ -370,6 +430,7 @@ struct HeroGauge: View {
         self.caption = caption
         self.scale = scale
         self.tint = tint
+        self.readoutTint = readoutTint
         self.glows = glows
         self.majorTicks = majorTicks
         self.accessibilityLabel = accessibilityLabel
@@ -390,7 +451,7 @@ struct HeroGauge: View {
     private static let minorTick: CGFloat = 5
     private static let scaleRadius: CGFloat = 79
     private static let pointerInner: CGFloat = 54
-    private static let pointerOuter: CGFloat = 90
+    private static let pointerOuter: CGFloat = 70
     private static let readoutWidth: CGFloat = 120
 
     private var progress: Double { min(1, max(0, value ?? 0)) }
@@ -610,7 +671,6 @@ struct HeroGauge: View {
 
         var body: some View {
             let width = HeroGauge.arcWidth
-            let head = Angle.degrees(135 + 270 * progress)
             ZStack {
                 if progress > 0 {
                     if glows {
@@ -635,21 +695,6 @@ struct HeroGauge: View {
                         .stroke(HeroGauge.ramp(progress, Color.white, from: 0, to: glows ? 0.9 : 0.5),
                                 style: StrokeStyle(lineWidth: 1, lineCap: .round))
                         .blendMode(.plusLighter)
-                    if glows {
-                        ZStack {
-                            Circle()
-                                .fill(color.opacity(0.75))
-                                .frame(width: 11, height: 11)
-                                .blur(radius: 3)
-                            Circle()
-                                .fill(Color.white.opacity(0.85))
-                                .frame(width: 3, height: 3)
-                                .blur(radius: 0.4)
-                        }
-                        .blendMode(.plusLighter)
-                        .offset(x: HeroGauge.arcRadius)
-                        .rotationEffect(head)
-                    }
                 }
             }
         }
@@ -670,6 +715,8 @@ struct HeroGauge: View {
                 .rotationEffect(rotation)
                 .shadow(color: Color.black.opacity(0.7), radius: 1.5, x: 0, y: 1)
             if isOn {
+                // The one hot spot on the dial: the needle tip, where the lit
+                // sweep ends; its white core melts into the needle's tip.
                 ZStack {
                     if glows {
                         Circle()
@@ -682,7 +729,7 @@ struct HeroGauge: View {
                         .fill(Color.white.opacity(0.95))
                         .frame(width: 3, height: 3)
                 }
-                .offset(x: outer - 1)
+                .offset(x: outer)
                 .rotationEffect(rotation)
             }
         }
@@ -698,7 +745,7 @@ struct HeroGauge: View {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.micro) {
                     Text(readout)
                         .font(DS.Font.hudHero)
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(readoutTint ?? Color.white)
                         .shadow(color: blooms ? light.opacity(0.45) : Color.clear, radius: 7)
                     if let unit, !unit.isEmpty {
                         Text(unit)

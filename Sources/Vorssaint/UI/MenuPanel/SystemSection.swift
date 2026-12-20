@@ -86,6 +86,13 @@ struct SystemSection: View {
             }
             .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: expanded)
             .panelCard()
+            .overlay {
+                if !editing, let kind = expanded {
+                    PanelDetailCover(title: hudDetailTitle(kind), onClose: { expanded = nil }) {
+                        hudDetailContent(kind)
+                    }
+                }
+            }
         }
         .onReceive(monitor.$snapshot) { _ in
             guard let kind = expanded,
@@ -314,7 +321,7 @@ struct SystemSection: View {
 
     private var hudBlock: some View {
         let snapshot = monitor.snapshot
-        return VStack(alignment: .leading, spacing: DS.Space.medium) {
+        return VStack(alignment: .leading, spacing: DS.Space.large) {
             HStack(alignment: .top, spacing: DS.Space.small) {
                 if sysCPU, cpuAvailable {
                     hudColumn(kind: .cpu,
@@ -342,19 +349,26 @@ struct SystemSection: View {
             if let pressure = hudPressureText {
                 PanelTag(pressure, color: PanelAccent.critical)
             }
-            if expanded == .cpu, sysCPU, cpuAvailable {
-                cpuDetailDrawer
-            } else if expanded == .gpu, sysGPU, gpuAvailable {
-                gpuDetailDrawer
-            } else if expanded == .memory, sysMemory, memoryAvailable {
-                breakdownList(for: .memory)
-                    .padding(DS.Space.small)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                            .fill(PanelSurface.tileFill(for: colorScheme))
-                    )
-            }
             hudMetaGrid
+        }
+    }
+
+    private func hudDetailTitle(_ kind: BreakdownKind) -> String {
+        switch kind {
+        case .cpu: return l10n.s.cpuLabel
+        case .gpu: return l10n.s.gpuLabel
+        case .memory: return l10n.s.memorySection
+        default: return ""
+        }
+    }
+
+    @ViewBuilder
+    private func hudDetailContent(_ kind: BreakdownKind) -> some View {
+        switch kind {
+        case .cpu: cpuDetailDrawer
+        case .gpu: gpuDetailDrawer
+        case .memory: breakdownList(for: .memory)
+        default: EmptyView()
         }
     }
 
