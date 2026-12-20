@@ -27,8 +27,11 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
 # Flags: --dev builds the local-only "Vorssaint (Developer)" variant (its own
-# bundle id, so it coexists with the official app); --install puts it in /Applications.
+# bundle id, so it coexists with the official app); --install puts it in /Applications;
+# --optimized compiles the Developer variant with release optimization (-O), so it
+# uses the same CPU and memory as the official app.
 DEV=0
+OPTIMIZED=0
 INSTALL=0
 TEST=0
 TEST_ARGS=()
@@ -36,6 +39,7 @@ for arg in "$@"; do
     case "$arg" in
         --dev)     DEV=1 ;;
         --install) INSTALL=1 ;;
+        --optimized) OPTIMIZED=1 ;;
         --test)    TEST=1 ;;
         --test-suite=*) TEST=1; TEST_ARGS+=("--suite=${arg#*=}") ;;
         --list-tests) TEST=1; TEST_ARGS+=(--list) ;;
@@ -49,6 +53,10 @@ if (( DEV )); then
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
+    if (( OPTIMIZED )); then
+        APP_OPTIMIZATION_FLAGS=(-O)
+        BUILD_CONFIGURATION="release"
+    fi
 else
     APP_NAME="Vorssaint"
     EXECUTABLE="Vorssaint"
