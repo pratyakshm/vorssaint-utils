@@ -15,6 +15,15 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Wave 1: dark HUD foundation
+
+Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):
+
+- **`UI/Theme.swift`:** `PanelAccent` presets (lime default, amber, cyan, magenta, ice; `critical` red), `\.panelAccent` environment key, `DS.Font.hudLabel/hudValue/hudHero`; dark popover surface near-black, cards white 0.035 with no stroke and no shadow, tiles 0.05 with no border.
+- **`UI/MenuPanel/HUDComponents.swift` (new):** `PanelTag`, `PanelMetaItem`, `PanelMetaGrid`, `HeroGauge` (glow scales with value, glow is its only shadow).
+- **`MenuPanelView`, `PowerSection`, `SystemSection`, `MetricDetailView`:** popover always dark with accent injected; corner reticles only in the notch; dock is icon-only with accent icon plus dot, beacons recolored to accent (critical red for critical states); `dockLabel` removed.
+- **`AppAppearanceController`:** popover forced to dark Aqua. **`Core/Defaults.swift`, `Core/AppearanceStrings.swift`, `UI/Settings/GeneralSettings.swift`:** `panelAccent` key and swatch picker with localized names (19 languages).
+
 ### 2026-12-20 — Shell & Keep Awake tactile pass
 
 Done (`./build.sh` OK; `--test-suite=features` 2,129 checks OK, `--test-suite=metrics` 605 checks OK):

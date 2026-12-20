@@ -54,13 +54,14 @@ final class AppAppearanceController: ObservableObject {
     /// change from Settings.
     func apply() {
         NSApp.appearance = nsAppearance
-        panel?.appearance = nsAppearance
+        panel?.appearance = NSAppearance(named: .darkAqua)
     }
 
     /// Registers the menu bar panel so it follows the choice too.
     func follow(panel popover: NSPopover) {
         panel = popover
-        popover.appearance = nsAppearance
+        // The HUD popover is always dark, whatever the app appearance is.
+        popover.appearance = NSAppearance(named: .darkAqua)
     }
 
     private var nsAppearance: NSAppearance? {

@@ -11,6 +11,7 @@ struct PowerSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var collapsible = true
     @AppStorage(DefaultsKey.monitorGraphPower) private var showGraph = true
@@ -159,7 +160,7 @@ struct PowerSection: View {
         }
         .panelCard()
         .overlay {
-            HUDCornerReticle(color: heroTint.opacity(0.26), inset: 6)
+            if notchPresentation { HUDCornerReticle(color: heroTint.opacity(0.26), inset: 6) }
         }
     }
 

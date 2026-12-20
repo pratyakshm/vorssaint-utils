@@ -78,7 +78,7 @@ struct MenuPanelView: View {
     @ObservedObject private var toolbarBridge = PanelToolbarBridge.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var tabNamespace
+    @AppStorage(DefaultsKey.panelAccent) private var panelAccentRaw = PanelAccent.fallback.rawValue
     @AppStorage(DefaultsKey.monitorShowMixer) private var showMixer = true
     @AppStorage(DefaultsKey.monitorShowSystem) private var showSystem = true
     @AppStorage(DefaultsKey.monitorShowNetwork) private var showNetwork = true
@@ -128,6 +128,8 @@ struct MenuPanelView: View {
                 navigablePanel
             }
         }
+        .environment(\.colorScheme, .dark)
+        .environment(\.panelAccent, PanelAccent.sanitized(panelAccentRaw).color)
         .onAppear {
             applyFocus(panelFocus.request)
             KeepAwakeManager.shared.refreshPasswordlessStatus()
@@ -425,74 +427,43 @@ struct MenuPanelView: View {
 
     private var sectionNavigation: some View {
         let dockScheme: ColorScheme = notchSize != nil ? .dark : colorScheme
-        let showsLabels = visibleSections.count <= 4
-        let stackedLabels = showsLabels && notchSize == nil
-        let pillHeight: CGFloat = stackedLabels ? 34 : 30
+        let accent = PanelAccent.sanitized(panelAccentRaw).color
+        let dockHeight: CGFloat = 34
 
         return HStack(spacing: DS.Space.micro) {
             ForEach(visibleSections) { id in
                 let isActive = activeSection == id
-                let activeTint = tabAccent(for: id, scheme: dockScheme)
                 let beacon = tabStatusBeacon(for: id, scheme: dockScheme)
+                // The dot follows the swipe a few points, so the dock leans with the page.
+                let lean = reduceMotion ? 0 : -max(-1, min(1, sectionSwipeOffset / Self.innerWidth)) * 10
 
                 Button {
                     toolbarBridge.isEditing = false
                     selectedSection = id
                     focusedSection = id
                 } label: {
-                    Group {
-                        if stackedLabels {
-                            VStack(spacing: 1) {
-                                Image(systemName: id.symbolName)
-                                    .font(DS.Font.rowIcon)
-                                Text(id.dockLabel(l10n.s, l10n.language))
-                                    .font(DS.Font.tabLabel)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .padding(.horizontal, DS.Space.xxSmall)
-                        } else if showsLabels {
-                            HStack(spacing: DS.Space.xxSmall) {
-                                Image(systemName: id.symbolName)
-                                    .font(DS.Font.rowIcon)
-                                Text(id.dockLabel(l10n.s, l10n.language))
-                                    .font(DS.Font.tabLabel)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .padding(.horizontal, DS.Space.xSmall)
-                        } else {
-                            Image(systemName: id.symbolName)
-                                .font(DS.Font.rowIcon)
-                        }
+                    VStack(spacing: 3) {
+                        Image(systemName: id.symbolName)
+                            .font(DS.Font.rowIcon)
+                        Circle()
+                            .fill(isActive ? accent : Color.clear)
+                            .frame(width: 4, height: 4)
+                            .offset(x: lean)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: pillHeight)
+                    .frame(height: dockHeight)
                     .overlay(alignment: .topTrailing) {
                         if let beacon {
                             TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
                                 .padding(.top, 4)
-                                .padding(.trailing, 5)
+                                .padding(.trailing, 14)
                         }
                     }
-                    .contentShape(Capsule(style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(TactilePressStyle(scale: 0.96))
                 .focused($focusedSection, equals: id)
-                .foregroundStyle(isActive ? activeTint : Color.secondary.opacity(0.86))
-                .background {
-                    if isActive {
-                        Capsule(style: .continuous)
-                            .fill(activeTint.opacity(dockScheme == .light ? 0.14 : 0.22))
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(activeTint.opacity(dockScheme == .light ? 0.30 : 0.38),
-                                                  lineWidth: 0.7)
-                            )
-                            .matchedGeometryEffect(id: "activeTab", in: tabNamespace)
-                            .offset(x: reduceMotion ? 0 : -max(-1, min(1, sectionSwipeOffset / Self.innerWidth)) * 10)
-                    }
-                }
+                .foregroundStyle(isActive ? accent : Color.white.opacity(0.4))
                 .help(id.title(l10n.s))
                 // VoiceOver reads the section name, not the symbol's, and
                 // hears which one is showing.
@@ -501,48 +472,31 @@ struct MenuPanelView: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: activeSection)
-        .padding(3)
-        .frame(height: pillHeight + 6)
-        .background(
-            Capsule(style: .continuous)
-                .fill(notchSize != nil ? Color.black : PanelSurface.tileFill(for: dockScheme))
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(PanelSurface.tileBorder(for: dockScheme), lineWidth: 0.7)
-        )
-    }
-
-    private func tabAccent(for id: PanelSectionID, scheme: ColorScheme) -> Color {
-        if id == .keepAwake {
-            return awake.isActive
-                ? PanelPalette.awakeActive(for: scheme)
-                : PanelPalette.awakeIdle(for: scheme)
-        }
-        return PanelPalette.sectionAccent(for: id, scheme: scheme)
+        .frame(height: dockHeight)
     }
 
     private func tabStatusBeacon(for id: PanelSectionID, scheme: ColorScheme) -> (color: Color, pulsing: Bool)? {
+        let accent = PanelAccent.sanitized(panelAccentRaw).color
         switch id {
         case .keepAwake:
             guard awake.isActive else { return nil }
-            return (PanelPalette.awakeActive(for: scheme), true)
+            return (accent, true)
         case .fanControl:
             guard fanControl.snapshot.isCooling else { return nil }
-            return (PanelPalette.fan(for: scheme), true)
+            return (accent, true)
         case .power:
             guard let power = monitor.snapshot.power else { return nil }
             if power.isCharging {
-                return (PanelPalette.powerBattery(for: scheme), false)
+                return (accent, false)
             }
             if !power.externalConnected, (power.chargePercent ?? 100) < 20 {
-                return (PanelMetricColor.red(for: scheme), true)
+                return (PanelAccent.critical, true)
             }
             return nil
         case .system:
             switch monitor.snapshot.memoryPressure {
-            case .warning: return (PanelMetricColor.yellow(for: scheme), false)
-            case .critical: return (PanelMetricColor.red(for: scheme), true)
+            case .warning: return (accent, false)
+            case .critical: return (PanelAccent.critical, true)
             case .normal, .unknown: return nil
             }
         default:
@@ -3107,11 +3061,9 @@ struct KeepAwakeCard: View {
             }
         }
         .overlay {
-            HUDCornerReticle(
-                color: tint.opacity(0.28),
-                length: 6,
-                inset: notchPresentation ? 9 : 6
-            )
+            if notchPresentation {
+                HUDCornerReticle(color: tint.opacity(0.28), length: 6, inset: 9)
+            }
         }
         .panelCard(interactive: false, padded: false)
         .help(heroTooltip)
@@ -3845,24 +3797,5 @@ struct KeepAwakeMouseJiggleIntervalPicker: View {
 
     static func label(for minutes: Int) -> String {
         "\(minutes) min"
-    }
-}
-
-
-private extension PanelSectionID {
-    /// One-word dock label; the top bar keeps the full localized title.
-    func dockLabel(_ s: Strings, _ language: AppLanguage) -> String {
-        if language == .enUS {
-            switch self {
-            case .system: return "System"
-            case .keepAwake: return "Awake"
-            case .power: return "Power"
-            case .fanControl: return "Fans"
-            default: break
-            }
-        }
-        let full = title(s)
-        if self == .keepAwake { return full }
-        return full.split(separator: " ").first.map(String.init) ?? full
     }
 }

@@ -19,6 +19,7 @@ struct GeneralSettings: View {
     @AppStorage(DefaultsKey.hotkeyEnabled) private var hotkeyEnabled = true
 
     private var text: GeneralSettingsStrings { FeatureStrings.generalSettings(l10n.language) }
+    @AppStorage(DefaultsKey.panelAccent) private var panelAccentRaw = PanelAccent.fallback.rawValue
     private var appearanceStrings: AppearanceStrings { FeatureStrings.appearance(l10n.language) }
     private var feedbackStrings: FeedbackStrings { FeatureStrings.feedback(l10n.language) }
 
@@ -96,6 +97,19 @@ struct GeneralSettings: View {
                                      title: option.title(appearanceStrings),
                                      selected: appearance.appearance == option) {
                         appearance.appearance = option
+                    }
+                }
+            }
+            Divider()
+            HStack(spacing: DS.Space.medium) {
+                Text(appearanceStrings.panelAccent)
+                    .font(DS.Font.panelBody)
+                Spacer()
+                ForEach(PanelAccent.allCases) { option in
+                    AccentSwatch(option: option,
+                                 title: option.title(appearanceStrings),
+                                 selected: panelAccentRaw == option.rawValue) {
+                        panelAccentRaw = option.rawValue
                     }
                 }
             }
@@ -188,6 +202,30 @@ struct GeneralSettings: View {
 
 /// Three little desktops with a window on each: the same picture System
 /// Settings uses, so the choice needs no reading.
+private struct AccentSwatch: View {
+    let option: PanelAccent
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(option.color)
+                .frame(width: 18, height: 18)
+                .padding(3)
+                .overlay {
+                    Circle().strokeBorder(selected ? Color.primary : Color.clear, lineWidth: 1.5)
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 private struct AppearanceChoice: View {
     let option: AppAppearance
     let title: String

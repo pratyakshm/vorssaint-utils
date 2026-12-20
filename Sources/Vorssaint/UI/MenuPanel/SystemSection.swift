@@ -25,6 +25,7 @@ struct SystemSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var collapsible = true
     let showConnectedDevices: () -> Void
@@ -577,7 +578,7 @@ struct SystemSection: View {
             )
             .overlay {
                 if isExpanded {
-                    HUDCornerReticle(color: accent.opacity(0.55), length: 6, inset: 4, lineWidth: 1)
+                    if notchPresentation { HUDCornerReticle(color: accent.opacity(0.55), length: 6, inset: 4, lineWidth: 1) }
                 }
             }
             .contentShape(shape)

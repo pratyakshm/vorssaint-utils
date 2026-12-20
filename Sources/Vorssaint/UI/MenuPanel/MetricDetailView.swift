@@ -150,6 +150,7 @@ struct MetricDetailView: View {
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var speed = SpeedTest.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
@@ -247,7 +248,7 @@ struct MetricDetailView: View {
         }
         .panelCard()
         .overlay {
-            HUDCornerReticle(color: summaryColor.opacity(0.28), length: 7, inset: 5, lineWidth: 1)
+            if notchPresentation { HUDCornerReticle(color: summaryColor.opacity(0.28), length: 7, inset: 5, lineWidth: 1) }
         }
     }
 

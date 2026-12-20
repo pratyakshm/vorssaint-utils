@@ -43,6 +43,10 @@ enum DS {
         static let metricValue = SwiftUI.Font.system(size: 18, weight: .semibold, design: .rounded)
         static let metricCompact = SwiftUI.Font.system(size: 14, weight: .semibold, design: .rounded)
         static let tabLabel = SwiftUI.Font.system(size: 11, weight: .medium)
+        /// Game-HUD typography: `hudLabel` pairs with `.textCase(.uppercase)` and 0.8 tracking.
+        static let hudLabel = SwiftUI.Font.system(size: 11, weight: .semibold)
+        static let hudValue = SwiftUI.Font.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit()
+        static let hudHero = SwiftUI.Font.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit()
         /// Smallest text allowed in panels and the command bar (was 8-9.5).
         static let panelFloor = SwiftUI.Font.system(size: 11, weight: .regular)
         static let panelFloorEmphasis = SwiftUI.Font.system(size: 11, weight: .semibold)
@@ -271,6 +275,47 @@ extension EnvironmentValues {
     }
 }
 
+/// The panel's single accent. Presets are user-selectable; `critical` is for
+/// critical warnings only and is not a preset.
+enum PanelAccent: String, CaseIterable, Identifiable {
+    case lime, amber, cyan, magenta, ice
+
+    var id: String { rawValue }
+    static let fallback: PanelAccent = .lime
+    static let critical = Color(red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255)
+
+    var color: Color {
+        switch self {
+        case .lime: return Color(red: 0xA3 / 255, green: 0xE6 / 255, blue: 0x35 / 255)
+        case .amber: return Color(red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
+        case .cyan: return Color(red: 0x22 / 255, green: 0xD3 / 255, blue: 0xEE / 255)
+        case .magenta: return Color(red: 0xF4 / 255, green: 0x72 / 255, blue: 0xB6 / 255)
+        case .ice: return Color(red: 0xE2 / 255, green: 0xE8 / 255, blue: 0xF0 / 255)
+        }
+    }
+
+    static func sanitized(_ raw: String?) -> PanelAccent {
+        guard let raw, let value = PanelAccent(rawValue: raw) else { return fallback }
+        return value
+    }
+
+    /// The stored preset, read straight from UserDefaults.
+    static var stored: PanelAccent {
+        sanitized(UserDefaults.standard.string(forKey: DefaultsKey.panelAccent))
+    }
+}
+
+private struct PanelAccentKey: EnvironmentKey {
+    static var defaultValue: Color { PanelAccent.stored.color }
+}
+
+extension EnvironmentValues {
+    var panelAccent: Color {
+        get { self[PanelAccentKey.self] }
+        set { self[PanelAccentKey.self] = newValue }
+    }
+}
+
 enum PanelSurface {
     /// Whether the menu popover hosts the panel across its whole balloon, so the
     /// panel's own surface can reach the arrow (#1030). Only macOS 26 lays the
@@ -286,25 +331,25 @@ enum PanelSurface {
     static func baseFill(for scheme: ColorScheme) -> Color {
         scheme == .light
             ? Color(red: 0.96, green: 0.97, blue: 0.985).opacity(0.76)
-            : Color(red: 0.04, green: 0.05, blue: 0.08).opacity(0.54)
+            : Color(red: 0.02, green: 0.025, blue: 0.03).opacity(0.97)
     }
 
     static func cardFill(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.white.opacity(0.74) : Color.white.opacity(0.075)
+        scheme == .light ? Color.white.opacity(0.74) : Color.white.opacity(0.035)
     }
 
     static func tileFill(for scheme: ColorScheme) -> Color {
         scheme == .light
             ? Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.045)
-            : Color.white.opacity(0.055)
+            : Color.white.opacity(0.05)
     }
 
     static func tileBorder(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.black.opacity(0.065) : Color.white.opacity(0.09)
+        scheme == .light ? Color.black.opacity(0.065) : Color.clear
     }
 
     static func cardShadow(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.black.opacity(0.055) : Color.black.opacity(0.28)
+        scheme == .light ? Color.black.opacity(0.055) : Color.black.opacity(0.55)
     }
 
     static func reticleStroke(for scheme: ColorScheme) -> Color {
@@ -412,15 +457,15 @@ private struct PanelCardModifier: ViewModifier {
             content
                 .padding(padded ? DS.Space.medium : 0)
                 .background(shape.fill(PanelSurface.cardFill(for: colorScheme)))
-                .overlay(
-                    shape
-                        .strokeBorder(PanelSurface.rimHighlight(for: colorScheme), lineWidth: 0.7)
-                        .opacity(colorScheme == .light ? 0.65 : 0.45)
-                )
-                .overlay(
-                    shape.strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-                )
-                .shadow(color: PanelSurface.cardShadow(for: colorScheme), radius: 5, x: 0, y: 2)
+                .overlay {
+                    if colorScheme == .light {
+                        shape
+                            .strokeBorder(PanelSurface.rimHighlight(for: colorScheme), lineWidth: 0.7)
+                            .opacity(0.65)
+                        shape.strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
+                    }
+                }
+
         }
     }
 }
@@ -453,6 +498,16 @@ private struct PanelGlassSurface: View {
 
     @ViewBuilder
     private var surface: some View {
+        if colorScheme == .dark {
+            // The dark HUD popover is a flat near-black plate; no material or glass.
+            Rectangle().fill(PanelSurface.baseFill(for: .dark))
+        } else {
+            lightSurface
+        }
+    }
+
+    @ViewBuilder
+    private var lightSurface: some View {
 #if compiler(>=6.2)
         if #available(macOS 26.0, *), liquidGlassEnabled, !reduceTransparency {
             Rectangle()
