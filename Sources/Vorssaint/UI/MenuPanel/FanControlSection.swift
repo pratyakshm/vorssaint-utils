@@ -134,6 +134,8 @@ struct FanControlCardContent: View {
     @SwiftUI.Environment(\.colorScheme) private var colorScheme
     @SwiftUI.Environment(\.notchPresentation) private var notchPresentation
     @SwiftUI.Environment(\.panelAccent) private var accent
+    /// The cooling level under the dragged gauge pointer, until release.
+    @State private var dragLevel: Int?
 
     var body: some View {
         if notchPresentation {
@@ -626,10 +628,19 @@ struct FanControlCardContent: View {
 
     // MARK: Popover HUD
 
+    /// The gauge sets manual speed by dragging and the mode switch applies a
+    /// mode when tapped, so the popover has no speed slider or Apply Manual
+    /// button. The running state ("Manual · 60%") is not drawn: the mode
+    /// switch and the gauge show it. VoiceOver still reads it.
     private var hudBody: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
             hero
-            statusRow
+
+            if isWorking {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+            }
 
             if let message = stateMessage {
                 hudStateMessage(message)
@@ -641,12 +652,7 @@ struct FanControlCardContent: View {
 
             if canConfigure {
                 hudModePicker
-                switch mode {
-                case .system:
-                    EmptyView()
-                case .manual:
-                    hudManualControl
-                case .curve:
+                if mode == .curve {
                     FanControlCurveEditor(strings: strings,
                                           curves: $curves,
                                           snapshot: snapshot,
@@ -675,6 +681,15 @@ struct FanControlCardContent: View {
                         .tint(accent)
                 }
             }
+        }
+        .background(alignment: .top) {
+            // Drawn clear, not hidden, so it stays in the accessibility tree.
+            Text(statusText)
+                .font(DS.Font.hudLabel)
+                .foregroundStyle(Color.clear)
+                .lineLimit(1)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("fanControl.status")
         }
     }
 
@@ -715,18 +730,22 @@ struct FanControlCardContent: View {
     }
 
     private var hero: some View {
-        HeroGauge(value: heroValue,
-                  isOn: isAppControlling,
-                  readout: heroReadout,
-                  caption: heroReadout == nil ? nil : rpmUnitLabel,
-                  scale: heroScale,
-                  accessibilityLabel: strings.title,
-                  action: heroAction)
-            .disabled(isWorking)
+        let dragging = dragLevel
+        return HeroGauge(value: dragging.map(pointerFraction) ?? heroValue,
+                         isOn: dragging != nil || isAppControlling,
+                         readout: dragging.map { "\($0)" } ?? heroReadout,
+                         unit: dragging != nil ? "%" : nil,
+                         caption: dragging != nil ? strings.manualControl : (heroReadout == nil ? nil : rpmUnitLabel),
+                         scale: heroScale,
+                         accessibilityLabel: heroAppliesManual ? strings.applyManual : strings.title,
+                         accessibilityValue: heroReadout.map { "\($0) \(rpmUnitLabel)" },
+                         action: heroAction,
+                         drag: canDragSpeed ? HeroGauge.Drag(changed: dragSpeed, ended: commitDraggedSpeed) : nil)
+            .disabled(isWorking || (systemControlUnconfirmed && accessState == .enabled && !snapshot.isCooling))
             .frame(maxWidth: .infinity)
     }
 
-    /// Authorize, apply the selected mode, or return to the system, like the buttons below.
+    /// Authorize, apply the selected mode, or return to the system.
     private var heroAction: (() -> Void)? {
         if error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
             return nil
@@ -738,36 +757,72 @@ struct FanControlCardContent: View {
         if snapshot.isCooling {
             return { stopCooling() }
         }
-        guard !systemControlUnconfirmed else { return nil }
         switch mode {
         case .system:
             return nil
         case .manual:
-            return {
-                coolingLevel = selectedCoolingLevel
-                applyConfiguration(.manual(level: selectedCoolingLevel))
-            }
+            // Disabled, not removed, while system control is unconfirmed.
+            return { applyManual(level: selectedCoolingLevel) }
         case .curve:
-            guard curveCanRun else { return nil }
+            guard curveCanRun, !systemControlUnconfirmed else { return nil }
             return { applyConfiguration(.curve(curves)) }
         }
     }
 
-    private var statusRow: some View {
-        HStack(spacing: DS.Space.xSmall) {
-            Text(statusText)
-                .font(DS.Font.hudLabel.monospacedDigit())
-                .tracking(0.5)
-                .textCase(.uppercase)
-                .foregroundStyle(isAppControlling ? accent : Color.white.opacity(0.55))
-                .lineLimit(2)
-                .accessibilityIdentifier("fanControl.status")
+    /// In Manual mode with the system in charge, a tap on the gauge applies
+    /// manual control at the saved level: it is the Apply Manual button.
+    private var heroAppliesManual: Bool {
+        accessState == .enabled && controlsCanAppear && !snapshot.isCooling && mode == .manual
+            && !(error == .noFans || error == .unsupportedHardware || error == .alreadyControlled)
+    }
 
-            if isWorking {
-                ProgressView().controlSize(.small)
-            }
+    private var canDragSpeed: Bool {
+        canConfigure && !isWorking && !systemControlUnconfirmed && !usesFallbackFans
+    }
+
+    /// Average fan range, for mapping a cooling level onto the RPM dial.
+    private var fanRange: (minimum: Double, maximum: Double)? {
+        guard !snapshot.fans.isEmpty else { return nil }
+        let count = Double(snapshot.fans.count)
+        let minimum = snapshot.fans.map(\.minimumRPM).reduce(0, +) / count
+        let maximum = snapshot.fans.map(\.maximumRPM).reduce(0, +) / count
+        guard minimum.isFinite, maximum.isFinite, maximum > minimum, maximum > 1 else { return nil }
+        return (minimum, maximum)
+    }
+
+    /// Where a level's target RPM sits on the dial (the needle lands on the
+    /// speed the fans will reach).
+    private func pointerFraction(_ level: Int) -> Double {
+        guard let range = fanRange else { return Double(level) / 100 }
+        let rpm = range.minimum + (range.maximum - range.minimum) * Double(level) / 100
+        return min(1, max(0, rpm / range.maximum))
+    }
+
+    /// Snaps the dragged fraction to a level in 10 percent detents.
+    private func dragSpeed(_ fraction: Double) {
+        var raw = fraction * 100
+        if let range = fanRange {
+            raw = (fraction * range.maximum - range.minimum) / (range.maximum - range.minimum) * 100
         }
-        .frame(maxWidth: .infinity, alignment: .center)
+        let level = min(FanControlPolicy.maximumCoolingLevel,
+                        max(FanControlPolicy.minimumCoolingLevel, Int((raw / 10).rounded()) * 10))
+        guard level != dragLevel else { return }
+        PanelHaptics.detent()
+        dragLevel = level
+    }
+
+    private func commitDraggedSpeed() {
+        guard let level = dragLevel else { return }
+        dragLevel = nil
+        applyManual(level: level)
+    }
+
+    /// Switches to Manual and applies it through the normal apply path.
+    private func applyManual(level: Int) {
+        PanelHaptics.align()
+        if mode != .manual { mode = .manual }
+        coolingLevel = level
+        applyConfiguration(.manual(level: level))
     }
 
     private func hudStateMessage(_ message: String) -> some View {
@@ -830,7 +885,7 @@ struct FanControlCardContent: View {
     private var metaItems: [PanelMetaItem] {
         let dash = "\u{2014}"
         var items = [
-            PanelMetaItem(icon: "scope", label: strings.hudTarget, value: targetValue,
+            PanelMetaItem(label: strings.hudTarget, value: targetValue,
                           help: compactTargetHelp, dimmed: targetValue == dash),
             temperatureItem(label: strings.hudCPU, help: strings.hottestCPU, source: .hottestCPU),
             temperatureItem(label: strings.hudGPU, help: strings.hottestGPU, source: .hottestGPU)
@@ -844,18 +899,14 @@ struct FanControlCardContent: View {
                                            value: rpmText(readings[index].rpm)))
             }
             let maximum = readings.map { $0.maximum }.reduce(0, +) / Double(readings.count)
-            items.append(PanelMetaItem(icon: "gauge.with.dots.needle.100percent",
-                                       label: maxLabel,
-                                       value: rpmText(maximum)))
+            items.append(PanelMetaItem(label: maxLabel, value: rpmText(maximum)))
         } else if let only = readings.first {
             if usesFallbackFans {
                 items.append(PanelMetaItem(icon: "fanblades",
                                            label: String(format: strings.fanNameFormat, 1),
                                            value: rpmText(only.rpm)))
             } else {
-                items.append(PanelMetaItem(icon: "gauge.with.dots.needle.100percent",
-                                           label: maxLabel,
-                                           value: rpmText(only.maximum)))
+                items.append(PanelMetaItem(label: maxLabel, value: rpmText(only.maximum)))
             }
         }
         return items
@@ -893,9 +944,7 @@ struct FanControlCardContent: View {
     private func hudModeSegment(_ title: String, _ value: FanControlMode) -> some View {
         let selected = mode == value
         return Button {
-            guard !selected else { return }
-            PanelHaptics.detent()
-            mode = value
+            selectMode(value)
         } label: {
             Text(title)
                 .font(DS.Font.hudLabel)
@@ -912,45 +961,24 @@ struct FanControlCardContent: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var railLevelBinding: Binding<Int> {
-        Binding(
-            get: { selectedCoolingLevel },
-            set: { coolingLevel = $0 }
-        )
-    }
-
-    private var hudManualControl: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Space.xSmall) {
-                PanelTag(strings.coolingIntensity)
-                Spacer(minLength: DS.Space.xSmall)
-                Text("\(selectedCoolingLevel)%")
-                    .font(DS.Font.hudValue)
-                    .foregroundStyle(accent)
-            }
-
-            FanManualRail(level: railLevelBinding,
-                          label: strings.coolingIntensity,
-                          disabled: isWorking)
-
-            HStack(spacing: DS.Space.xSmall) {
-                ForEach([25, 50, 75, 100], id: \.self) { preset in
-                    let isSelected = selectedCoolingLevel == preset
-                    Button {
-                        coolingLevel = preset
-                        PanelHaptics.detent()
-                    } label: {
-                        Text("\(preset)%")
-                            .font(DS.Font.hudLabel.monospacedDigit())
-                            .foregroundStyle(isSelected ? accent : Color.white.opacity(0.45))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, DS.Space.xxSmall)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(TactilePressStyle())
-                    .disabled(isWorking)
-                }
-            }
+    /// Manual applies at once, and System hands the fans back; Curve only
+    /// shows its editor, which has its own Apply. Tapping the selected
+    /// Manual or System again applies it when it is not already running.
+    private func selectMode(_ value: FanControlMode) {
+        let selected = mode == value
+        let canApply = canConfigure && !isWorking && !systemControlUnconfirmed
+        let runsManual = isAppControlling && snapshot.configuration?.mode == .manual
+        switch value {
+        case .manual where canApply && !runsManual:
+            applyManual(level: selectedCoolingLevel)
+        case .system where snapshot.isCooling && !isWorking:
+            PanelHaptics.align()
+            mode = .system
+            stopCooling()
+        default:
+            guard !selected else { return }
+            PanelHaptics.detent()
+            mode = value
         }
     }
 
@@ -962,28 +990,11 @@ struct FanControlCardContent: View {
             flatActionButton(strings.allowControl, filled: true, enabled: true, action: authorize)
         } else if accessState == .requiresApproval, !snapshot.fans.isEmpty {
             flatActionButton(strings.openSettings, filled: true, enabled: true, action: authorize)
-        } else if accessState == .enabled, controlsCanAppear {
-            switch mode {
-            case .system:
-                if snapshot.isCooling {
-                    flatActionButton(strings.returnToSystem, filled: false, enabled: !isWorking) {
-                        PanelHaptics.align()
-                        stopCooling()
-                    }
-                }
-            case .manual:
-                flatActionButton(strings.applyManual, filled: true,
-                                 enabled: !(isWorking || systemControlUnconfirmed)) {
-                    PanelHaptics.align()
-                    coolingLevel = selectedCoolingLevel
-                    applyConfiguration(.manual(level: selectedCoolingLevel))
-                }
-            case .curve:
-                flatActionButton(strings.applyCurve, filled: true,
-                                 enabled: !(isWorking || systemControlUnconfirmed || !curveCanRun)) {
-                    PanelHaptics.align()
-                    applyConfiguration(.curve(curves))
-                }
+        } else if accessState == .enabled, controlsCanAppear, mode == .curve {
+            flatActionButton(strings.applyCurve, filled: true,
+                             enabled: !(isWorking || systemControlUnconfirmed || !curveCanRun)) {
+                PanelHaptics.align()
+                applyConfiguration(.curve(curves))
             }
         }
     }

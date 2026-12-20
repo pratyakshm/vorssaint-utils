@@ -48,8 +48,14 @@ enum DS {
         static let hudLabel = SwiftUI.Font.system(size: 11, weight: .medium)
         /// The glyph beside a `hudLabel`, a touch smaller so it sits on the cap height.
         static let hudIcon = SwiftUI.Font.system(size: 10, weight: .medium)
-        static let hudValue = SwiftUI.Font.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit()
-        static let hudHero = SwiftUI.Font.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit()
+        /// Instrument numerals: SF Pro condensed with tabular digits, so a
+        /// changing reading keeps its width and reads like a cluster display.
+        static let hudValue = SwiftUI.Font.system(size: 20, weight: .semibold).width(.condensed).monospacedDigit()
+        static let hudHero = SwiftUI.Font.system(size: 38, weight: .medium).width(.condensed).monospacedDigit()
+        /// A reading grouped under a hero number (usage under a temperature).
+        static let hudSecondary = SwiftUI.Font.system(size: 15, weight: .medium).width(.condensed).monospacedDigit()
+        /// A popover tab dock glyph.
+        static let dockIcon = SwiftUI.Font.system(size: 17, weight: .medium)
         /// Smallest text allowed in panels and the command bar (was 8-9.5).
         static let panelFloor = SwiftUI.Font.system(size: 11, weight: .regular)
         static let panelFloorEmphasis = SwiftUI.Font.system(size: 11, weight: .semibold)
@@ -457,9 +463,11 @@ private struct PanelCardModifier: ViewModifier {
             content.padding(padded ? DS.Space.card : 0).modifier(NotchControlSurface(cornerRadius: 18, interactive: interactive))
         } else {
             let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+            // The dark HUD popover has no card plates: spacing alone groups
+            // a section, so only the light popover keeps a fill.
             content
                 .padding(padded ? DS.Space.medium : 0)
-                .background(shape.fill(PanelSurface.cardFill(for: colorScheme)))
+                .background(shape.fill(colorScheme == .light ? PanelSurface.cardFill(for: colorScheme) : Color.clear))
                 .overlay {
                     if colorScheme == .light {
                         shape

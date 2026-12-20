@@ -444,7 +444,14 @@ struct MenuPanelView: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: id.symbolName)
-                            .font(DS.Font.rowIcon)
+                            .font(notchSize == nil ? DS.Font.dockIcon : DS.Font.rowIcon)
+                            // The popover's status dot rides the glyph's corner.
+                            .overlay(alignment: .topTrailing) {
+                                if notchSize == nil, let beacon {
+                                    TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
+                                        .offset(x: 6, y: -3)
+                                }
+                            }
                         Circle()
                             .fill(isActive ? accent : Color.clear)
                             .frame(width: 4, height: 4)
@@ -453,7 +460,7 @@ struct MenuPanelView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: dockHeight)
                     .overlay(alignment: .topTrailing) {
-                        if let beacon {
+                        if notchSize != nil, let beacon {
                             TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
                                 .padding(.top, 4)
                                 .padding(.trailing, 14)
@@ -2684,22 +2691,29 @@ extension View {
     }
 }
 
-/// A small "Beta" pill, used to flag a control as still experimental.
+/// A small "Beta" pill, used to flag a control as still experimental. The
+/// dark popover draws it in the panel accent with no outline; the island
+/// keeps the orange pill.
 struct PanelBetaBadge: View {
     let text: String
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.panelAccent) private var accent
 
     var body: some View {
+        let hud = !notchPresentation && colorScheme == .dark
+        let tint = hud ? accent : Color.orange
         Text(text.uppercased())
             .font(DS.Font.panelFloorEmphasis)
             .tracking(0.4)
-            .foregroundStyle(.orange)
+            .foregroundStyle(tint)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .background(
-                Capsule(style: .continuous).fill(Color.orange.opacity(0.16))
+                Capsule(style: .continuous).fill(tint.opacity(hud ? 0.14 : 0.16))
             )
             .overlay(
-                Capsule(style: .continuous).strokeBorder(Color.orange.opacity(0.35), lineWidth: 0.5)
+                Capsule(style: .continuous).strokeBorder(tint.opacity(hud ? 0 : 0.35), lineWidth: 0.5)
             )
             .accessibilityLabel(text)
     }
@@ -2958,6 +2972,9 @@ struct KeepAwakeCard: View {
     /// An edit not started yet; only starting saves it, so the switch keeps
     /// restarting the session that actually ran.
     @State private var untilDraft: Date?
+    /// The detent under the dragged gauge pointer (0 off, then the timed
+    /// lengths, then ∞), until release.
+    @State private var dialDrag: Int?
 
     /// Only the hour and minute matter; `resolvedUntilDate` picks the next one.
     private var untilTime: Binding<Date> {
@@ -2985,8 +3002,9 @@ struct KeepAwakeCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-                    durationPadGrid
+                    // The popover sets the length on the gauge instead.
                     if notchPresentation {
+                        durationPadGrid
                         behaviorTiles
                     }
 
@@ -3087,25 +3105,7 @@ struct KeepAwakeCard: View {
                     }
                 }
 
-            if awake.isActive, awake.endDate != nil {
-                HStack(spacing: DS.Space.large) {
-                    ForEach([15, 30, 60], id: \.self) { minutes in
-                        Button {
-                            awake.extend(minutes: minutes)
-                            PanelHaptics.detent()
-                        } label: {
-                            PanelTag("+" + DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language))
-                                .padding(.horizontal, DS.Space.xSmall)
-                                .padding(.vertical, DS.Space.xxSmall)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("+" + DurationPicker.title(for: minutes, l10n.s))
-                    }
-                }
-            }
-
-            PanelMetaGrid(items: metaItems, breakAfterRow: 1)
+            PanelMetaGrid(items: metaItems)
         }
         .frame(maxWidth: .infinity)
         .padding(DS.Space.medium)
@@ -3113,32 +3113,85 @@ struct KeepAwakeCard: View {
         .help(heroTooltip)
     }
 
-    /// Ticks once a second only while the popover is on screen.
-    @ViewBuilder
+    /// One gauge in every state, so a drag keeps its view while the readout
+    /// switches. It ticks once a second only while a timed session runs, the
+    /// popover is on screen and no drag is under way.
     private var heroGauge: some View {
-        if awake.isActive, let end = awake.endDate {
-            if panelFocus.popoverIsVisible {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    gaugeView(value: heroProgress(until: end), readout: Self.countdownText(until: end))
-                }
-            } else {
-                gaugeView(value: heroProgress(until: end), readout: Self.countdownText(until: end))
-            }
-        } else if awake.isActive {
-            gaugeView(value: 1, readout: "∞")
-        } else {
-            gaugeView(value: nil, readout: nil)
+        let ticking = panelFocus.popoverIsVisible && awake.isActive && awake.endDate != nil && dialDrag == nil
+        return TimelineView(.animation(minimumInterval: 1, paused: !ticking)) { _ in
+            let reading = dialReading
+            gaugeView(value: reading.value, isOn: reading.isOn, readout: reading.readout)
         }
     }
 
-    private func gaugeView(value: Double?, readout: String?) -> some View {
+    private var dialReading: (value: Double?, isOn: Bool, readout: String?) {
+        if let index = dialDrag {
+            return (Double(index) / Double(Self.dialSteps), index > 0, dialLabel(index))
+        }
+        guard awake.isActive else { return (nil, false, nil) }
+        guard let end = awake.endDate else { return (1, true, "∞") }
+        return (dialPosition(until: end), true, Self.countdownText(until: end))
+    }
+
+    /// A tap toggles the session; dragging the pointer picks its length.
+    private func gaugeView(value: Double?, isOn: Bool, readout: String?) -> some View {
         HeroGauge(value: value,
-                  isOn: awake.isActive,
+                  isOn: isOn,
                   readout: readout,
-                  caption: popoverHeroCaption,
-                  scale: heroScale,
-                  accessibilityLabel: l10n.s.keepAwakeTitle) {
-            activeBinding.wrappedValue.toggle()
+                  caption: dialDrag == nil ? popoverHeroCaption : nil,
+                  scale: ("0", "∞"),
+                  majorTicks: Self.dialSteps,
+                  accessibilityLabel: l10n.s.keepAwakeTitle,
+                  action: { activeBinding.wrappedValue.toggle() },
+                  drag: HeroGauge.Drag(changed: dragDial, ended: commitDial))
+    }
+
+    /// Detents from the lower left: off, each timed length, then ∞ at the end.
+    private static var dialSteps: Int { DurationPicker.choices.count }
+
+    private func dialMinutes(_ index: Int) -> Int? {
+        index > 0 ? DurationPicker.choices[index - 1] : nil
+    }
+
+    private func dialLabel(_ index: Int) -> String {
+        guard let minutes = dialMinutes(index) else { return hudStrings.off.uppercased() }
+        return DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language).uppercased()
+    }
+
+    /// The time left, placed between the detents around it, so the needle
+    /// settles toward off as the session runs down.
+    private func dialPosition(until end: Date) -> Double {
+        let minutes = max(0, end.timeIntervalSinceNow / 60)
+        let timed = DurationPicker.choices.filter { $0 > 0 }
+        let steps = Double(Self.dialSteps)
+        var lower = 0.0
+        for (index, stop) in timed.enumerated() {
+            let upper = Double(stop)
+            if minutes <= upper {
+                return (Double(index) + (minutes - lower) / (upper - lower)) / steps
+            }
+            lower = upper
+        }
+        // Past the longest length (an end time far ahead): short of ∞.
+        return (Double(timed.count) + 0.5 * min(1, (minutes - lower) / max(lower, 1))) / steps
+    }
+
+    private func dragDial(_ fraction: Double) {
+        let index = min(Self.dialSteps, max(0, Int((fraction * Double(Self.dialSteps)).rounded())))
+        guard index != dialDrag else { return }
+        PanelHaptics.detent()
+        dialDrag = index
+    }
+
+    /// Starts or restarts the session at the released length; off stops it.
+    private func commitDial() {
+        guard let index = dialDrag else { return }
+        dialDrag = nil
+        PanelHaptics.tap()
+        if let minutes = dialMinutes(index) {
+            awake.activate(minutes: minutes)
+        } else if awake.isActive {
+            awake.toggle()
         }
     }
 
@@ -3149,19 +3202,13 @@ struct KeepAwakeCard: View {
         return activeTriggerLabel
     }
 
-    /// "0" to the session's full length ("2H"), or to infinity; none while off.
-    private var heroScale: (start: String, end: String)? {
-        guard awake.isActive else { return nil }
-        guard awake.endDate != nil else { return ("0", "∞") }
-        let minutes = Int((heroTotalSeconds / 60).rounded())
-        guard minutes > 0 else { return nil }
-        return ("0", DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language).uppercased())
-    }
-
     private var hudStrings: KeepAwakeHUDStrings {
         FeatureStrings.keepAwakeHUD(l10n.language)
     }
 
+    /// Start on the left and end on the right, with the launch toggle between
+    /// them; the behavior toggles below. Icons only where the glyph reads at a
+    /// glance (lid, display).
     private var metaItems: [PanelMetaItem] {
         let hud = hudStrings
         let dash = "—"
@@ -3181,12 +3228,9 @@ struct KeepAwakeCard: View {
         func state(_ on: Bool) -> String { (on ? hud.on : hud.off).uppercased() }
 
         return [
-            PanelMetaItem(icon: "flag.checkered", label: hud.ends, value: endsValue,
+            PanelMetaItem(label: hud.started, value: startedValue,
                           dimmed: !awake.isActive),
-            PanelMetaItem(icon: "clock", label: hud.started, value: startedValue,
-                          dimmed: !awake.isActive),
-            PanelMetaItem(icon: "play.circle",
-                          label: hud.auto,
+            PanelMetaItem(label: hud.auto,
                           value: state(keepAwakeAutoStart),
                           isOn: keepAwakeAutoStart,
                           action: {
@@ -3194,6 +3238,8 @@ struct KeepAwakeCard: View {
                               keepAwakeAutoStart.toggle()
                           },
                           help: l10n.s.keepAwakeAutoStartCaption),
+            PanelMetaItem(label: hud.ends, value: endsValue,
+                          dimmed: !awake.isActive),
             PanelMetaItem(icon: "laptopcomputer",
                           label: hud.lid,
                           value: lidWarning ?? state(awake.clamshellPreferred),
@@ -3214,8 +3260,7 @@ struct KeepAwakeCard: View {
                               keepAwakeAllowDisplaySleep.toggle()
                           },
                           help: displaySleepStrings.allowDisplaySleepCaption),
-            PanelMetaItem(icon: "cursorarrow.motionlines",
-                          label: hud.jiggle,
+            PanelMetaItem(label: hud.jiggle,
                           value: state(keepAwakeMouseJiggle),
                           isOn: keepAwakeMouseJiggle,
                           action: {
@@ -3524,6 +3569,11 @@ struct KeepAwakeCard: View {
 
             if optionsExpanded {
                 VStack(alignment: .leading, spacing: DS.Space.small) {
+                    // The popover's gauge has no end-time detent; an exact
+                    // end time lives here.
+                    if !notchPresentation {
+                        untilChip
+                    }
                     Picker(l10n.s.keepAwakeOptions, selection: $optionsTab) {
                         Text(FeatureStrings.notchEditor(l10n.language).behavior)
                             .tag(OptionsTab.rules)

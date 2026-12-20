@@ -55,13 +55,34 @@ enum PanelSnapshotPreview {
 
 /// Renders each menu bar popover tab offscreen to a PNG, so the panel can be
 /// inspected without clicking the menu bar. Usage: `--panel-snapshot <dir>`,
-/// or `--panel-snapshot-active <dir>` for preview states (Keep Awake timed
-/// session, Low Power Mode on while charging, Fan Control in manual mode).
+/// or `--panel-snapshot-active <dir>` for preview states (Keep Awake 2 h
+/// session set on the dial, Power charging in the accent and again with Low
+/// Power Mode on in amber, Fan Control in manual mode).
 /// Nothing is written to preferences and no preview touches the system; the
 /// live services run only while a tab is captured.
 enum PanelSnapshotProbe {
-    private static let tabs: [(section: PanelSectionID, name: String)] = [
-        (.system, "system"), (.keepAwake, "keep-awake"), (.power, "power"), (.fanControl, "fan-control")
+    private struct Tab {
+        var section: PanelSectionID
+        var name: String
+        /// Active mode only: preview state set just before this capture.
+        var prepare: (() -> Void)?
+    }
+
+    private static let tabs: [Tab] = [
+        Tab(section: .system, name: "system"), Tab(section: .keepAwake, name: "keep-awake"),
+        Tab(section: .power, name: "power"), Tab(section: .fanControl, name: "fan-control")
+    ]
+
+    /// Power twice: charging (accent), then with Low Power Mode on (amber).
+    private static let activeTabs: [Tab] = [
+        Tab(section: .system, name: "system"), Tab(section: .keepAwake, name: "keep-awake"),
+        Tab(section: .power, name: "power-charging") {
+            LowPowerModeController.shared.applySnapshotPreview(enabled: false)
+        },
+        Tab(section: .power, name: "power-low-power") {
+            LowPowerModeController.shared.applySnapshotPreview(enabled: true)
+        },
+        Tab(section: .fanControl, name: "fan-control")
     ]
     private static let scale: CGFloat = 2
     private static let settleSeconds: TimeInterval = 3
@@ -98,7 +119,6 @@ enum PanelSnapshotProbe {
 
     private static func applyActivePreviews() {
         KeepAwakeManager.shared.applySnapshotPreview(remaining: 84 * 60, totalMinutes: 120)
-        LowPowerModeController.shared.applySnapshotPreview(enabled: true)
         SystemMonitor.snapshotPreview = PanelSnapshotPreview.chargingPower
         PanelSnapshotPreview.fan = PanelSnapshotPreview.activeFans
     }
@@ -118,7 +138,7 @@ enum PanelSnapshotProbe {
         // Control, the 1 Hz countdown, flow pulses) behave as if it were.
         MenuPanelFocus.shared.setPopoverVisible(true)
         var failures: [String] = []
-        for (index, tab) in tabs.enumerated() {
+        for (index, tab) in (active ? activeTabs : tabs).enumerated() {
             let file = directory.appendingPathComponent("\(index + 1)-\(tab.name).png")
             // Render hidden and unavailable tabs too (rendering only; preferences are untouched).
             PanelLayout.snapshotForcedSection = tab.section
@@ -126,6 +146,7 @@ enum PanelSnapshotProbe {
                 failures.append("\(tab.name) could not be shown; skipped")
                 continue
             }
+            tab.prepare?()
             // The panel reads this request as it appears and selects the tab.
             MenuPanelFocus.shared.focus(tab.section)
             let host = NSHostingView(rootView: MenuPanelView())

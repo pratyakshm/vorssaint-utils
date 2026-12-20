@@ -9,6 +9,10 @@ struct SystemHUDStrings {
     let compressed: String
     let cached: String
     let swap: String
+    /// Installed memory not in use.
+    let free: String
+    /// Memory used by apps (the column may show total used instead).
+    let apps: String
 }
 
 extension FeatureStrings {
@@ -40,108 +44,144 @@ extension SystemHUDStrings {
     static let enUS = SystemHUDStrings(
         compressed: "Compressed",
         cached: "Cached",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Free",
+        apps: "Apps"
     )
 
     static let nl = SystemHUDStrings(
         compressed: "Compressie",
         cached: "Cache",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Vrij",
+        apps: "Apps"
     )
 
     static let ptBR = SystemHUDStrings(
         compressed: "Comprimida",
         cached: "Cache",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Livre",
+        apps: "Apps"
     )
 
     static let tr = SystemHUDStrings(
         compressed: "Sıkıştırma",
         cached: "Önbellek",
-        swap: "Takas"
+        swap: "Takas",
+        free: "Boş",
+        apps: "Uygulama"
     )
 
     static let ru = SystemHUDStrings(
         compressed: "Сжатая",
         cached: "Кэш",
-        swap: "Подкачка"
+        swap: "Подкачка",
+        free: "Свободно",
+        apps: "Приложения"
     )
 
     static let es = SystemHUDStrings(
         compressed: "Comprimida",
         cached: "Caché",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Libre",
+        apps: "Apps"
     )
 
     static let ca = SystemHUDStrings(
         compressed: "Comprimida",
         cached: "Cau",
-        swap: "Intercanvi"
+        swap: "Intercanvi",
+        free: "Lliure",
+        apps: "Apps"
     )
 
     static let sk = SystemHUDStrings(
         compressed: "Stlačená",
         cached: "Cache",
-        swap: "Odkladanie"
+        swap: "Odkladanie",
+        free: "Voľná",
+        apps: "Aplikácie"
     )
 
     static let cs = SystemHUDStrings(
         compressed: "Komprese",
         cached: "Mezipaměť",
-        swap: "Odkládání"
+        swap: "Odkládání",
+        free: "Volná",
+        apps: "Aplikace"
     )
 
     static let de = SystemHUDStrings(
         compressed: "Komprimiert",
         cached: "Cache",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Frei",
+        apps: "Apps"
     )
 
     static let fr = SystemHUDStrings(
         compressed: "Compressée",
         cached: "Cache",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Libre",
+        apps: "Apps"
     )
 
     static let it = SystemHUDStrings(
         compressed: "Compressa",
         cached: "Cache",
-        swap: "Swap"
+        swap: "Swap",
+        free: "Libera",
+        apps: "App"
     )
 
     static let ja = SystemHUDStrings(
         compressed: "圧縮",
         cached: "キャッシュ",
-        swap: "スワップ"
+        swap: "スワップ",
+        free: "空き",
+        apps: "アプリ"
     )
 
     static let ko = SystemHUDStrings(
         compressed: "압축",
         cached: "캐시",
-        swap: "스왑"
+        swap: "스왑",
+        free: "여유",
+        apps: "앱"
     )
 
     static let zhHans = SystemHUDStrings(
         compressed: "已压缩",
         cached: "缓存",
-        swap: "交换"
+        swap: "交换",
+        free: "可用",
+        apps: "App"
     )
 
     static let zhTW = SystemHUDStrings(
         compressed: "已壓縮",
         cached: "快取",
-        swap: "置換"
+        swap: "置換",
+        free: "可用",
+        apps: "App"
     )
 
     static let zhHK = SystemHUDStrings(
         compressed: "已壓縮",
         cached: "快取",
-        swap: "置換"
+        swap: "置換",
+        free: "可用",
+        apps: "App"
     )
 
     static let uk = SystemHUDStrings(
         compressed: "Стиснута",
         cached: "Кеш",
-        swap: "Підкачка"
+        swap: "Підкачка",
+        free: "Вільна",
+        apps: "Програми"
     )
 }

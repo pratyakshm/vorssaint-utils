@@ -92,21 +92,33 @@ struct PowerSection: View {
 
     // MARK: - Popover hero (gauge + meta grid)
 
+    /// Low Power Mode lights the dial amber, charging lights it in the accent,
+    /// and a battery that is neither reads in neutral white with no glow.
     private var popoverHeroCard: some View {
         let power = monitor.snapshot.power
         let strings = FeatureStrings.lowPower(l10n.language)
         let charge: Int? = (power?.hasBattery ?? false) ? power?.chargePercent : nil
         let lpmOn = lowPower.isEnabled
+        let charging = power?.isCharging ?? false
         let controller = lowPower
         let toggle: (() -> Void)? = charge != nil ? { controller.toggle() } : nil
+        let tint: Color? = charge == nil ? nil
+            : (lpmOn ? PanelAccent.amber.color : (charging ? nil : Color.white))
+        let stateValue = [charge.map { "\($0)%" }, lpmOn ? strings.short : nil]
+            .compactMap { $0 }
+            .joined(separator: ", ")
 
         return VStack(spacing: DS.Space.medium) {
             HeroGauge(value: charge.map { Double($0) / 100 },
-                      isOn: charge != nil ? lpmOn : true,
-                      readout: charge.map { "\($0)%" } ?? power?.systemWatts.map(MetricFormat.watts),
-                      caption: (charge != nil && lpmOn) ? strings.short : nil,
+                      isOn: true,
+                      readout: charge.map { "\($0)" } ?? power?.systemWatts.map(MetricFormat.watts),
+                      unit: charge != nil ? "%" : nil,
+                      caption: nil,
                       scale: charge != nil ? ("0", "100") : nil,
+                      tint: tint,
+                      glows: charge == nil || lpmOn || charging,
                       accessibilityLabel: strings.title,
+                      accessibilityValue: stateValue.isEmpty ? nil : stateValue,
                       action: toggle)
                 .help(strings.title)
                 .frame(maxWidth: .infinity)
@@ -133,8 +145,7 @@ struct PowerSection: View {
         if hasBattery {
             if pwrTimeRemaining {
                 let remaining = power?.timeRemainingSeconds.flatMap(BatteryTimeSupport.formatted)
-                items.append(PanelMetaItem(icon: "clock",
-                                           label: strings.time,
+                items.append(PanelMetaItem(label: strings.time,
                                            value: remaining ?? dash,
                                            dimmed: remaining == nil))
             }
@@ -153,15 +164,13 @@ struct PowerSection: View {
                                            label: strings.health,
                                            value: health.map { "\(Int($0.rounded()))%" } ?? dash,
                                            valueColor: (health ?? 100) < 80 ? PanelAccent.critical : nil))
-                items.append(PanelMetaItem(icon: "arrow.triangle.2.circlepath",
-                                           label: l10n.s.powerCycles,
+                items.append(PanelMetaItem(label: l10n.s.powerCycles,
                                            value: power?.cycleCount.map { "\($0)" } ?? dash))
             }
         }
         if pwrAdapter {
             let rating = power?.adapterMaxWatts
-            items.append(PanelMetaItem(icon: "bolt.fill",
-                                       label: l10n.s.powerAdapter,
+            items.append(PanelMetaItem(label: l10n.s.powerAdapter,
                                        value: rating.map(MetricFormat.watts) ?? dash,
                                        dimmed: rating == nil))
         }

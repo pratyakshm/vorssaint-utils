@@ -305,106 +305,206 @@ private struct GaugeGlass: View {
 }
 
 /// Physical tachometer dial: knurled metallic bezel, recessed face with
-/// scanlines and cover glass, fine tick ring, and a backlit accent arc whose
-/// glow (bloom over the ticks and bezel, lit ticks, needle tip) grows with the
-/// value. Off shows the dial unlit. The one place in the panel with shadows.
+/// scanlines and cover glass, fine tick ring, and a backlit arc whose light
+/// ramps along the sweep: dim at the start, hottest at the value, where a
+/// small hot spot sits under the needle. Glow layers are slim and added with
+/// `.plusLighter`, so the core reads white-hot without a thick halo. Off
+/// shows the dial unlit; `glows: false` lights it in `tint` with no bloom.
 /// The static parts never redraw; the rest redraws only when `value` changes.
+/// With `drag`, the pointer follows the cursor around the sweep; the parent
+/// snaps the reported fraction to its detents and commits on release.
 struct HeroGauge: View {
+    /// Pointer dragging. `changed` gets the fraction of the sweep under the
+    /// cursor (0 at the lower left, 1 at the lower right) on every move;
+    /// `ended` fires once on release.
+    struct Drag {
+        var changed: (Double) -> Void
+        var ended: () -> Void
+    }
+
     var value: Double?
     var isOn: Bool
     var readout: String?
+    /// Small spaced unit set on the readout's baseline ("%").
+    var unit: String?
     var caption: String?
     /// Numerals at the start and end of the scale, such as "0" and "100".
     var scale: (start: String, end: String)?
+    /// Light color; nil uses the panel accent.
+    var tint: Color?
+    /// False lights the arc, ticks and needle in `tint` with no bloom,
+    /// backlight or digit glow (a neutral, unpowered reading).
+    var glows: Bool
+    /// Major tick intervals across the sweep: 10 marks every tenth, 7 marks
+    /// seven detents.
+    var majorTicks: Int
     var accessibilityLabel: String
+    var accessibilityValue: String?
     var action: (() -> Void)?
+    var drag: Drag?
 
     @Environment(\.panelAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Set while a drag is under way, so its release is not also a tap.
+    @State private var dragged = false
+    /// The last reported fraction, so the drag cannot wrap across the gap.
+    @State private var dragFraction: Double?
 
     init(value: Double?,
          isOn: Bool,
          readout: String?,
+         unit: String? = nil,
          caption: String?,
          scale: (start: String, end: String)? = nil,
+         tint: Color? = nil,
+         glows: Bool = true,
+         majorTicks: Int = 10,
          accessibilityLabel: String,
-         action: (() -> Void)? = nil) {
+         accessibilityValue: String? = nil,
+         action: (() -> Void)? = nil,
+         drag: Drag? = nil) {
         self.value = value
         self.isOn = isOn
         self.readout = readout
+        self.unit = unit
         self.caption = caption
         self.scale = scale
+        self.tint = tint
+        self.glows = glows
+        self.majorTicks = majorTicks
         self.accessibilityLabel = accessibilityLabel
+        self.accessibilityValue = accessibilityValue
         self.action = action
+        self.drag = drag
     }
 
-    private static let size: CGFloat = 180
-    private static let bezelWidth: CGFloat = 12
-    private static let faceRadius: CGFloat = 78
-    private static let arcRadius: CGFloat = 54
-    private static let arcWidth: CGFloat = 6
-    private static let tickOuter: CGFloat = 74
-    private static let pointerInner: CGFloat = 41
-    private static let pointerOuter: CGFloat = 69
-    private static let readoutWidth: CGFloat = 84
+    /// Wide enough to fill the popover column; the readout keeps its type
+    /// size, so the face has room around the numerals.
+    private static let size: CGFloat = 232
+    private static let bezelWidth: CGFloat = 14
+    private static let faceRadius: CGFloat = 101
+    private static let arcRadius: CGFloat = 70
+    private static let arcWidth: CGFloat = 4.5
+    private static let tickOuter: CGFloat = 96
+    private static let majorTick: CGFloat = 10
+    private static let minorTick: CGFloat = 5
+    private static let scaleRadius: CGFloat = 79
+    private static let pointerInner: CGFloat = 54
+    private static let pointerOuter: CGFloat = 90
+    private static let readoutWidth: CGFloat = 120
 
     private var progress: Double { min(1, max(0, value ?? 0)) }
     /// Light output, 0...1: none when off, brighter as the value climbs.
     private var glow: Double { isOn ? 0.35 + 0.65 * progress : 0 }
+    private var light: Color { tint ?? accent }
+    private var blooms: Bool { isOn && glows }
 
     var body: some View {
         if let action {
             Button {
+                guard !dragged else {
+                    dragged = false
+                    return
+                }
                 PanelHaptics.tap()
                 action()
             } label: {
                 dial
             }
-            .buttonStyle(TactilePressStyle())
-            .accessibilityElement(children: .ignore)
+            // A draggable dial does not squish while it is held.
+            .buttonStyle(TactilePressStyle(scale: drag == nil ? 0.97 : 1))
+            .simultaneousGesture(pointerDrag, including: drag == nil ? .subviews : .all)
             .accessibilityLabel(accessibilityLabel)
-            .accessibilityValue(readout ?? "")
-            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(accessibilityValue ?? readout ?? "")
         } else {
             dial
+                .gesture(pointerDrag, including: drag == nil ? .subviews : .all)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(accessibilityLabel)
-                .accessibilityValue(readout ?? "")
+                .accessibilityValue(accessibilityValue ?? readout ?? "")
         }
+    }
+
+    private var pointerDrag: some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { change in
+                guard let drag else { return }
+                let dx = change.location.x - Self.size / 2
+                let dy = change.location.y - Self.size / 2
+                // Near the hub the angle is noise.
+                guard dx * dx + dy * dy > 324 else { return }
+                let fraction = Self.sweepFraction(dx: dx, dy: dy, previous: dragFraction)
+                dragged = true
+                dragFraction = fraction
+                drag.changed(fraction)
+            }
+            .onEnded { _ in
+                dragFraction = nil
+                guard let drag, dragged else { return }
+                drag.ended()
+                // A release inside the dial also reaches the button, which
+                // clears the flag; one outside it does not.
+                DispatchQueue.main.async { dragged = false }
+            }
+    }
+
+    /// The sweep runs clockwise from 135 degrees (lower left) through the top
+    /// to 45 degrees (lower right). In the gap at the bottom, or on a jump
+    /// across it, the pointer holds the end the drag came from, so
+    /// overshooting the top of the scale never flips it to the bottom.
+    private static func sweepFraction(dx: CGFloat, dy: CGFloat, previous: Double?) -> Double {
+        var offset = (atan2(Double(dy), Double(dx)) * 180 / .pi - 135).truncatingRemainder(dividingBy: 360)
+        if offset < 0 { offset += 360 }
+        let held: Double = (previous ?? (offset < 315 ? 1 : 0)) >= 0.5 ? 1 : 0
+        guard offset <= 270 else { return held }
+        let fraction = offset / 270
+        if let previous, abs(fraction - previous) > 0.5 { return held }
+        return fraction
     }
 
     private var dial: some View {
         ZStack {
             GaugeBezel(size: Self.size, width: Self.bezelWidth)
             GaugeFace(radius: Self.faceRadius)
-            if isOn {
+            if blooms {
                 backlight
             }
             ticks
-            arcs
+            channel
+            if isOn {
+                Light(progress: progress, color: light, glows: glows, glow: glow)
+                    .frame(width: Self.arcRadius * 2, height: Self.arcRadius * 2)
+                    .frame(width: Self.size, height: Self.size)
+                    .allowsHitTesting(false)
+            } else {
+                GaugeArc(progress: progress)
+                    .stroke(Color.white.opacity(0.2), style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .round))
+                    .frame(width: Self.arcRadius * 2, height: Self.arcRadius * 2)
+                    .allowsHitTesting(false)
+            }
             pointer
             GaugeGlass(radius: Self.faceRadius)
             readoutStack
         }
         .frame(width: Self.size, height: Self.size)
-        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15), value: value)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.12), value: value)
         .contentShape(Circle())
     }
 
-    /// Light behind the dial: a faint wash on the face and a spill along the
-    /// bezel beside the lit arc.
+    /// Light behind the dial: a faint wash on the face and a spill on the
+    /// bezel that, like the arc, brightens toward the value.
     private var backlight: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [accent.opacity(0.04 + 0.08 * glow), Color.clear],
+                .fill(RadialGradient(colors: [light.opacity(0.03 + 0.06 * glow), Color.clear],
                                      center: .center, startRadius: 0, endRadius: Self.faceRadius))
                 .frame(width: Self.faceRadius * 2, height: Self.faceRadius * 2)
             // Reflection on the metal ring, held to the ring itself.
             GaugeArc(progress: progress)
-                .stroke(accent.opacity(0.04 + 0.1 * glow),
-                        style: StrokeStyle(lineWidth: Self.bezelWidth * 0.6, lineCap: .round))
+                .stroke(Self.ramp(progress, light, from: 0, to: 0.08 + 0.12 * glow),
+                        style: StrokeStyle(lineWidth: Self.bezelWidth * 0.5, lineCap: .round))
                 .frame(width: Self.size - Self.bezelWidth * 1.4, height: Self.size - Self.bezelWidth * 1.4)
-                .blur(radius: 5 + 4 * glow)
+                .blur(radius: 4)
                 .frame(width: Self.size, height: Self.size)
                 .mask { Circle().strokeBorder(Color.black, lineWidth: Self.bezelWidth) }
                 .blendMode(.plusLighter)
@@ -413,46 +513,63 @@ struct HeroGauge: View {
         .allowsHitTesting(false)
     }
 
+    /// Opacity ramp along the lit sweep: `from` at the start, `to` at the value.
+    fileprivate static func ramp(_ progress: Double, _ color: Color, from low: Double, to high: Double) -> AngularGradient {
+        AngularGradient(stops: [.init(color: color.opacity(low), location: 0),
+                                .init(color: color.opacity(high), location: 1)],
+                        center: .center,
+                        startAngle: .degrees(135),
+                        endAngle: .degrees(135 + 270 * max(progress, 0.002)))
+    }
+
     private var ticks: some View {
         let lit = isOn ? progress : -1
-        let color = accent
-        let light = glow
+        let color = light
+        let shadow = blooms ? glow : -1
         let scale = scale
+        let majors = max(1, majorTicks)
         return Canvas { context, size in
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let steps = 50
+            let steps = majors * 5
             var dimMinor = Path()
             var dimMajor = Path()
-            var litMinor = Path()
-            var litMajor = Path()
+            var litTicks: [(path: Path, fraction: Double, major: Bool)] = []
             for index in 0...steps {
                 let major = index % 5 == 0
                 let fraction = Double(index) / Double(steps)
                 let angle = Angle.degrees(135 + 270 * fraction).radians
                 let outer = Self.tickOuter
-                let inner = outer - (major ? 8 : 4)
-                let start = CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner)
-                let end = CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer)
-                let isLit = fraction <= lit + 0.0001
-                switch (isLit, major) {
-                case (true, true): litMajor.move(to: start); litMajor.addLine(to: end)
-                case (true, false): litMinor.move(to: start); litMinor.addLine(to: end)
-                case (false, true): dimMajor.move(to: start); dimMajor.addLine(to: end)
-                case (false, false): dimMinor.move(to: start); dimMinor.addLine(to: end)
+                let inner = outer - (major ? Self.majorTick : Self.minorTick)
+                var tick = Path()
+                tick.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
+                tick.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
+                if fraction <= lit + 0.0001 {
+                    litTicks.append((tick, fraction, major))
+                } else if major {
+                    dimMajor.addPath(tick)
+                } else {
+                    dimMinor.addPath(tick)
                 }
             }
-            context.stroke(dimMinor, with: .color(Color.white.opacity(0.16)), lineWidth: 0.8)
-            context.stroke(dimMajor, with: .color(Color.white.opacity(0.38)), lineWidth: 1.5)
-            if lit >= 0 {
+            context.stroke(dimMinor, with: .color(Color.white.opacity(0.14)), lineWidth: 0.8)
+            context.stroke(dimMajor, with: .color(Color.white.opacity(0.34)), lineWidth: 1.5)
+            if !litTicks.isEmpty {
                 context.drawLayer { layer in
-                    layer.addFilter(.shadow(color: color.opacity(0.5 + 0.45 * light), radius: 2 + 3 * light))
-                    layer.stroke(litMinor, with: .color(color.opacity(0.8)), lineWidth: 1)
-                    layer.stroke(litMajor, with: .color(color), lineWidth: 1.75)
+                    if shadow >= 0 {
+                        layer.addFilter(.shadow(color: color.opacity(0.55 + 0.3 * shadow), radius: 1.2 + 1.3 * shadow))
+                    }
+                    // Each lit tick brightens toward the value, like the arc.
+                    for tick in litTicks {
+                        let heat = lit > 0 ? tick.fraction / lit : 1
+                        layer.stroke(tick.path,
+                                     with: .color(color.opacity(0.22 + 0.78 * heat)),
+                                     lineWidth: tick.major ? 1.7 : 0.9)
+                    }
                 }
             }
             if let scale {
                 // Just past each end of the sweep, under the arc's end caps.
-                let radius: CGFloat = 60
+                let radius = Self.scaleRadius
                 for (text, degrees) in [(scale.start, 117.0), (scale.end, 63.0)] {
                     let angle = Angle.degrees(degrees).radians
                     let point = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
@@ -466,39 +583,76 @@ struct HeroGauge: View {
         .allowsHitTesting(false)
     }
 
-    private var arcs: some View {
-        let frame = Self.arcRadius * 2
-        return ZStack {
-            // Recessed channel the light sits in.
+    /// Recessed channel the light sits in.
+    private var channel: some View {
+        ZStack {
             GaugeArc(progress: 1)
                 .stroke(Color.black.opacity(0.7), style: StrokeStyle(lineWidth: Self.arcWidth + 2, lineCap: .round))
             GaugeArc(progress: 1)
                 .stroke(Color.white.opacity(0.06), style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .round))
-            if isOn, progress > 0 {
-                // Wide, faint bloom that washes over the ticks toward the bezel.
-                GaugeArc(progress: progress)
-                    .stroke(accent.opacity(0.06 + 0.12 * glow),
-                            style: StrokeStyle(lineWidth: 20, lineCap: .round))
-                    .blur(radius: 12 + 8 * glow)
-                    .blendMode(.plusLighter)
-                // Tight halo hugging the tube.
-                GaugeArc(progress: progress)
-                    .stroke(accent.opacity(0.22 + 0.33 * glow),
-                            style: StrokeStyle(lineWidth: Self.arcWidth + 3, lineCap: .round))
-                    .blur(radius: 3 + 2 * glow)
-            }
-            GaugeArc(progress: progress)
-                .stroke(isOn ? accent : Color.white.opacity(0.2),
-                        style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .round))
-            if isOn {
-                // Hot filament down the middle of the tube.
-                GaugeArc(progress: progress)
-                    .stroke(Color.white.opacity(0.35 + 0.3 * glow),
-                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        }
+        .frame(width: Self.arcRadius * 2, height: Self.arcRadius * 2)
+        .allowsHitTesting(false)
+    }
+
+    /// The lit arc. Animatable, so the ramp and the hot spot travel with the
+    /// arc's end while the value springs to a new reading.
+    private struct Light: View, Animatable {
+        var progress: Double
+        var color: Color
+        var glows: Bool
+        var glow: Double
+
+        var animatableData: Double {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        var body: some View {
+            let width = HeroGauge.arcWidth
+            let head = Angle.degrees(135 + 270 * progress)
+            ZStack {
+                if progress > 0 {
+                    if glows {
+                        // Narrow bloom, only bright near the value.
+                        GaugeArc(progress: progress)
+                            .stroke(HeroGauge.ramp(progress, color, from: 0, to: 0.3 + 0.3 * glow),
+                                    style: StrokeStyle(lineWidth: width + 6, lineCap: .round))
+                            .blur(radius: 5)
+                            .blendMode(.plusLighter)
+                        // Tight halo hugging the tube.
+                        GaugeArc(progress: progress)
+                            .stroke(HeroGauge.ramp(progress, color, from: 0.04, to: 0.75),
+                                    style: StrokeStyle(lineWidth: width + 2, lineCap: .round))
+                            .blur(radius: 1.4)
+                            .blendMode(.plusLighter)
+                    }
+                    GaugeArc(progress: progress)
+                        .stroke(HeroGauge.ramp(progress, color, from: 0.26, to: 1),
+                                style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    // White-hot core, fading in toward the value.
+                    GaugeArc(progress: progress)
+                        .stroke(HeroGauge.ramp(progress, Color.white, from: 0, to: glows ? 0.9 : 0.5),
+                                style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                        .blendMode(.plusLighter)
+                    if glows {
+                        ZStack {
+                            Circle()
+                                .fill(color.opacity(0.75))
+                                .frame(width: 11, height: 11)
+                                .blur(radius: 3)
+                            Circle()
+                                .fill(Color.white.opacity(0.85))
+                                .frame(width: 3, height: 3)
+                                .blur(radius: 0.4)
+                        }
+                        .blendMode(.plusLighter)
+                        .offset(x: HeroGauge.arcRadius)
+                        .rotationEffect(head)
+                    }
+                }
             }
         }
-        .frame(width: frame, height: frame)
-        .allowsHitTesting(false)
     }
 
     private var pointer: some View {
@@ -506,24 +660,27 @@ struct HeroGauge: View {
         let outer = Self.pointerOuter
         let rotation = Angle.degrees(135 + 270 * progress)
         let needleFill: AnyShapeStyle = isOn
-            ? AnyShapeStyle(LinearGradient(colors: [accent.opacity(0.45), accent, Color.white],
+            ? AnyShapeStyle(LinearGradient(colors: [light.opacity(0.4), light, Color.white],
                                            startPoint: UnitPoint(x: 0.5 + inner / Self.size, y: 0.5),
                                            endPoint: UnitPoint(x: 0.5 + outer / Self.size, y: 0.5)))
             : AnyShapeStyle(Color.white.opacity(0.32))
         return ZStack {
-            GaugePointer(innerRadius: inner, outerRadius: outer)
+            GaugePointer(innerRadius: inner, outerRadius: outer, baseWidth: 3)
                 .fill(needleFill)
                 .rotationEffect(rotation)
                 .shadow(color: Color.black.opacity(0.7), radius: 1.5, x: 0, y: 1)
             if isOn {
                 ZStack {
-                    Circle()
-                        .fill(accent.opacity(0.4 + 0.35 * glow))
-                        .frame(width: 6 + 5 * glow, height: 6 + 5 * glow)
-                        .blur(radius: 3 + 2 * glow)
+                    if glows {
+                        Circle()
+                            .fill(light.opacity(0.5 + 0.3 * glow))
+                            .frame(width: 6 + 4 * glow, height: 6 + 4 * glow)
+                            .blur(radius: 1.5 + glow)
+                            .blendMode(.plusLighter)
+                    }
                     Circle()
                         .fill(Color.white.opacity(0.95))
-                        .frame(width: 2.5, height: 2.5)
+                        .frame(width: 3, height: 3)
                 }
                 .offset(x: outer - 1)
                 .rotationEffect(rotation)
@@ -533,20 +690,33 @@ struct HeroGauge: View {
         .allowsHitTesting(false)
     }
 
+    /// Condensed tabular numerals with a small spaced unit on their baseline
+    /// and a faint glow in the light color while lit.
     private var readoutStack: some View {
-        VStack(spacing: DS.Space.xxSmall) {
+        VStack(spacing: DS.Space.micro) {
             if let readout {
-                Text(readout)
-                    .font(DS.Font.hudHero)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.micro) {
+                    Text(readout)
+                        .font(DS.Font.hudHero)
+                        .foregroundStyle(Color.white)
+                        .shadow(color: blooms ? light.opacity(0.45) : Color.clear, radius: 7)
+                    if let unit, !unit.isEmpty {
+                        Text(unit)
+                            .font(DS.Font.hudLabel)
+                            .tracking(1)
+                            .foregroundStyle(Color.white.opacity(0.55))
+                            .fixedSize()
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 if let caption, !caption.isEmpty {
-                    PanelTag(caption, fits: true)
+                    PanelTag(caption, color: isOn ? light : Color.white.opacity(0.45), fits: true)
                 }
             }
         }
         .frame(width: Self.readoutWidth)
         .offset(y: 4)
+        .allowsHitTesting(false)
     }
 }

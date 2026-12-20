@@ -313,37 +313,30 @@ struct SystemSection: View {
     // MARK: HUD (popover)
 
     private var hudBlock: some View {
-        VStack(alignment: .leading, spacing: DS.Space.medium) {
+        let snapshot = monitor.snapshot
+        return VStack(alignment: .leading, spacing: DS.Space.medium) {
             HStack(alignment: .top, spacing: DS.Space.small) {
                 if sysCPU, cpuAvailable {
                     hudColumn(kind: .cpu,
-                              symbol: "cpu",
                               label: l10n.s.cpuLabel,
-                              number: hudPercentNumber(monitor.snapshot.cpuUsage),
-                              unit: "%",
-                              isHigh: (monitor.snapshot.cpuUsage ?? 0) >= 0.9,
-                              history: graphCPU ? monitor.snapshot.cpuHistory : [])
+                              primary: hudComputeParts(celsius: snapshot.cpuTemperature, usage: snapshot.cpuUsage),
+                              isHigh: (snapshot.cpuUsage ?? 0) >= 0.9 || (snapshot.cpuTemperature ?? 0) >= 78,
+                              history: graphCPU ? snapshot.cpuHistory : [])
                 }
                 if sysGPU, gpuAvailable {
                     hudColumn(kind: .gpu,
-                              symbol: "rectangle.connected.to.line.below",
                               label: l10n.s.gpuLabel,
-                              number: hudPercentNumber(monitor.snapshot.gpuUsage),
-                              unit: "%",
-                              isHigh: (monitor.snapshot.gpuUsage ?? 0) >= 0.9,
-                              history: graphGPU ? monitor.snapshot.gpuHistory : [])
+                              primary: hudComputeParts(celsius: snapshot.gpuTemperature, usage: snapshot.gpuUsage),
+                              isHigh: (snapshot.gpuUsage ?? 0) >= 0.9 || (snapshot.gpuTemperature ?? 0) >= 78,
+                              history: graphGPU ? snapshot.gpuHistory : [])
                 }
                 if sysMemory, memoryAvailable {
-                    let memory = hudMemoryParts
                     hudColumn(kind: .memory,
-                              symbol: "memorychip",
                               label: l10n.s.memorySection,
-                              number: memory.number,
-                              unit: memory.unit,
-                              isHigh: monitor.snapshot.memoryPressure == .critical,
-                              history: graphMemory ? MonitorMemoryMetric.current.history(in: monitor.snapshot) : [],
-                              historySpan: 0.03,
-                              help: memory.help)
+                              primary: hudMemoryParts,
+                              isHigh: snapshot.memoryPressure == .critical,
+                              history: graphMemory ? MonitorMemoryMetric.current.history(in: snapshot) : [],
+                              historySpan: 0.03)
                 }
             }
             if let pressure = hudPressureText {
@@ -365,81 +358,119 @@ struct SystemSection: View {
         }
     }
 
-    /// One big number with a small accent icon above and a live trace below.
-    /// The whole column opens the per-app breakdown for `kind`. The number sits
-    /// in a fixed-height box, so a shrunken memory figure keeps the traces of
-    /// all three columns on one line.
+    /// One column's readings: the hero number and its unit, then a smaller
+    /// reading grouped with the trace under it, and the tooltip.
+    private struct HUDColumnParts {
+        var number: String
+        var unit: String
+        var secondary: String?
+        var help: String?
+    }
+
+    /// Name above the hero number, then the secondary reading over its live
+    /// trace. The whole column opens the per-app breakdown for `kind`. The
+    /// number sits in a fixed-height box, so a shrunken figure keeps the
+    /// traces of all three columns on one line.
     private func hudColumn(kind: BreakdownKind,
-                           symbol: String,
                            label: String,
-                           number: String,
-                           unit: String,
+                           primary: HUDColumnParts,
                            isHigh: Bool,
                            history: [Double],
-                           historySpan: Double = 0.08,
-                           help: String? = nil) -> some View {
+                           historySpan: Double = 0.08) -> some View {
         let isExpanded = expanded == kind
         let tint = isHigh ? PanelAccent.critical : hudAccent
+        let accessibilityValue = [primary.unit == "%" ? "\(primary.number)%" : "\(primary.number) \(primary.unit)",
+                                  primary.secondary]
+            .compactMap { $0 }
+            .joined(separator: ", ")
         return Button {
             toggleBreakdown(kind)
         } label: {
-            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                Image(systemName: symbol)
-                    .font(DS.Font.hudIcon)
-                    .foregroundStyle(isExpanded ? hudAccent : hudAccent.opacity(0.7))
-                    .frame(height: 12, alignment: .leading)
-                    .accessibilityHidden(true)
-                HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxSmall) {
-                    Text(number)
+            VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+                PanelTag(label, color: isExpanded ? hudAccent : hudAccent.opacity(0.8), fits: true)
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.micro) {
+                    Text(primary.number)
                         .font(DS.Font.hudHero)
                         .foregroundStyle(isHigh ? PanelAccent.critical : Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: number)
-                    if !unit.isEmpty {
-                        Text(unit)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: primary.number)
+                    if !primary.unit.isEmpty {
+                        Text(primary.unit)
                             .font(DS.Font.hudLabel)
-                            .foregroundStyle(Color.white.opacity(0.45))
+                            .tracking(1)
+                            .foregroundStyle(Color.white.opacity(0.5))
                             .lineLimit(1)
                             .fixedSize()
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .bottomLeading)
-                HUDSparkline(values: history, color: tint, minimumSpan: historySpan)
-                    .frame(height: 22)
+                .frame(maxWidth: .infinity, minHeight: 42, maxHeight: 42, alignment: .bottomLeading)
+                VStack(alignment: .leading, spacing: DS.Space.micro) {
+                    Text(primary.secondary ?? " ")
+                        .font(DS.Font.hudSecondary)
+                        .foregroundStyle(Color.white.opacity(0.6))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    HUDSparkline(values: history, color: tint, minimumSpan: historySpan)
+                        .frame(height: 20)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
-        .help(help ?? label)
+        .help(primary.help ?? label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue(unit == "%" ? "\(number)%" : "\(number) \(unit)")
+        .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// Temperature leads when it is shown and read; usage drops under it.
+    /// Without a temperature, usage is the hero number.
+    private func hudComputeParts(celsius: Double?, usage: Double?) -> HUDColumnParts {
+        let percent = usage.map { hudPercentNumber($0) + "%" }
+        guard sysTemps, let celsius else {
+            return HUDColumnParts(number: hudPercentNumber(usage), unit: "%", secondary: nil)
+        }
+        let unit = displayTemperatureUnit
+        let degrees = unit == .fahrenheit ? celsius * 9 / 5 + 32 : celsius
+        return HUDColumnParts(number: String(format: "%.0f", locale: MetricFormat.locale, degrees),
+                              unit: unit == .fahrenheit ? "°F" : "°C",
+                              secondary: percent ?? "-",
+                              help: MetricFormat.temperature(celsius, unit: unit))
     }
 
     private func hudPercentNumber(_ fraction: Double?) -> String {
         fraction.map { String(format: "%.0f", locale: MetricFormat.locale, $0 * 100) } ?? "-"
     }
 
-    /// Used memory split into a number and its unit ("10.4" and "GB"); the
-    /// total goes in the tooltip. Gigabytes keep one decimal from 10 GB up, so
-    /// the figure fits its column at full size like the percentages beside it.
-    private var hudMemoryParts: (number: String, unit: String, help: String) {
+    /// Used memory split into a number and its unit ("10.4" and "GB"), with
+    /// the share of installed memory under it; the total goes in the tooltip.
+    /// Gigabytes keep one decimal from 10 GB up, so the figure fits its
+    /// column at full size like the readings beside it.
+    private var hudMemoryParts: HUDColumnParts {
         let snapshot = monitor.snapshot
-        guard let used = MonitorMemoryMetric.current.value(in: snapshot) else { return ("-", "", "") }
-        let help = snapshot.memoryTotal.map { "\(hudFormatMemory(used)) / \(hudFormatMemory($0))" } ?? ""
+        guard let used = MonitorMemoryMetric.current.value(in: snapshot) else {
+            return HUDColumnParts(number: "-", unit: "")
+        }
+        let help = snapshot.memoryTotal.map { "\(hudFormatMemory(used)) / \(hudFormatMemory($0))" }
+        let share = snapshot.memoryTotal.flatMap { total in
+            total > 0 ? hudPercentNumber(Double(used) / Double(total)) + "%" : nil
+        }
         let gigabytes = Double(used) / 1_073_741_824
         if gigabytes >= 1 {
             let format = gigabytes >= 10 ? "%.1f" : "%.2f"
             let unit = hudFormatMemory(used).split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "GB"
-            return (String(format: format, locale: MetricFormat.locale, gigabytes), unit, help)
+            return HUDColumnParts(number: String(format: format, locale: MetricFormat.locale, gigabytes),
+                                  unit: unit, secondary: share, help: help)
         }
         let parts = hudFormatMemory(used).split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard parts.count >= 2, let unit = parts.last else { return (hudFormatMemory(used), "", help) }
-        return (parts.dropLast().joined(separator: " "), unit, help)
+        guard parts.count >= 2, let unit = parts.last else {
+            return HUDColumnParts(number: hudFormatMemory(used), unit: "", secondary: share, help: help)
+        }
+        return HUDColumnParts(number: parts.dropLast().joined(separator: " "), unit: unit, secondary: share, help: help)
     }
 
     /// Pressure is only worth a line when it is not normal.
@@ -460,35 +491,53 @@ struct SystemSection: View {
         }
     }
 
+    /// Memory detail and uptime. CPU and GPU temperatures lead their columns,
+    /// so the grid does not repeat them. No icons: none of these has a glyph
+    /// people read at a glance.
     private var hudMetaItems: [PanelMetaItem] {
         let snapshot = monitor.snapshot
         var items: [PanelMetaItem] = []
+        // A temperature whose column is hidden still gets a cell.
         if sysTemps {
-            if cpuAvailable {
+            if cpuAvailable, !sysCPU {
                 items.append(hudTemperatureItem(label: l10n.s.cpuLabel, celsius: snapshot.cpuTemperature))
             }
-            if gpuAvailable {
+            if gpuAvailable, !sysGPU {
                 items.append(hudTemperatureItem(label: l10n.s.gpuLabel, celsius: snapshot.gpuTemperature))
             }
         }
         if sysMemory, memoryAvailable {
             let hud = FeatureStrings.systemHUD(l10n.language)
-            items.append(PanelMetaItem(icon: "rectangle.compress.vertical",
-                                       label: hud.compressed,
-                                       value: snapshot.memoryCompressed.map(hudFormatMemory) ?? "-",
+            let dash = "-"
+            items.append(PanelMetaItem(label: hud.compressed,
+                                       value: snapshot.memoryCompressed.map(hudFormatMemory) ?? dash,
                                        help: l10n.s.memoryCompressed))
-            items.append(PanelMetaItem(icon: "internaldrive",
-                                       label: hud.cached,
-                                       value: snapshot.memoryCached.map(hudFormatMemory) ?? "-",
+            items.append(PanelMetaItem(label: hud.cached,
+                                       value: snapshot.memoryCached.map(hudFormatMemory) ?? dash,
                                        help: l10n.s.memoryCachedFiles))
-            items.append(PanelMetaItem(icon: "arrow.left.arrow.right",
-                                       label: hud.swap,
-                                       value: snapshot.memorySwapUsed.map(hudFormatMemory) ?? "-",
+            items.append(PanelMetaItem(label: hud.swap,
+                                       value: snapshot.memorySwapUsed.map(hudFormatMemory) ?? dash,
                                        help: l10n.s.memorySwapUsed))
+            // The column shows one memory figure; the grid carries the other.
+            if MonitorMemoryMetric.current == .app {
+                items.append(PanelMetaItem(label: l10n.s.memoryMetricUsed,
+                                           value: snapshot.memoryUsed.map(hudFormatMemory) ?? dash,
+                                           help: l10n.s.memoryMetricUsed))
+            } else {
+                items.append(PanelMetaItem(label: hud.apps,
+                                           value: snapshot.memoryAppUsed.map(hudFormatMemory) ?? dash,
+                                           help: l10n.s.memoryMetricApp))
+            }
+            let free: UInt64? = {
+                guard let total = snapshot.memoryTotal, let used = snapshot.memoryUsed else { return nil }
+                return total > used ? total - used : 0
+            }()
+            items.append(PanelMetaItem(label: hud.free,
+                                       value: free.map(hudFormatMemory) ?? dash,
+                                       help: snapshot.memoryTotal.map { "\(hud.free) / \(hudFormatMemory($0))" }))
         }
         if sysUptime {
-            items.append(PanelMetaItem(icon: "clock",
-                                       label: l10n.s.monitorItemUptime,
+            items.append(PanelMetaItem(label: l10n.s.monitorItemUptime,
                                        value: Self.uptimeString(),
                                        help: "\(l10n.s.systemUptime) \(Self.uptimeString())"))
         }
