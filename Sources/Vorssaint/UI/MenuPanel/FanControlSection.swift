@@ -364,10 +364,6 @@ struct FanControlCardContent: View {
             Spacer(minLength: DS.Space.xSmall)
 
             HStack(spacing: DS.Space.xSmall) {
-                if isWorking {
-                    ProgressView().controlSize(.small)
-                }
-
                 Text(betaLabel)
                     .font(DS.Font.badge)
                     .foregroundStyle(badgeTint)
@@ -637,12 +633,6 @@ struct FanControlCardContent: View {
         VStack(alignment: .leading, spacing: DS.Space.large) {
             hero
 
-            if isWorking {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity)
-            }
-
             if let message = stateMessage {
                 hudStateMessage(message)
             }
@@ -654,7 +644,7 @@ struct FanControlCardContent: View {
             hudAction
 
             if canConfigure {
-                flatActionButton(strings.customCurveButton, filled: false, enabled: !isWorking) {
+                flatActionButton(strings.customCurveButton, filled: false, enabled: true) {
                     PanelHaptics.tap()
                     showCurveCover = true
                 }
@@ -768,23 +758,65 @@ struct FanControlCardContent: View {
         return range.minimum + (range.maximum - range.minimum) * Double(level) / 100
     }
 
+    /// True while the helper is being asked to apply a change; the gauge
+    /// sweeps low to high to low in place of a spinner.
+    private var isApplying: Bool {
+        isWorking && canConfigure
+    }
+
     private var hero: some View {
         let dragging = dragLevel
         let draggedReadout = dragging.flatMap { level in
             draggedRPM(level).map { rpmText($0) }
         }
-        return HeroGauge(value: dragging.map(pointerFraction) ?? heroValue,
-                         isOn: dragging != nil || isAppControlling || averageRPM != nil,
-                         readout: draggedReadout ?? heroReadout,
-                         unit: (dragging != nil || heroReadout != nil) ? rpmUnitLabel : nil,
-                         caption: dragging != nil ? strings.manualControl : nil,
-                         scale: heroScale,
-                         tint: fanTint,
-                         accessibilityLabel: strings.title,
-                         accessibilityValue: (draggedReadout ?? heroReadout).map { "\($0) \(rpmUnitLabel)" },
-                         action: heroAction,
-                         drag: canDragSpeed ? HeroGauge.Drag(changed: dragSpeed, ended: commitDraggedSpeed) : nil)
-            .disabled(isWorking || (systemControlUnconfirmed && accessState == .enabled && !snapshot.isCooling))
+        if isApplying, dragging == nil {
+            return AnyView(
+                TimelineView(.animation) { context in
+                    let period = 1.15
+                    let raw = context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: period) / period
+                    let triangle = raw < 0.5 ? raw * 2 : (1 - raw) * 2
+                    let eased = triangle * triangle * (3 - 2 * triangle)
+                    let sweepTint = mode == .system
+                        ? FanTelemetryTheme.fan(for: colorScheme)
+                        : PanelGaugeRamp.color(for: eased)
+                    gaugeView(value: 0.04 + 0.92 * eased,
+                              isOn: true,
+                              readout: heroReadout,
+                              unit: heroReadout != nil ? rpmUnitLabel : nil,
+                              caption: strings.manualControl,
+                              tint: sweepTint)
+                }
+            )
+        }
+        return AnyView(
+            gaugeView(value: dragging.map(pointerFraction) ?? heroValue,
+                      isOn: dragging != nil || isAppControlling || averageRPM != nil,
+                      readout: draggedReadout ?? heroReadout,
+                      unit: (dragging != nil || heroReadout != nil) ? rpmUnitLabel : nil,
+                      caption: dragging != nil ? strings.manualControl : nil,
+                      tint: fanTint)
+        )
+    }
+
+    private func gaugeView(value: Double?,
+                           isOn: Bool,
+                           readout: String?,
+                           unit: String?,
+                           caption: String?,
+                           tint: Color) -> some View {
+        HeroGauge(value: value,
+                  isOn: isOn,
+                  readout: readout,
+                  unit: unit,
+                  caption: caption,
+                  scale: heroScale,
+                  tint: tint,
+                  accessibilityLabel: strings.title,
+                  accessibilityValue: readout.map { "\($0) \(rpmUnitLabel)" },
+                  action: heroAction,
+                  drag: canDragSpeed ? HeroGauge.Drag(changed: dragSpeed, ended: commitDraggedSpeed) : nil)
+            .disabled(systemControlUnconfirmed && accessState == .enabled && !snapshot.isCooling)
             .frame(maxWidth: .infinity)
     }
 
@@ -798,13 +830,14 @@ struct FanControlCardContent: View {
         }
         guard accessState == .enabled, controlsCanAppear else { return nil }
         return {
+            let wasSystem = mode == .system && !snapshot.isCooling
             if mode != .system { mode = .system }
-            if snapshot.isCooling { stopCooling() }
+            if !wasSystem { stopCooling() }
         }
     }
 
     private var canDragSpeed: Bool {
-        canConfigure && !isWorking && !systemControlUnconfirmed && !usesFallbackFans
+        canConfigure && !systemControlUnconfirmed && !usesFallbackFans
     }
 
     /// Average fan range, for mapping a cooling level onto the RPM dial.

@@ -32,6 +32,15 @@ final class FanControlService: ObservableObject {
                                     category: "FanControl")
     private let probeQueue = DispatchQueue(label: "com.vorssaint.fan-control.probe",
                                            qos: .utility)
+    /// XPC calls run off the main thread so applying a fan configuration
+    /// never holds up panel drawing or input.
+    private let xpcQueue = DispatchQueue(label: "com.vorssaint.fan-control.xpc",
+                                         qos: .userInitiated)
+    private enum PendingApply {
+        case configuration(FanControlConfiguration)
+        case system
+    }
+    private var pendingApply: PendingApply?
     private var probeHardware: FanControlHardware?
     private var connection: NSXPCConnection?
     private var timer: Timer?
@@ -189,10 +198,27 @@ final class FanControlService: ObservableObject {
     }
 
     func applyConfiguration(_ configuration: FanControlConfiguration) {
-        guard !isWorking, !awaitingSystemControl else { return }
+        guard !awaitingSystemControl else { return }
         // The user's own choice replaces any resume still waiting to retry.
         cancelResumeRetry(keepingInterruption: interruptedStop != nil)
+        if isWorking {
+            pendingApply = configuration.mode == .system ? .system : .configuration(configuration)
+            return
+        }
         applyConfiguration(configuration, resuming: false)
+    }
+
+    /// Runs the latest choice queued while another apply or restore was in
+    /// flight, so the panel stays interactive during a slow helper reply.
+    private func drainPendingApply() {
+        guard !isWorking, !awaitingSystemControl, let pending = pendingApply else { return }
+        pendingApply = nil
+        switch pending {
+        case .configuration(let configuration):
+            applyConfiguration(configuration, resuming: false)
+        case .system:
+            restoreAutomatic(supersedingCurrentRequest: false, explicit: true)
+        }
     }
 
     private func applyConfiguration(_ configuration: FanControlConfiguration, resuming: Bool) {
@@ -223,6 +249,7 @@ final class FanControlService: ObservableObject {
         }) { response in
             guard self.finishRequest(generation, response: response) else { return }
             self.isWorking = false
+            defer { self.drainPendingApply() }
             guard let response else {
                 // The helper may already have applied the setting. Its watchdog
                 // owns recovery, including when a different client connects.
@@ -279,6 +306,10 @@ final class FanControlService: ObservableObject {
 
     func returnToSystem() {
         forgetResume()
+        if isWorking, requestInFlight == .apply {
+            pendingApply = .system
+            return
+        }
         restoreAutomatic(supersedingCurrentRequest: false, explicit: true)
     }
 
@@ -309,6 +340,7 @@ final class FanControlService: ObservableObject {
         } completion: { response in
             guard self.finishRequest(generation, response: response) else { return }
             self.isWorking = false
+            defer { self.drainPendingApply() }
             let configuration = self.activeConfiguration
             let failure = refusal.map { $0.error ?? .controlFailed }
             guard let response, response.succeeded, !response.snapshot.isCooling else {
@@ -679,8 +711,10 @@ final class FanControlService: ObservableObject {
             finish(nil)
             return
         }
-        operation(proxy) { data in
-            finish(FanControlIPC.decode(data))
+        xpcQueue.async {
+            operation(proxy) { data in
+                finish(FanControlIPC.decode(data))
+            }
         }
     }
 
