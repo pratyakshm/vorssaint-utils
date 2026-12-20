@@ -313,7 +313,7 @@ struct SystemSection: View {
     // MARK: HUD (popover)
 
     private var hudBlock: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
             HStack(alignment: .top, spacing: DS.Space.small) {
                 if sysCPU, cpuAvailable {
                     hudColumn(kind: .cpu,
@@ -342,6 +342,7 @@ struct SystemSection: View {
                               unit: memory.unit,
                               isHigh: monitor.snapshot.memoryPressure == .critical,
                               history: graphMemory ? MonitorMemoryMetric.current.history(in: monitor.snapshot) : [],
+                              historySpan: 0.03,
                               help: memory.help)
                 }
             }
@@ -364,8 +365,10 @@ struct SystemSection: View {
         }
     }
 
-    /// One big number with a small accent icon above and a thin sparkline below.
-    /// The whole column opens the per-app breakdown for `kind`.
+    /// One big number with a small accent icon above and a live trace below.
+    /// The whole column opens the per-app breakdown for `kind`. The number sits
+    /// in a fixed-height box, so a shrunken memory figure keeps the traces of
+    /// all three columns on one line.
     private func hudColumn(kind: BreakdownKind,
                            symbol: String,
                            label: String,
@@ -373,15 +376,18 @@ struct SystemSection: View {
                            unit: String,
                            isHigh: Bool,
                            history: [Double],
+                           historySpan: Double = 0.08,
                            help: String? = nil) -> some View {
         let isExpanded = expanded == kind
+        let tint = isHigh ? PanelAccent.critical : hudAccent
         return Button {
             toggleBreakdown(kind)
         } label: {
             VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 Image(systemName: symbol)
-                    .font(DS.Font.hudLabel)
+                    .font(DS.Font.hudIcon)
                     .foregroundStyle(isExpanded ? hudAccent : hudAccent.opacity(0.7))
+                    .frame(height: 12, alignment: .leading)
                     .accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxSmall) {
                     Text(number)
@@ -394,24 +400,14 @@ struct SystemSection: View {
                     if !unit.isEmpty {
                         Text(unit)
                             .font(DS.Font.hudLabel)
-                            .foregroundStyle(Color.white.opacity(0.5))
+                            .foregroundStyle(Color.white.opacity(0.45))
                             .lineLimit(1)
+                            .fixedSize()
                     }
                 }
-                Group {
-                    if history.count >= 2 {
-                        Sparkline(values: history,
-                                  color: hudAccent,
-                                  maxValue: 1,
-                                  fillOpacity: 0,
-                                  lineWidth: 1,
-                                  showsReticle: false,
-                                  showsEndpointDot: false)
-                    } else {
-                        Color.clear
-                    }
-                }
-                .frame(height: 18)
+                .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .bottomLeading)
+                HUDSparkline(values: history, color: tint, minimumSpan: historySpan)
+                    .frame(height: 22)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -428,14 +424,21 @@ struct SystemSection: View {
         fraction.map { String(format: "%.0f", locale: MetricFormat.locale, $0 * 100) } ?? "-"
     }
 
-    /// Used memory split into a number and its unit ("10.9" and "GB"); the
-    /// total goes in the tooltip.
+    /// Used memory split into a number and its unit ("10.4" and "GB"); the
+    /// total goes in the tooltip. Gigabytes keep one decimal from 10 GB up, so
+    /// the figure fits its column at full size like the percentages beside it.
     private var hudMemoryParts: (number: String, unit: String, help: String) {
         let snapshot = monitor.snapshot
         guard let used = MonitorMemoryMetric.current.value(in: snapshot) else { return ("-", "", "") }
-        let parts = formatMemory(used).split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        let help = snapshot.memoryTotal.map { "\(formatMemory(used)) / \(formatMemory($0))" } ?? ""
-        guard parts.count >= 2, let unit = parts.last else { return (formatMemory(used), "", help) }
+        let help = snapshot.memoryTotal.map { "\(hudFormatMemory(used)) / \(hudFormatMemory($0))" } ?? ""
+        let gigabytes = Double(used) / 1_073_741_824
+        if gigabytes >= 1 {
+            let format = gigabytes >= 10 ? "%.1f" : "%.2f"
+            let unit = hudFormatMemory(used).split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "GB"
+            return (String(format: format, locale: MetricFormat.locale, gigabytes), unit, help)
+        }
+        let parts = hudFormatMemory(used).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard parts.count >= 2, let unit = parts.last else { return (hudFormatMemory(used), "", help) }
         return (parts.dropLast().joined(separator: " "), unit, help)
     }
 
@@ -469,17 +472,18 @@ struct SystemSection: View {
             }
         }
         if sysMemory, memoryAvailable {
-            items.append(PanelMetaItem(icon: "memorychip",
-                                       label: "Compr",
-                                       value: snapshot.memoryCompressed.map(formatMemory) ?? "-",
+            let hud = FeatureStrings.systemHUD(l10n.language)
+            items.append(PanelMetaItem(icon: "rectangle.compress.vertical",
+                                       label: hud.compressed,
+                                       value: snapshot.memoryCompressed.map(hudFormatMemory) ?? "-",
                                        help: l10n.s.memoryCompressed))
             items.append(PanelMetaItem(icon: "internaldrive",
-                                       label: "Cached",
-                                       value: snapshot.memoryCached.map(formatMemory) ?? "-",
+                                       label: hud.cached,
+                                       value: snapshot.memoryCached.map(hudFormatMemory) ?? "-",
                                        help: l10n.s.memoryCachedFiles))
             items.append(PanelMetaItem(icon: "arrow.left.arrow.right",
-                                       label: "Swap",
-                                       value: snapshot.memorySwapUsed.map(formatMemory) ?? "-",
+                                       label: hud.swap,
+                                       value: snapshot.memorySwapUsed.map(hudFormatMemory) ?? "-",
                                        help: l10n.s.memorySwapUsed))
         }
         if sysUptime {
@@ -539,7 +543,7 @@ struct SystemSection: View {
                 } label: {
                     HStack(spacing: DS.Space.xxSmall) {
                         Image(systemName: "cable.connector")
-                            .font(DS.Font.hudLabel)
+                            .font(DS.Font.hudIcon)
                             .foregroundStyle(hudAccent)
                         Text("\(count)")
                             .font(DS.Font.hudLabel)
@@ -1185,6 +1189,19 @@ struct SystemSection: View {
 
     private func formatMemory(_ bytes: UInt64) -> String {
         Self.memoryFormatter.string(fromByteCount: Int64(bytes))
+    }
+
+    /// Popover figures: "0 KB" rather than "Zero KB", so every cell reads as a number.
+    private static let hudMemoryFormatter: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .memory
+        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
+        formatter.allowsNonnumericFormatting = false
+        return formatter
+    }()
+
+    private func hudFormatMemory(_ bytes: UInt64) -> String {
+        Self.hudMemoryFormatter.string(fromByteCount: Int64(bytes))
     }
 }
 

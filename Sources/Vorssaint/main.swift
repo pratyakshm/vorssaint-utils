@@ -31,11 +31,12 @@ if CommandLine.arguments.contains("--uninstall") {
 // that from a shell whose host app lacks a Bluetooth usage description. The
 // commands above come first, so `--selftest` beside a probe mode runs the
 // selftest, not the probe.
-if let flag = CommandLine.arguments.firstIndex(of: "--panel-snapshot") {
+for (option, active) in [("--panel-snapshot", false), ("--panel-snapshot-active", true)] {
+    guard let flag = CommandLine.arguments.firstIndex(of: option) else { continue }
     guard CommandLine.arguments.indices.contains(flag + 1) else {
-        print("PANEL SNAPSHOT FAILED: --panel-snapshot needs an output directory"); exit(1)
+        print("PANEL SNAPSHOT FAILED: \(option) needs an output directory"); exit(1)
     }
-    PanelSnapshotProbe.runAndExit(outputDir: CommandLine.arguments[flag + 1])
+    PanelSnapshotProbe.runAndExit(outputDir: CommandLine.arguments[flag + 1], active: active)
 }
 if NotchPresentationProbe.isRequested(by: CommandLine.arguments) {
     NotchPresentationProbe.runAndExit()

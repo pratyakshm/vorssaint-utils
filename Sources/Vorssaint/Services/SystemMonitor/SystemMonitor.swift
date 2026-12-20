@@ -140,6 +140,12 @@ final class SystemMonitor: ObservableObject {
 
     @Published private(set) var snapshot = SystemSnapshot()
 
+    #if VORSSAINT_DEVELOPMENT
+    /// Dev snapshot probe only: rewrites each sample before it is published.
+    /// Set once before sampling starts; never set in a normal run.
+    static var snapshotPreview: ((inout SystemSnapshot) -> Void)?
+    #endif
+
     private let queue = DispatchQueue(label: "com.vorssaint.utils.system-monitor", qos: .utility)
     private var timer: Timer?
     private var intervalSeconds = 2
@@ -977,6 +983,9 @@ final class SystemMonitor: ObservableObject {
                 ? self.powerHistory.publishedValues(whileVisible: foregroundSampling) : []
             next.batteryHistory = plan.needPower
                 ? self.batteryHistory.publishedValues(whileVisible: foregroundSampling) : []
+            #if VORSSAINT_DEVELOPMENT
+            Self.snapshotPreview?(&next)
+            #endif
 
             DispatchQueue.main.async {
                 // Skip pure carry-over publishes (nothing sampled, same plan,

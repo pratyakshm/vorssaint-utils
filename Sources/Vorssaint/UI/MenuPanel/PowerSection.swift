@@ -105,6 +105,7 @@ struct PowerSection: View {
                       isOn: charge != nil ? lpmOn : true,
                       readout: charge.map { "\($0)%" } ?? power?.systemWatts.map(MetricFormat.watts),
                       caption: (charge != nil && lpmOn) ? strings.short : nil,
+                      scale: charge != nil ? ("0", "100") : nil,
                       accessibilityLabel: strings.title,
                       action: toggle)
                 .help(strings.title)
@@ -131,10 +132,11 @@ struct PowerSection: View {
         ]
         if hasBattery {
             if pwrTimeRemaining {
+                let remaining = power?.timeRemainingSeconds.flatMap(BatteryTimeSupport.formatted)
                 items.append(PanelMetaItem(icon: "clock",
                                            label: strings.time,
-                                           value: power?.timeRemainingSeconds
-                                               .flatMap(BatteryTimeSupport.formatted) ?? dash))
+                                           value: remaining ?? dash,
+                                           dimmed: remaining == nil))
             }
             if showTemperature {
                 let unit = TemperatureUnit(rawValue: temperatureUnit) ?? .celsius
@@ -157,9 +159,11 @@ struct PowerSection: View {
             }
         }
         if pwrAdapter {
+            let rating = power?.adapterMaxWatts
             items.append(PanelMetaItem(icon: "bolt.fill",
                                        label: l10n.s.powerAdapter,
-                                       value: power?.adapterMaxWatts.map(MetricFormat.wattsCompact) ?? dash))
+                                       value: rating.map(MetricFormat.watts) ?? dash,
+                                       dimmed: rating == nil))
         }
         return items
     }
@@ -355,15 +359,19 @@ struct PowerSection: View {
                 adapterLabel: l10n.s.powerAdapter,
                 systemLabel: l10n.s.powerSystem,
                 batteryLabel: l10n.s.powerBattery,
+                batteryCharging: power?.isCharging ?? false,
+                onBattery: (power?.hasBattery ?? false) && !(power?.externalConnected ?? true),
                 isSystemExpanded: energyAppsExpanded,
-                onSystemTap: {
+                // The popover's energy-apps row below is the one toggle for the list.
+                onSystemTap: notchPresentation ? {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                         energyAppsExpanded.toggle()
                     }
-                }
+                } : nil
             )
 
-            if pwrSystem, showGraph, monitor.snapshot.systemPowerHistory.count >= 2 {
+            if pwrSystem, showGraph,
+               monitor.snapshot.systemPowerHistory.count >= (notchPresentation ? 2 : HUDSparkline.minimumSamples) {
                 let peak = MetricFormat.graphCeiling(monitor.snapshot.systemPowerHistory.max() ?? 0,
                                                      unitStep: 1000)
                 Sparkline(
@@ -900,20 +908,19 @@ private struct EnergyAppsBreakdown: View {
 
     /// Popover row: the whole visible row is the hit area, no border or fill.
     private var popoverLabel: some View {
-        HStack(spacing: DS.Space.rowTitleGap) {
+        HStack(spacing: DS.Space.xSmall) {
             Image(systemName: "bolt.fill")
-                .font(DS.Font.panelFloorEmphasis)
+                .font(DS.Font.hudIcon)
                 .foregroundStyle(accent)
-                .frame(width: 14)
-            PanelTag(l10n.s.energyAppsTitle)
+                .frame(width: 12, alignment: .leading)
+            PanelTag(l10n.s.energyAppsTitle, fits: true)
             Spacer(minLength: DS.Space.small)
             Image(systemName: "chevron.right")
-                .font(DS.Font.panelFloorEmphasis)
+                .font(DS.Font.hudIcon)
                 .foregroundStyle(Color.white.opacity(0.4))
                 .rotationEffect(.degrees(expanded ? 90 : 0))
         }
-        .padding(.horizontal, DS.Space.xSmall)
-        .padding(.vertical, DS.Space.small)
+        .padding(.vertical, DS.Space.xxSmall)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }

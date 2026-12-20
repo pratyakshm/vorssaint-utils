@@ -254,6 +254,19 @@ final class KeepAwakeManager: ObservableObject {
     }
 
     /// `minutes <= 0` activates indefinitely.
+    #if VORSSAINT_DEVELOPMENT
+    /// Dev snapshot probe only: shows a running timed session without power
+    /// assertions, timers, battery watch or saved state.
+    func applySnapshotPreview(remaining: TimeInterval, totalMinutes: Int) {
+        let now = Date()
+        sessionTrigger = .manual
+        sessionMinutes = totalMinutes
+        sessionStartDate = now.addingTimeInterval(remaining - TimeInterval(totalMinutes * 60))
+        endDate = now.addingTimeInterval(remaining)
+        isActive = true
+    }
+    #endif
+
     func activate(minutes: Int, trigger: SessionTrigger = .manual) {
         automationSuppressedUntilConditionsClear = false
         let minutes = Defaults.sanitizedDefaultDuration(minutes)

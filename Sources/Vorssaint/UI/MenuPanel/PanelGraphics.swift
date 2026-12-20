@@ -602,6 +602,10 @@ struct PowerFlowDiagram: View {
     let adapterLabel: String
     let systemLabel: String
     let batteryLabel: String
+    /// The battery reports charging even when the flow reading is missing.
+    var batteryCharging: Bool = false
+    /// No external power: the battery runs the Mac, whatever the flow reads.
+    var onBattery: Bool = false
     var isSystemExpanded: Bool = false
     var onSystemTap: (() -> Void)? = nil
 
@@ -617,41 +621,49 @@ struct PowerFlowDiagram: View {
         if inNotch { notchBody } else { flatBody }
     }
 
-    /// Popover look: no node fills or borders. Accent for active flow, dim white
-    /// for idle, critical only for a nearly empty battery that is draining.
+    /// Popover look: no node fills or borders. A node is lit (accent) while
+    /// power moves through it and dim only when idle; critical only for a nearly
+    /// empty battery that is draining. Conduit glow grows with the watts.
     private var flatBody: some View {
         let batteryFlow = batteryWatts ?? 0
-        let isCharging = batteryFlow > 0.1
-        let isDischarging = batteryFlow < -0.1
+        let isCharging = batteryFlow > 0.1 || (batteryCharging && batteryFlow >= -0.1)
+        let isDischarging = batteryFlow < -0.1 || (onBattery && !isCharging)
         let adapterActive = adapterConnected && (adapterWatts ?? 0) > 0.1
+        let systemActive = (systemWatts ?? 0) > 0.1
         let lowBattery = isDischarging && (chargePercent ?? 100) < 20
         let batteryTint: Color = lowBattery
             ? PanelAccent.critical
             : ((isCharging || isDischarging) ? accent : Self.idleTint)
-
-        let batteryValue = chargePercent.map { "\($0)%" } ?? "--"
-        let batteryDetail: String? = (isCharging || isDischarging) ? MetricFormat.watts(abs(batteryFlow)) : nil
+        let dash = "\u{2014}"
+        // The charge level is the hero gauge's readout; the node carries the flow.
+        let batteryValue = (isCharging || isDischarging) && abs(batteryFlow) > 0.1
+            ? MetricFormat.watts(abs(batteryFlow))
+            : dash
+        let batteryDetail: String? = chargePercent.map { "\($0)%" }
 
         return HStack(spacing: DS.Space.xxSmall) {
             nodeTile(
                 symbol: "powerplug.portrait.fill",
                 label: adapterLabel,
-                value: adapterConnected ? (adapterWatts.map(MetricFormat.watts) ?? "--") : "--",
+                value: adapterConnected ? (adapterWatts.map(MetricFormat.watts) ?? dash) : dash,
                 subtitle: adapterConnected ? adapterMaxWatts.flatMap { $0 > 0 ? MetricFormat.wattsCompact($0) : nil } : nil,
                 tint: adapterActive ? accent : Self.idleTint,
-                highlighted: false
+                highlighted: false,
+                valueDimmed: !adapterActive
             )
 
-            EnergyConduitView(active: adapterActive, direction: .forward, color: accent, rich: true)
+            EnergyConduitView(active: adapterActive, direction: .forward, color: accent, rich: true,
+                              intensity: Self.intensity(adapterWatts))
                 .frame(minWidth: 22, maxWidth: .infinity)
 
-            systemNode(tint: accent)
+            systemNode(tint: systemActive ? accent : Self.idleTint)
 
             if hasBattery {
                 EnergyConduitView(active: isCharging || isDischarging,
                                   direction: isDischarging ? .backward : .forward,
                                   color: lowBattery ? PanelAccent.critical : accent,
-                                  rich: true)
+                                  rich: true,
+                                  intensity: Self.intensity(abs(batteryFlow)))
                     .frame(minWidth: 22, maxWidth: .infinity)
 
                 nodeTile(
@@ -660,23 +672,30 @@ struct PowerFlowDiagram: View {
                     value: batteryValue,
                     subtitle: batteryDetail,
                     tint: batteryTint,
-                    highlighted: false
+                    highlighted: false,
+                    valueDimmed: batteryValue == dash
                 )
             }
         }
         .padding(.vertical, DS.Space.xSmall)
     }
 
+    /// 0...1 light for a conduit: a trickle still glows, 40 W and up is full.
+    private static func intensity(_ watts: Double?) -> Double {
+        guard let watts, watts.isFinite, watts > 0.1 else { return 0 }
+        return min(1, 0.3 + 0.7 * watts / 40)
+    }
+
     /// Battery glyph matching the live level; the bolt variant while charging.
     private static func batterySymbol(percent: Int?, charging: Bool) -> String {
-        guard let percent else { return charging ? "battery.100.bolt" : "battery.50" }
-        if charging { return "battery.100.bolt" }
+        guard let percent else { return charging ? "battery.100percent.bolt" : "battery.50percent" }
+        if charging { return "battery.100percent.bolt" }
         switch percent {
-        case ..<13: return "battery.0"
-        case ..<38: return "battery.25"
-        case ..<63: return "battery.50"
-        case ..<88: return "battery.75"
-        default: return "battery.100"
+        case ..<13: return "battery.0percent"
+        case ..<38: return "battery.25percent"
+        case ..<63: return "battery.50percent"
+        case ..<88: return "battery.75percent"
+        default: return "battery.100percent"
         }
     }
 
@@ -756,11 +775,12 @@ struct PowerFlowDiagram: View {
         let tile = nodeTile(
             symbol: inNotch ? "bolt.fill" : "laptopcomputer",
             label: systemLabel,
-            value: systemWatts.map(MetricFormat.watts) ?? "--",
+            value: systemWatts.map(MetricFormat.watts) ?? (inNotch ? "--" : "\u{2014}"),
             subtitle: nil,
             tint: tint,
             highlighted: true,
-            interactive: isInteractive
+            interactive: isInteractive,
+            valueDimmed: systemWatts == nil
         )
         if let onSystemTap {
             Button {
@@ -777,41 +797,31 @@ struct PowerFlowDiagram: View {
     }
 
     /// Icon plus value only. Names and ratings live in the tooltip and the
-    /// accessibility label.
+    /// accessibility label. The glyph is one solid tint (no hierarchical
+    /// fade), so a lit node reads as lit.
     private func flatNodeTile(symbol: String,
                               label: String,
                               value: String,
                               subtitle: String?,
                               tint: Color,
-                              interactive: Bool) -> some View {
+                              valueDimmed: Bool) -> some View {
         let description = [label, subtitle].compactMap { $0 }.joined(separator: " ")
         return VStack(spacing: DS.Space.xSmall) {
             Image(systemName: symbol)
-                .symbolRenderingMode(.hierarchical)
+                .symbolRenderingMode(.monochrome)
                 .font(.system(size: 22, weight: .regular))
                 .foregroundStyle(tint)
                 .frame(height: 26)
 
             Text(value)
                 .font(DS.Font.hudValue)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(valueDimmed ? Self.idleTint : Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, DS.Space.xSmall)
         .padding(.vertical, DS.Space.xSmall)
         .frame(minWidth: 58)
-        .overlay(alignment: .topTrailing) {
-            if interactive {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Self.idleTint)
-                    .rotationEffect(.degrees(isSystemExpanded ? 180 : 0))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isSystemExpanded)
-                    .padding(.top, 4)
-                    .padding(.trailing, 5)
-            }
-        }
         .contentShape(Rectangle())
         .help(description)
         .accessibilityElement(children: .ignore)
@@ -826,13 +836,14 @@ struct PowerFlowDiagram: View {
                           subtitle: String?,
                           tint: Color,
                           highlighted: Bool,
-                          interactive: Bool = false) -> some View {
+                          interactive: Bool = false,
+                          valueDimmed: Bool = false) -> some View {
         if inNotch {
             notchNodeTile(symbol: symbol, label: label, value: value, subtitle: subtitle,
                           tint: tint, highlighted: highlighted, interactive: interactive)
         } else {
             flatNodeTile(symbol: symbol, label: label, value: value,
-                         subtitle: subtitle, tint: tint, interactive: interactive)
+                         subtitle: subtitle, tint: tint, valueDimmed: valueDimmed)
         }
     }
 
@@ -906,6 +917,8 @@ private struct EnergyConduitView: View {
     let color: Color
     /// Popover look: recessed track, bright core, soft glow and light pulses.
     var rich: Bool = false
+    /// Popover glow strength, 0...1 (scales with the watts carried).
+    var intensity: Double = 1
 
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -922,7 +935,8 @@ private struct EnergyConduitView: View {
                           animates: shouldAnimate,
                           direction: direction,
                           tint: NSColor(color),
-                          rich: rich)
+                          rich: rich,
+                          intensity: intensity)
             .frame(height: rich ? 22 : 16)
     }
 }
@@ -933,13 +947,15 @@ private struct EnergyConduitHost: NSViewRepresentable {
     let direction: ConduitDirection
     let tint: NSColor
     var rich: Bool = false
+    var intensity: Double = 1
 
     func makeNSView(context: Context) -> EnergyConduitNSView {
         EnergyConduitNSView()
     }
 
     func updateNSView(_ view: EnergyConduitNSView, context: Context) {
-        view.configure(active: active, animates: animates, direction: direction, tint: tint, rich: rich)
+        view.configure(active: active, animates: animates, direction: direction, tint: tint, rich: rich,
+                       intensity: intensity)
     }
 
     static func dismantleNSView(_ view: EnergyConduitNSView, coordinator: ()) {
@@ -956,6 +972,7 @@ private final class EnergyConduitNSView: NSView {
     private let coreLayer = CAShapeLayer()
     private let richPulses: [CAShapeLayer] = (0..<3).map { _ in CAShapeLayer() }
     private var rich = false
+    private var intensity: Double = 1
     private var active = false
     private var animates = false
     private var direction: ConduitDirection = .forward
@@ -999,8 +1016,10 @@ private final class EnergyConduitNSView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func configure(active: Bool, animates: Bool, direction: ConduitDirection, tint: NSColor, rich: Bool = false) {
+    func configure(active: Bool, animates: Bool, direction: ConduitDirection, tint: NSColor, rich: Bool = false,
+                   intensity: Double = 1) {
         self.rich = rich
+        self.intensity = min(1, max(0, intensity))
         self.active = active
         self.animates = animates
         self.direction = direction
@@ -1077,11 +1096,11 @@ private final class EnergyConduitNSView: NSView {
         if rich {
             railLayer.strokeColor = NSColor.black.withAlphaComponent(0.65).cgColor
             glowLayer.path = rail
-            glowLayer.lineWidth = 10
-            glowLayer.strokeColor = tint.withAlphaComponent(0.3).cgColor
+            glowLayer.lineWidth = 6 + 4 * intensity
+            glowLayer.strokeColor = tint.withAlphaComponent(0.12 + 0.2 * intensity).cgColor
             glowLayer.shadowColor = tint.cgColor
-            glowLayer.shadowOpacity = 0.9
-            glowLayer.shadowRadius = 6
+            glowLayer.shadowOpacity = Float(0.5 + 0.45 * intensity)
+            glowLayer.shadowRadius = 3 + 5 * intensity
             glowLayer.shadowOffset = .zero
             coreLayer.path = rail
             coreLayer.lineWidth = active ? 2 : 1

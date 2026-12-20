@@ -216,7 +216,8 @@ enum PanelLayout {
     }
 
     #if VORSSAINT_DEVELOPMENT
-    /// Dev snapshot probe only: renders a hidden section's tab without touching preferences.
+    /// Dev snapshot probe only: renders a hidden or unavailable section's tab
+    /// without touching preferences.
     static var snapshotForcedSection: PanelSectionID?
     #endif
 
@@ -226,7 +227,7 @@ enum PanelLayout {
     /// live panel and its preview in Settings both read.
     static func isVisibleInPanel(_ id: PanelSectionID) -> Bool {
         #if VORSSAINT_DEVELOPMENT
-        if id.isAvailable, id == snapshotForcedSection { return true }
+        if id == snapshotForcedSection { return true }
         #endif
         guard id.isAvailable, isShown(id) else { return false }
         return id != .brightness || defaults.bool(forKey: DefaultsKey.brightnessControlEnabled)

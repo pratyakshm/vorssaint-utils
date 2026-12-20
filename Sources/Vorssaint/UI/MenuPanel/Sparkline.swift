@@ -241,3 +241,119 @@ private struct GraphCeilingLabel: ViewModifier {
         }
     }
 }
+
+/// Popover trace under a big number: a smooth curve through the samples, a fill
+/// fading to nothing at the floor, a dotted floor and a glowing head on the
+/// newest sample. The oldest samples fade in from the left. With fewer than
+/// three samples it draws nothing, so a fresh panel never shows a flat stub.
+/// Static `Canvas` drawing; it redraws only when the samples change.
+struct HUDSparkline: View {
+    var values: [Double]
+    var color: Color
+    /// Fixed top of the scale (floor at zero). Nil fits the visible window
+    /// with headroom, so small moves still read as movement.
+    var maxValue: Double? = nil
+    /// Smallest span the fitted scale zooms to, in value units.
+    var minimumSpan: Double = 0.08
+    /// Newest samples kept on screen.
+    var window: Int = 48
+
+    static let minimumSamples = 3
+
+    var body: some View {
+        let samples = Array(values.suffix(window)).filter(\.isFinite)
+        if samples.count >= Self.minimumSamples {
+            Canvas { context, size in
+                Self.draw(samples, color: self.color, maxValue: self.maxValue, minimumSpan: self.minimumSpan,
+                          in: &context, size: size)
+            }
+            .mask {
+                LinearGradient(stops: [.init(color: .clear, location: 0),
+                                       .init(color: .black, location: 0.28)],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+            .accessibilityHidden(true)
+        } else {
+            Color.clear
+                .accessibilityHidden(true)
+        }
+    }
+
+    private static func draw(_ samples: [Double],
+                             color: Color,
+                             maxValue: Double?,
+                             minimumSpan: Double,
+                             in context: inout GraphicsContext,
+                             size: CGSize) {
+        guard let low = samples.min(), let high = samples.max(), size.width > 12 else { return }
+        let floor: Double
+        let ceiling: Double
+        if let maxValue {
+            floor = 0
+            ceiling = max(maxValue, high, 0.0001)
+        } else {
+            let span = max(high - low, minimumSpan)
+            floor = max(0, (high + low) / 2 - span * 0.75)
+            ceiling = floor + span * 1.5
+        }
+        // Room for the head's halo on the right and top.
+        let top: CGFloat = 5
+        let bottom = size.height - 1.5
+        let right = size.width - 6
+        let last = samples.count - 1
+        let points: [CGPoint] = samples.enumerated().map { index, value in
+            let normalized = min(1, max(0, (value - floor) / max(ceiling - floor, 0.0001)))
+            return CGPoint(x: right * CGFloat(index) / CGFloat(last),
+                           y: bottom - (bottom - top) * CGFloat(normalized))
+        }
+        let curve = catmullRom(points, top: top, bottom: bottom)
+
+        var area = curve
+        area.addLine(to: CGPoint(x: points[last].x, y: bottom))
+        area.addLine(to: CGPoint(x: points[0].x, y: bottom))
+        area.closeSubpath()
+        context.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.32), color.opacity(0)]),
+                                                 startPoint: CGPoint(x: 0, y: top),
+                                                 endPoint: CGPoint(x: 0, y: bottom)))
+
+        var floorLine = Path()
+        floorLine.move(to: CGPoint(x: 0, y: bottom + 0.75))
+        floorLine.addLine(to: CGPoint(x: right, y: bottom + 0.75))
+        context.stroke(floorLine, with: .color(Color.white.opacity(0.1)),
+                       style: StrokeStyle(lineWidth: 0.75, dash: [1, 3]))
+
+        context.stroke(curve, with: .color(color),
+                       style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+
+        let head = points[last]
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)),
+                     with: .radialGradient(Gradient(colors: [color.opacity(0.6), color.opacity(0)]),
+                                           center: head, startRadius: 0, endRadius: 6))
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 2, y: head.y - 2, width: 4, height: 4)),
+                     with: .color(color))
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 0.9, y: head.y - 0.9, width: 1.8, height: 1.8)),
+                     with: .color(Color.white.opacity(0.9)))
+    }
+
+    /// Catmull-Rom spline through every sample as cubic Béziers, with control
+    /// points held inside the plot so the curve never overshoots the floor.
+    private static func catmullRom(_ points: [CGPoint], top: CGFloat, bottom: CGFloat) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        guard points.count > 1 else { return path }
+        func clamp(_ point: CGPoint) -> CGPoint {
+            CGPoint(x: point.x, y: min(bottom, max(top, point.y)))
+        }
+        for index in 0..<(points.count - 1) {
+            let p0 = points[max(0, index - 1)]
+            let p1 = points[index]
+            let p2 = points[index + 1]
+            let p3 = points[min(points.count - 1, index + 2)]
+            let c1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
+            let c2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+            path.addCurve(to: p2, control1: clamp(c1), control2: clamp(c2))
+        }
+        return path
+    }
+}

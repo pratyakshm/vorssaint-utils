@@ -43,8 +43,11 @@ enum DS {
         static let metricValue = SwiftUI.Font.system(size: 18, weight: .semibold, design: .rounded)
         static let metricCompact = SwiftUI.Font.system(size: 14, weight: .semibold, design: .rounded)
         static let tabLabel = SwiftUI.Font.system(size: 11, weight: .medium)
-        /// Game-HUD typography: `hudLabel` pairs with `.textCase(.uppercase)` and 0.8 tracking.
-        static let hudLabel = SwiftUI.Font.system(size: 11, weight: .semibold)
+        /// Game-HUD typography: `hudLabel` pairs with `.textCase(.uppercase)` and 0.5 tracking.
+        /// The one label size in the popover; values carry the weight, labels stay quiet.
+        static let hudLabel = SwiftUI.Font.system(size: 11, weight: .medium)
+        /// The glyph beside a `hudLabel`, a touch smaller so it sits on the cap height.
+        static let hudIcon = SwiftUI.Font.system(size: 10, weight: .medium)
         static let hudValue = SwiftUI.Font.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit()
         static let hudHero = SwiftUI.Font.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit()
         /// Smallest text allowed in panels and the command bar (was 8-9.5).

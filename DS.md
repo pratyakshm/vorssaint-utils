@@ -15,6 +15,19 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 18:20 — Popover instrument pass: backlit gauge, HUD traces, lit power flow, localized grid labels
+
+Done (`./build.sh --dev --optimized --install` OK; checked with `--panel-snapshot` and the new `--panel-snapshot-active` renders; tests not run):
+
+- **`UI/Theme.swift`:** `DS.Font.hudLabel` is 11 pt medium (was semibold) with 0.5 tracking everywhere; new `DS.Font.hudIcon` (10 pt medium) for the glyph beside a label.
+- **`HUDComponents.swift`:** `HeroGauge` splits into static `GaugeBezel` (knurled edge, top specular, inner bevel dark at top and lit at bottom), `GaugeFace` (radial vignette, static 2 pt scanlines, rim shadow) and `GaugeGlass` (one cover reflection), none of which redraw on value changes. When on: face backlight, faint light on the bezel's inner ring, lit ticks with a Canvas shadow, a soft bloom and tight halo on the arc, a hot filament, a tapered gradient needle with a glowing tip, all scaling with the value. Optional `scale` numerals under the arc ends (0/100, 0/2H, 0/6K). `PanelMetaGrid` columns use `DS.Space.small` spacing to line up with the big-number row; `PanelMetaItem.dimmed` dims info cells with nothing to report; `PanelTag(fits:)` lets long translations shrink to 85 percent rather than truncate.
+- **`Sparkline.swift`:** new `HUDSparkline` (Catmull-Rom curve, fill fading to the floor, dotted floor, glowing head, left fade, fitted scale with a minimum span). Draws nothing under 3 samples.
+- **`SystemSection.swift`:** columns use `HUDSparkline` in a fixed-height number box so traces align; memory reads "10.5 GB" (one decimal from 10 GB); grid figures "0 KB", not "Zero KB"; COMPRESSED/CACHED/SWAP come from the new `Core/SystemHUDStrings.swift` (18 languages).
+- **`FanControlSection.swift` / `Core/FanControlStrings.swift`:** grid is TARGET, CPU, GPU, FAN 1, FAN 2, MAX RPM (thermometer cells like System; new `hudTarget/hudCPU/hudGPU/hudMax` in all 18 languages). MODE cell and status-row BETA tag dropped (status line and header already say them). Resume toggle label is a HUD label.
+- **`PanelGraphics.swift` / `PowerSection.swift`:** popover flow nodes are monochrome (lit = accent); battery is lit while charging or discharging (also from `isCharging` / on-battery when the flow reading is missing), dim only when idle. Battery node shows flow watts, not the percent the gauge already shows. Laptop chevron and popover tap removed (the energy-apps row is the toggle; the notch keeps both). Conduit glow scales with watts. Power gauge gets 0/100 numerals; TIME and ADAPTER dim when empty; adapter reads "70 W".
+- **`MenuPanelView.swift` (`KeepAwakeCard`):** ENDS/STARTED have icons and dim while off; no hero caption for manual sessions (title already says it); the selected chip keeps its label because the gauge counts down; chips are gradient-lit keys with HUD labels; popover drops the divider above Options. Notch paths unchanged.
+- **Dev only (`PanelSnapshotProbe.swift`, `main.swift`, `KeepAwakeManager`, `LowPowerModeController`, `SystemMonitor`, `PanelLayout`):** `--panel-snapshot-active <dir>` injects previews (Keep Awake 1h 24m left of 2h, Low Power Mode on while charging, Fan Control manual with fake RPM) with no assertions, `pmset`, helper calls or saved state. Both modes render Fan Control even when the feature is unavailable, and System settles 9 s so traces have samples. `Tests/generate_sources.py` extracts the new gauge parts.
+
 ### 2026-12-20 — Popover feedback pass: 3D hero gauge, uniform labels, icon-only power flow
 
 Done (read-reviewed only; build deliberately not run):

@@ -5,16 +5,69 @@
 import AppKit
 import SwiftUI
 
+/// Preview state the dev snapshot probe injects for `--panel-snapshot-active`.
+/// Read only by dev-build code paths; nil in every normal run.
+enum PanelSnapshotPreview {
+    /// Fake fans under manual control, shown instead of the helper's snapshot.
+    static var fan: FanControlSnapshot?
+
+    static let activeFans = FanControlSnapshot(
+        fans: [
+            FanControlFanReading(index: 0, actualRPM: 3_480, minimumRPM: 1_200, maximumRPM: 6_000,
+                                 targetRPM: 3_600, isManuallyControlled: true),
+            FanControlFanReading(index: 1, actualRPM: 3_720, minimumRPM: 1_200, maximumRPM: 6_000,
+                                 targetRPM: 3_600, isManuallyControlled: true)
+        ],
+        isCooling: true,
+        endsAt: nil,
+        stopReason: nil,
+        coolingLevel: 60,
+        configuration: .manual(level: 60),
+        temperatures: [
+            FanControlTemperatureReading(source: .hottestSoC, celsius: 74),
+            FanControlTemperatureReading(source: .hottestCPU, celsius: 71),
+            FanControlTemperatureReading(source: .hottestGPU, celsius: 58)
+        ],
+        gpuPoweredDown: false
+    )
+
+    /// A charging Mac on a 70 W adapter with a live wattage trace.
+    static func chargingPower(_ snapshot: inout SystemSnapshot) {
+        var power = snapshot.power ?? PowerReading()
+        power.hasBattery = true
+        power.externalConnected = true
+        power.isCharging = true
+        power.chargePercent = 64
+        power.adapterMaxWatts = 70
+        power.adapterWatts = 41.6
+        power.systemWatts = 12.4
+        power.batteryWatts = 28.3
+        power.timeRemainingSeconds = nil
+        if power.healthPercent == nil { power.healthPercent = 92 }
+        if power.cycleCount == nil { power.cycleCount = 307 }
+        snapshot.power = power
+        snapshot.systemPowerHistory = (0..<48).map { index in
+            let t = Double(index)
+            return 11 + 2.4 * sin(t / 4.2) + 1.3 * sin(t / 1.7 + 0.8) + (index > 36 ? 2.2 : 0)
+        }
+    }
+}
+
 /// Renders each menu bar popover tab offscreen to a PNG, so the panel can be
-/// inspected without clicking the menu bar. Usage: `--panel-snapshot <dir>`.
-/// Nothing is written to preferences; the live services run only while a tab
-/// is captured.
+/// inspected without clicking the menu bar. Usage: `--panel-snapshot <dir>`,
+/// or `--panel-snapshot-active <dir>` for preview states (Keep Awake timed
+/// session, Low Power Mode on while charging, Fan Control in manual mode).
+/// Nothing is written to preferences and no preview touches the system; the
+/// live services run only while a tab is captured.
 enum PanelSnapshotProbe {
     private static let tabs: [(section: PanelSectionID, name: String)] = [
         (.system, "system"), (.keepAwake, "keep-awake"), (.power, "power"), (.fanControl, "fan-control")
     ]
     private static let scale: CGFloat = 2
     private static let settleSeconds: TimeInterval = 3
+    /// The System traces draw from three samples on; the monitor takes one
+    /// every two seconds once the tab appears.
+    private static let systemSettleSeconds: TimeInterval = 9
 
     private static func advance(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
@@ -43,7 +96,14 @@ enum PanelSnapshotProbe {
         return rep.representation(using: .png, properties: [:])
     }
 
-    static func runAndExit(outputDir: String) -> Never {
+    private static func applyActivePreviews() {
+        KeepAwakeManager.shared.applySnapshotPreview(remaining: 84 * 60, totalMinutes: 120)
+        LowPowerModeController.shared.applySnapshotPreview(enabled: true)
+        SystemMonitor.snapshotPreview = PanelSnapshotPreview.chargingPower
+        PanelSnapshotPreview.fan = PanelSnapshotPreview.activeFans
+    }
+
+    static func runAndExit(outputDir: String, active: Bool = false) -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         let directory = URL(fileURLWithPath: (outputDir as NSString).expandingTildeInPath, isDirectory: true)
@@ -53,13 +113,17 @@ enum PanelSnapshotProbe {
             print("PANEL SNAPSHOT FAILED: cannot create \(directory.path): \(error)")
             exit(1)
         }
+        if active { applyActivePreviews() }
+        // Views that only render or animate while the popover is open (Fan
+        // Control, the 1 Hz countdown, flow pulses) behave as if it were.
+        MenuPanelFocus.shared.setPopoverVisible(true)
         var failures: [String] = []
         for (index, tab) in tabs.enumerated() {
             let file = directory.appendingPathComponent("\(index + 1)-\(tab.name).png")
-            // Render hidden tabs too (rendering only; preferences are untouched).
+            // Render hidden and unavailable tabs too (rendering only; preferences are untouched).
             PanelLayout.snapshotForcedSection = tab.section
             guard PanelLayout.isVisibleInPanel(tab.section) else {
-                failures.append("\(tab.name) is unavailable on this Mac; skipped")
+                failures.append("\(tab.name) could not be shown; skipped")
                 continue
             }
             // The panel reads this request as it appears and selects the tab.
@@ -76,7 +140,7 @@ enum PanelSnapshotProbe {
             window.contentView = host
             window.orderFrontRegardless()
             // Sampling and helper status start as the view appears; let values fill in.
-            advance(settleSeconds)
+            advance(tab.section == .system ? systemSettleSeconds : settleSeconds)
             host.layoutSubtreeIfNeeded()
             let size = host.fittingSize
             window.setContentSize(size)
@@ -100,8 +164,11 @@ enum PanelSnapshotProbe {
             advance(0.1)
         }
         PanelLayout.snapshotForcedSection = nil
+        MenuPanelFocus.shared.setPopoverVisible(false)
         SystemMonitor.shared.setMenuPanelNeeds(.none)
-        FanControlService.shared.panelDidDisappear()
+        if PanelSnapshotPreview.fan == nil {
+            FanControlService.shared.panelDidDisappear()
+        }
         advance(0.1)
         failures.forEach { print($0) }
         exit(failures.isEmpty ? 0 : 1)

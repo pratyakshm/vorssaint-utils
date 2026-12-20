@@ -806,7 +806,8 @@ def main():
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "struct TactilePressStyle:")
           + "".join(declaration(hud, prefix) for prefix in [
                 "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:",
-                "private struct GaugeArc:", "private struct GaugePointer:", "struct HeroGauge:"]))
+                "private struct GaugeArc:", "private struct GaugePointer:", "private struct GaugeBezel:",
+                "private struct GaugeFace:", "private struct GaugeGlass:", "struct HeroGauge:"]))
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
           + "\nextension FanControlResumeContract {\ntypealias FanControlService = Service\n"
           + declaration(fan_panel + "/FanControlSection.swift", "struct FanControlCardContent:")

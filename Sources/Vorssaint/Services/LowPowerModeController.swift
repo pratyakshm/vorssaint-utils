@@ -34,6 +34,14 @@ final class LowPowerModeController: ObservableObject {
         if value != isEnabled { isEnabled = value }
     }
 
+    #if VORSSAINT_DEVELOPMENT
+    /// Dev snapshot probe only: shows a state without calling `pmset`.
+    func applySnapshotPreview(enabled: Bool) {
+        isEnabled = enabled
+        failed = false
+    }
+    #endif
+
     /// Flips Low Power Mode. Call from the main thread.
     func toggle() {
         guard !busy else { return }

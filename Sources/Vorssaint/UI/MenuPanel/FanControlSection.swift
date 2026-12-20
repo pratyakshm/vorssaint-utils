@@ -24,28 +24,63 @@ struct FanControlSection: View {
 
     var body: some View {
         PanelSection(.fanControl, title: strings.title, collapsible: collapsible) {
-            FanControlCardContent(strings: strings,
-                                  betaLabel: l10n.s.betaBadge,
-                                  snapshot: service.snapshot,
-                                  fallbackFanSpeeds: fallbackFanSpeeds,
-                                  accessState: service.accessState,
-                                  error: service.error,
-                                  isWorking: service.isWorking,
-                                  systemControlUnconfirmed: service.awaitingSystemControl,
-                                  interruption: service.interruption,
-                                  mode: modeBinding,
-                                  coolingLevel: $coolingLevel,
-                                  curves: curvesBinding,
-                                  resume: $resume,
-                                  temperatureUnit: displayTemperatureUnit,
-                                  authorize: service.authorize,
-                                  applyConfiguration: service.applyConfiguration,
-                                  stopCooling: service.returnToSystem)
-                .panelCard()
-                .onAppear { service.panelDidAppear() }
-                .onDisappear { service.panelDidDisappear() }
-                .onChange(of: resume) { _, _ in service.resumePreferenceDidChange() }
+            if let preview = previewSnapshot {
+                previewCard(preview)
+            } else {
+                FanControlCardContent(strings: strings,
+                                      betaLabel: l10n.s.betaBadge,
+                                      snapshot: service.snapshot,
+                                      fallbackFanSpeeds: fallbackFanSpeeds,
+                                      accessState: service.accessState,
+                                      error: service.error,
+                                      isWorking: service.isWorking,
+                                      systemControlUnconfirmed: service.awaitingSystemControl,
+                                      interruption: service.interruption,
+                                      mode: modeBinding,
+                                      coolingLevel: $coolingLevel,
+                                      curves: curvesBinding,
+                                      resume: $resume,
+                                      temperatureUnit: displayTemperatureUnit,
+                                      authorize: service.authorize,
+                                      applyConfiguration: service.applyConfiguration,
+                                      stopCooling: service.returnToSystem)
+                    .panelCard()
+                    .onAppear { service.panelDidAppear() }
+                    .onDisappear { service.panelDidDisappear() }
+                    .onChange(of: resume) { _, _ in service.resumePreferenceDidChange() }
+            }
         }
+    }
+
+    /// Dev snapshot probe only: fake fans under manual control. Nothing talks
+    /// to the helper and no binding writes to preferences.
+    private var previewSnapshot: FanControlSnapshot? {
+        #if VORSSAINT_DEVELOPMENT
+        return PanelSnapshotPreview.fan
+        #else
+        return nil
+        #endif
+    }
+
+    private func previewCard(_ preview: FanControlSnapshot) -> some View {
+        FanControlCardContent(strings: strings,
+                              betaLabel: l10n.s.betaBadge,
+                              snapshot: preview,
+                              fallbackFanSpeeds: [],
+                              accessState: .enabled,
+                              error: nil,
+                              isWorking: false,
+                              systemControlUnconfirmed: false,
+                              interruption: nil,
+                              mode: .constant(preview.configuration?.mode ?? .manual),
+                              coolingLevel: .constant(preview.coolingLevel ?? FanControlPolicy.defaultCoolingLevel),
+                              curves: .constant([FanControlConfiguration.defaultCurve]),
+                              resume: .constant(false),
+                              temperatureUnit: displayTemperatureUnit,
+                              authorize: {},
+                              applyConfiguration: { _ in },
+                              stopCooling: {})
+            .panelCard()
     }
 
     private var modeBinding: Binding<FanControlMode> {
@@ -629,11 +664,16 @@ struct FanControlCardContent: View {
             hudAction
 
             if canConfigure, mode != .system {
-                Toggle(strings.resumeAfterRestart, isOn: $resume)
-                    .font(DS.Font.panelFloor)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .tint(accent)
+                HStack(spacing: DS.Space.small) {
+                    PanelTag(strings.resumeAfterRestart, color: Color.white.opacity(0.55), lines: 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: DS.Space.small)
+                    Toggle(strings.resumeAfterRestart, isOn: $resume)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .tint(accent)
+                }
             }
         }
     }
@@ -679,6 +719,7 @@ struct FanControlCardContent: View {
                   isOn: isAppControlling,
                   readout: heroReadout,
                   caption: heroReadout == nil ? nil : rpmUnitLabel,
+                  scale: heroScale,
                   accessibilityLabel: strings.title,
                   action: heroAction)
             .disabled(isWorking)
@@ -716,6 +757,8 @@ struct FanControlCardContent: View {
         HStack(spacing: DS.Space.xSmall) {
             Text(statusText)
                 .font(DS.Font.hudLabel.monospacedDigit())
+                .tracking(0.5)
+                .textCase(.uppercase)
                 .foregroundStyle(isAppControlling ? accent : Color.white.opacity(0.55))
                 .lineLimit(2)
                 .accessibilityIdentifier("fanControl.status")
@@ -723,8 +766,6 @@ struct FanControlCardContent: View {
             if isWorking {
                 ProgressView().controlSize(.small)
             }
-
-            PanelTag(betaLabel, color: Color.white.opacity(0.35))
         }
         .frame(maxWidth: .infinity, alignment: .center)
     }
@@ -743,7 +784,7 @@ struct FanControlCardContent: View {
 
         return HStack(alignment: .top, spacing: DS.Space.xSmall) {
             Image(systemName: iconName)
-                .font(DS.Font.hudLabel)
+                .font(DS.Font.hudIcon)
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(message)
@@ -758,15 +799,6 @@ struct FanControlCardContent: View {
         value.isFinite ? "\(Int(value.rounded()))" : "\u{2014}"
     }
 
-    private var activeModeName: String {
-        guard isAppControlling else { return strings.systemControl }
-        switch snapshot.configuration?.mode ?? .manual {
-        case .system: return strings.systemControl
-        case .manual: return strings.manualControl
-        case .curve: return strings.customCurve
-        }
-    }
-
     private var targetValue: String {
         guard isAppControlling else { return "\u{2014}" }
         let targets = snapshot.fans.filter { $0.isManuallyControlled }.map { $0.targetRPM }
@@ -774,47 +806,77 @@ struct FanControlCardContent: View {
         return rpmText(targets.reduce(0, +) / Double(targets.count))
     }
 
-    private func temperatureItem(icon: String,
-                                 label: String,
+    /// Same cell as the System grid's temperatures: thermometer and the chip name.
+    private func temperatureItem(label: String,
+                                 help: String,
                                  source: FanControlTemperatureSource) -> PanelMetaItem {
         if let reading = (snapshot.temperatures ?? []).first(where: { $0.source == source }) {
-            return PanelMetaItem(icon: icon,
+            return PanelMetaItem(icon: "thermometer.medium",
                                  label: label,
                                  value: MetricFormat.temperature(reading.celsius, unit: temperatureUnit),
-                                 valueColor: reading.celsius >= 78 ? PanelAccent.critical : nil)
+                                 valueColor: reading.celsius >= 78 ? PanelAccent.critical : nil,
+                                 help: help)
         }
         if source == .hottestGPU, snapshot.gpuPoweredDown == true {
-            return PanelMetaItem(icon: icon, label: label, value: strings.gpuIdle)
+            return PanelMetaItem(icon: "thermometer.medium", label: label, value: strings.gpuIdle,
+                                 help: help, dimmed: true)
         }
-        return PanelMetaItem(icon: icon, label: label, value: "\u{2014}")
+        return PanelMetaItem(icon: "thermometer.medium", label: label, value: "\u{2014}",
+                             help: help, dimmed: true)
     }
 
+    /// The status line above already names the running mode and level, so the
+    /// grid carries target, temperatures and per-fan speeds only.
     private var metaItems: [PanelMetaItem] {
+        let dash = "\u{2014}"
         var items = [
-            PanelMetaItem(icon: "slider.horizontal.3", label: "Mode", value: activeModeName),
-            PanelMetaItem(icon: "scope", label: "Target", value: targetValue),
-            temperatureItem(icon: "cpu", label: "CPU Temp", source: .hottestCPU),
-            temperatureItem(icon: "display", label: "GPU Temp", source: .hottestGPU)
+            PanelMetaItem(icon: "scope", label: strings.hudTarget, value: targetValue,
+                          help: compactTargetHelp, dimmed: targetValue == dash),
+            temperatureItem(label: strings.hudCPU, help: strings.hottestCPU, source: .hottestCPU),
+            temperatureItem(label: strings.hudGPU, help: strings.hottestGPU, source: .hottestGPU)
         ]
         let readings = fanReadings
+        let maxLabel = strings.hudMax + " " + rpmUnitLabel
         if readings.count >= 2 {
             for index in 0..<2 {
                 items.append(PanelMetaItem(icon: "fanblades",
                                            label: String(format: strings.fanNameFormat, index + 1),
                                            value: rpmText(readings[index].rpm)))
             }
+            let maximum = readings.map { $0.maximum }.reduce(0, +) / Double(readings.count)
+            items.append(PanelMetaItem(icon: "gauge.with.dots.needle.100percent",
+                                       label: maxLabel,
+                                       value: rpmText(maximum)))
         } else if let only = readings.first {
             if usesFallbackFans {
                 items.append(PanelMetaItem(icon: "fanblades",
                                            label: String(format: strings.fanNameFormat, 1),
                                            value: rpmText(only.rpm)))
             } else {
-                items.append(PanelMetaItem(icon: "fanblades",
-                                           label: "Max " + rpmUnitLabel,
+                items.append(PanelMetaItem(icon: "gauge.with.dots.needle.100percent",
+                                           label: maxLabel,
                                            value: rpmText(only.maximum)))
             }
         }
         return items
+    }
+
+    private var compactTargetHelp: String {
+        targetValue == "\u{2014}" ? strings.systemControl : String(format: strings.targetRPMFormat, Int(targetValue) ?? 0)
+    }
+
+    /// "0" and the top of the fan range in thousands ("6K"), under the hero's arc ends.
+    private var heroScale: (start: String, end: String)? {
+        let readings = fanReadings
+        guard !readings.isEmpty else { return nil }
+        let maximum = readings.map { $0.maximum }.reduce(0, +) / Double(readings.count)
+        guard maximum.isFinite, maximum >= 1000 else { return nil }
+        let thousands = maximum / 1000
+        let rounded = (thousands * 10).rounded() / 10
+        let text = rounded == rounded.rounded()
+            ? String(format: "%.0fK", rounded)
+            : String(format: "%.1fK", locale: MetricFormat.locale, rounded)
+        return ("0", text)
     }
 
     private var hudModePicker: some View {
@@ -837,7 +899,7 @@ struct FanControlCardContent: View {
         } label: {
             Text(title)
                 .font(DS.Font.hudLabel)
-                .tracking(0.8)
+                .tracking(0.5)
                 .textCase(.uppercase)
                 .foregroundStyle(selected ? accent : Color.white.opacity(0.45))
                 .frame(maxWidth: .infinity)
@@ -933,7 +995,7 @@ struct FanControlCardContent: View {
         Button(action: action) {
             Text(title)
                 .font(DS.Font.hudLabel)
-                .tracking(0.8)
+                .tracking(0.5)
                 .textCase(.uppercase)
                 .foregroundStyle(filled ? Color.black : accent)
                 .frame(maxWidth: .infinity)

@@ -2996,7 +2996,9 @@ struct KeepAwakeCard: View {
                         }
                     }
 
-                    Divider()
+                    if notchPresentation {
+                        Divider()
+                    }
                     optionsDisclosure
                 }
                 .panelCard()
@@ -3133,10 +3135,27 @@ struct KeepAwakeCard: View {
         HeroGauge(value: value,
                   isOn: awake.isActive,
                   readout: readout,
-                  caption: awake.isActive ? activeTriggerLabel : nil,
+                  caption: popoverHeroCaption,
+                  scale: heroScale,
                   accessibilityLabel: l10n.s.keepAwakeTitle) {
             activeBinding.wrappedValue.toggle()
         }
+    }
+
+    /// Only an automation session needs a caption; the panel title already
+    /// says what a manual session is.
+    private var popoverHeroCaption: String? {
+        guard awake.isActive, awake.sessionTrigger == .automation || awake.waitingForPower else { return nil }
+        return activeTriggerLabel
+    }
+
+    /// "0" to the session's full length ("2H"), or to infinity; none while off.
+    private var heroScale: (start: String, end: String)? {
+        guard awake.isActive else { return nil }
+        guard awake.endDate != nil else { return ("0", "∞") }
+        let minutes = Int((heroTotalSeconds / 60).rounded())
+        guard minutes > 0 else { return nil }
+        return ("0", DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language).uppercased())
     }
 
     private var hudStrings: KeepAwakeHUDStrings {
@@ -3162,8 +3181,10 @@ struct KeepAwakeCard: View {
         func state(_ on: Bool) -> String { (on ? hud.on : hud.off).uppercased() }
 
         return [
-            PanelMetaItem(label: hud.ends, value: endsValue),
-            PanelMetaItem(label: hud.started, value: startedValue),
+            PanelMetaItem(icon: "flag.checkered", label: hud.ends, value: endsValue,
+                          dimmed: !awake.isActive),
+            PanelMetaItem(icon: "clock", label: hud.started, value: startedValue,
+                          dimmed: !awake.isActive),
             PanelMetaItem(icon: "play.circle",
                           label: hud.auto,
                           value: state(keepAwakeAutoStart),
@@ -3226,7 +3247,7 @@ struct KeepAwakeCard: View {
         } else {
             HStack(alignment: .top, spacing: DS.Space.xSmall) {
                 Image(systemName: "battery.25percent")
-                    .font(DS.Font.hudLabel)
+                    .font(DS.Font.hudIcon)
                     .foregroundStyle(PanelAccent.critical)
                     .accessibilityHidden(true)
                 PanelTag(batteryNote(percent), color: PanelAccent.critical, lines: 3)
@@ -3483,7 +3504,7 @@ struct KeepAwakeCard: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Image(systemName: "chevron.right")
-                            .font(DS.Font.hudLabel)
+                            .font(DS.Font.hudIcon)
                             .foregroundStyle(accent)
                             .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
                             .frame(width: 12)
@@ -3608,7 +3629,7 @@ struct KeepAwakeCard: View {
 
     private func optionsBareIcon(_ name: String, color: Color) -> some View {
         Image(systemName: name)
-            .font(DS.Font.hudLabel)
+            .font(DS.Font.hudIcon)
             .foregroundStyle(color)
             .accessibilityHidden(true)
     }
@@ -3735,10 +3756,12 @@ struct KeepAwakeCard: View {
                 awake.activate(minutes: minutes)
             }
         } label: {
+            // The popover's gauge already counts down, so its chip keeps the label.
+            let countsDown = selected && awake.endDate != nil && notchPresentation
             ZStack {
                 Text(DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language))
-                    .opacity(selected && awake.endDate != nil ? 0 : 1)
-                if selected, let end = awake.endDate {
+                    .opacity(countsDown ? 0 : 1)
+                if countsDown, let end = awake.endDate {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text(Self.countdownText(until: end))
                             .fixedSize()
@@ -3968,26 +3991,32 @@ struct KeepAwakeChipStyle: ButtonStyle {
         }
     }
 
-    /// Popover chip: flat tile, solid accent when selected, no border or glow.
+    /// Popover chip: a machined key. Resting keys are a dark tile lit faintly
+    /// from above (a gradient, no stroke); the selected key is solid accent
+    /// with dark text. Labels use the uniform HUD label size.
     private func flatBody(_ configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+        let pressed = configuration.isPressed
+        let rest = LinearGradient(colors: [Color.white.opacity(pressed ? 0.06 : 0.085),
+                                           Color.white.opacity(pressed ? 0.06 : 0.035)],
+                                  startPoint: .top, endPoint: .bottom)
+        let lit = LinearGradient(colors: [accent.opacity(pressed ? 0.85 : 1),
+                                          accent.opacity(pressed ? 0.75 : 0.86)],
+                                 startPoint: .top, endPoint: .bottom)
         return configuration.label
-            .font(DS.Font.panelFloorEmphasis)
+            .font(DS.Font.hudLabel)
+            .tracking(0.5)
             .textCase(.uppercase)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .foregroundStyle(isSelected ? Color.black : Color.white)
+            .foregroundStyle(isSelected ? Color.black.opacity(0.85) : Color.white.opacity(0.82))
             .padding(.horizontal, compact ? DS.Space.small : DS.Space.xSmall)
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 24 : 30)
-            .background(
-                shape.fill(isSelected
-                    ? accent.opacity(configuration.isPressed ? 0.85 : 1)
-                    : Color.white.opacity(configuration.isPressed ? 0.09 : 0.05))
-            )
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .background(shape.fill(isSelected ? lit : rest))
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: pressed)
             .contentShape(shape)
     }
 
