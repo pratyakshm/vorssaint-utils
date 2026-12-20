@@ -5,6 +5,13 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
+/// Lightweight trackpad haptic feedback helpers via AppKit's `NSHapticFeedbackManager`.
+enum PanelHaptics {
+    static func align() { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+    static func detent() { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+    static func tap() { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
+}
+
 /// Subtle physical press response for panel controls; reduces to opacity-only
 /// under Reduce Motion.
 struct TactilePressStyle: ButtonStyle {
@@ -367,6 +374,7 @@ struct OrbitalCoreBeacon<Content: View>: View {
     let isActive: Bool
     let tint: Color
     var size: CGFloat = 40
+    var progress: Double? = nil
     @ViewBuilder let icon: () -> Content
 
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
@@ -386,6 +394,21 @@ struct OrbitalCoreBeacon<Content: View>: View {
                             size: size,
                             tint: NSColor(tint))
                 .frame(width: size, height: size)
+
+            if isActive, let progress, progress.isFinite {
+                let clamped = min(1, max(0.02, progress))
+                let arcSize = size * 0.80
+                ZStack {
+                    Circle()
+                        .stroke(tint.opacity(0.16), lineWidth: 2.2)
+                    Circle()
+                        .trim(from: 0, to: clamped)
+                        .stroke(tint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0), value: clamped)
+                }
+                .frame(width: arcSize, height: arcSize)
+            }
 
             Circle()
                 .fill(tint.opacity(isActive ? 0.14 : 0.08))
@@ -579,7 +602,11 @@ struct PowerFlowDiagram: View {
     let adapterLabel: String
     let systemLabel: String
     let batteryLabel: String
+    var isSystemExpanded: Bool = false
+    var onSystemTap: (() -> Void)? = nil
 
+    @State private var systemNodeHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -611,14 +638,7 @@ struct PowerFlowDiagram: View {
             )
             .frame(minWidth: 22, maxWidth: .infinity)
 
-            nodeTile(
-                symbol: "bolt.fill",
-                label: systemLabel,
-                value: systemWatts.map(MetricFormat.watts) ?? "--",
-                subtitle: nil,
-                tint: systemColor,
-                highlighted: true
-            )
+            systemNode(tint: systemColor)
 
             if hasBattery {
                 EnergyConduitView(
@@ -658,13 +678,48 @@ struct PowerFlowDiagram: View {
         )
     }
 
+    @ViewBuilder
+    private func systemNode(tint: Color) -> some View {
+        let isInteractive = onSystemTap != nil
+        let tile = nodeTile(
+            symbol: "bolt.fill",
+            label: systemLabel,
+            value: systemWatts.map(MetricFormat.watts) ?? "--",
+            subtitle: nil,
+            tint: tint,
+            highlighted: true,
+            interactive: isInteractive
+        )
+        if let onSystemTap {
+            Button {
+                PanelHaptics.tap()
+                onSystemTap()
+            } label: {
+                tile
+            }
+            .buttonStyle(TactilePressStyle(scale: 0.96))
+            .onHover { systemNodeHovered = $0 }
+        } else {
+            tile
+        }
+    }
+
     private func nodeTile(symbol: String,
                           label: String,
                           value: String,
                           subtitle: String?,
                           tint: Color,
-                          highlighted: Bool) -> some View {
-        VStack(spacing: 2) {
+                          highlighted: Bool,
+                          interactive: Bool = false) -> some View {
+        let fillOpacity: Double = highlighted
+            ? (interactive ? (isSystemExpanded ? 0.18 : (systemNodeHovered ? 0.15 : 0.11)) : 0.11)
+            : 0
+        let borderOpacity: Double = highlighted
+            ? (interactive ? (isSystemExpanded ? 0.42 : (systemNodeHovered ? 0.36 : 0.28)) : 0.28)
+            : 0
+        let borderWidth: CGFloat = (interactive && (isSystemExpanded || systemNodeHovered)) ? 0.75 : 0.6
+
+        return VStack(spacing: 2) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(tint)
@@ -687,12 +742,24 @@ struct PowerFlowDiagram: View {
         .frame(minWidth: 58)
         .background(
             RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
-                .fill(highlighted ? tint.opacity(0.11) : Color.clear)
+                .fill(highlighted ? tint.opacity(fillOpacity) : Color.clear)
         )
         .overlay(
             RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
-                .strokeBorder(highlighted ? tint.opacity(0.28) : Color.clear, lineWidth: 0.6)
+                .strokeBorder(highlighted ? tint.opacity(borderOpacity) : Color.clear, lineWidth: borderWidth)
         )
+        .overlay(alignment: .topTrailing) {
+            if interactive {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(tint.opacity(systemNodeHovered || isSystemExpanded ? 0.9 : 0.65))
+                    .rotationEffect(.degrees(isSystemExpanded ? 180 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isSystemExpanded)
+                    .padding(.top, 4)
+                    .padding(.trailing, 5)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous))
     }
 }
 

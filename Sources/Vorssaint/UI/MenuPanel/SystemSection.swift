@@ -203,7 +203,10 @@ struct SystemSection: View {
             if sysConnectedDevices, AppFeature.connectedDevices.isAvailable {
                 let strings = FeatureStrings.connectedDevices(l10n.language)
                 let count = monitor.snapshot.connectedDevices.count
-                Button(action: showConnectedDevices) {
+                Button {
+                    PanelHaptics.tap()
+                    showConnectedDevices()
+                } label: {
                     HStack(spacing: DS.Space.xxSmall) {
                         Image(systemName: "cable.connector")
                             .font(DS.Font.panelFloor)
@@ -289,6 +292,7 @@ struct SystemSection: View {
     // MARK: Per-app breakdown
 
     private func toggleBreakdown(_ kind: BreakdownKind) {
+        PanelHaptics.tap()
         if expanded == kind {
             expanded = nil
             breakdownRows = []
@@ -542,7 +546,9 @@ struct SystemSection: View {
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: percentageText)
-                    UsageBar(fraction: fraction ?? 0, tint: accent)
+                    if history.count < 2 {
+                        UsageBar(fraction: fraction ?? 0, tint: accent)
+                    }
                 }
 
                 if history.count >= 2 {
@@ -551,7 +557,7 @@ struct SystemSection: View {
                               maxValue: 1,
                               showsZeroBaseline: true,
                               formatValue: { MetricFormat.percent($0) })
-                        .frame(height: 32)
+                        .frame(height: 38)
                 }
             }
             .padding(DS.Space.small)
@@ -590,6 +596,7 @@ struct SystemSection: View {
             }
             if sysCPUCores {
                 Button {
+                    PanelHaptics.tap()
                     toggleCPUApps()
                 } label: {
                     HStack(spacing: DS.Space.xSmall) {

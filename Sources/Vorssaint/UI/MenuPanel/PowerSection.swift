@@ -26,6 +26,7 @@ struct PowerSection: View {
     @AppStorage(DefaultsKey.monitorPwrHealth) private var pwrHealth = true
     @AppStorage(DefaultsKey.panelPowerOrder) private var powerOrderRaw = ""
     @State private var draggingBlock: Block?
+    @State private var energyAppsExpanded = false
 
     var body: some View {
         PanelSection(.power, title: l10n.s.powerSection, collapsible: collapsible,
@@ -74,11 +75,18 @@ struct PowerSection: View {
         isVisible(.system) || isVisible(.adapter) || isVisible(.battery)
     }
 
+    private var batteryHistoryHasVariance: Bool {
+        let history = monitor.snapshot.batteryHistory
+        guard history.count >= 2, let lo = history.min(), let hi = history.max() else { return false }
+        return (hi - lo) >= 0.015
+    }
+
     @ViewBuilder
     private func batteryHeroCard(hasRoutingCard: Bool) -> some View {
         let power = monitor.snapshot.power
         let charge = power?.chargePercent
         let heroTint = charge.map(chargeTint) ?? PanelPalette.powerBattery(for: colorScheme)
+        let showBatterySparkline = graphBattery && batteryHistoryHasVariance
 
         VStack(alignment: .leading, spacing: DS.Space.small) {
             HStack(alignment: .center, spacing: DS.Space.medium) {
@@ -111,14 +119,9 @@ struct PowerSection: View {
                         }
                     }
 
-                    if !hasRoutingCard, pwrBattery, power?.hasBattery == true, let flow = power?.batteryWatts {
-                        let flowColor = flow >= 0
-                            ? PanelPalette.powerBattery(for: colorScheme)
-                            : PanelPalette.awakeActive(for: colorScheme)
-                        Text(MetricFormat.watts(abs(flow)))
-                            .font(DS.Font.panelFloorEmphasis)
-                            .monospacedDigit()
-                            .foregroundStyle(flowColor)
+                    if (!showBatterySparkline || (!hasRoutingCard && pwrBattery)),
+                       let power, power.hasBattery {
+                        netFlowPill(power: power)
                     }
 
                     let hasTemp = showTemperature && monitor.snapshot.batteryTemperature != nil
@@ -141,7 +144,7 @@ struct PowerSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if graphBattery, monitor.snapshot.batteryHistory.count >= 2 {
+            if showBatterySparkline {
                 Sparkline(
                     values: monitor.snapshot.batteryHistory,
                     color: heroTint,
@@ -157,6 +160,49 @@ struct PowerSection: View {
         .panelCard()
         .overlay {
             HUDCornerReticle(color: heroTint.opacity(0.26), inset: 6)
+        }
+    }
+
+    @ViewBuilder
+    private func netFlowPill(power: PowerReading) -> some View {
+        let style: (symbol: String, text: String, color: Color, help: String)? = {
+            if let flow = power.batteryWatts, abs(flow) > 0.1 {
+                if flow > 0 {
+                    let watts = MetricFormat.watts(flow)
+                    return ("arrow.up.right", "+\(watts)", PanelPalette.powerBattery(for: colorScheme),
+                            "\(l10n.s.powerCharging) · \(watts)")
+                } else {
+                    let watts = MetricFormat.watts(abs(flow))
+                    return ("arrow.down.right", "-\(watts)", PanelPalette.awakeActive(for: colorScheme),
+                            "\(l10n.s.powerOnBattery) · \(watts)")
+                }
+            } else if power.externalConnected {
+                let label = power.chargePercent.map { "\(l10n.s.powerPluggedIn) · \($0)%" } ?? l10n.s.powerPluggedIn
+                return ("checkmark.circle.fill", label, PanelPalette.awakeIdle(for: colorScheme), label)
+            }
+            return nil
+        }()
+
+        if let style {
+            HStack(spacing: DS.Space.xxSmall) {
+                Image(systemName: style.symbol)
+                    .font(DS.Font.panelFloorEmphasis)
+                Text(style.text)
+                    .font(DS.Font.panelFloorEmphasis)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+            }
+            .foregroundStyle(style.color)
+            .padding(.horizontal, DS.Space.xSmall)
+            .padding(.vertical, DS.Space.micro)
+            .background(style.color.opacity(0.12), in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(style.color.opacity(0.22), lineWidth: 0.5)
+            )
+            .help(style.help)
+            .accessibilityLabel(style.help)
         }
     }
 
@@ -225,7 +271,13 @@ struct PowerSection: View {
                 hasBattery: pwrBattery && (power?.hasBattery ?? false),
                 adapterLabel: l10n.s.powerAdapter,
                 systemLabel: l10n.s.powerSystem,
-                batteryLabel: l10n.s.powerBattery
+                batteryLabel: l10n.s.powerBattery,
+                isSystemExpanded: energyAppsExpanded,
+                onSystemTap: {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        energyAppsExpanded.toggle()
+                    }
+                }
             )
 
             if pwrSystem, showGraph, monitor.snapshot.systemPowerHistory.count >= 2 {
@@ -247,7 +299,7 @@ struct PowerSection: View {
 
     private func appsAndPeripheralsCard(hasPeripherals: Bool) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
-            EnergyAppsBreakdown()
+            EnergyAppsBreakdown(expanded: $energyAppsExpanded)
 
             if hasPeripherals {
                 Divider()
@@ -648,7 +700,7 @@ private struct EnergyAppsBreakdown: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
-    @State private var expanded = false
+    @Binding var expanded: Bool
     @State private var isHovered = false
     @State private var rows: [ProcessUsage] = []
     @State private var loading = false
@@ -658,6 +710,7 @@ private struct EnergyAppsBreakdown: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             Button {
+                PanelHaptics.tap()
                 let toggleExpansion = {
                     expanded.toggle()
                 }
@@ -667,13 +720,6 @@ private struct EnergyAppsBreakdown: View {
                     withAnimation(.spring(duration: 0.24, bounce: 0)) {
                         toggleExpansion()
                     }
-                }
-                requestID = UUID()
-                if expanded {
-                    rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
-                    refresh()
-                } else {
-                    rows = []
                 }
             } label: {
                 HStack(spacing: DS.Space.rowTitleGap) {
@@ -719,6 +765,16 @@ private struct EnergyAppsBreakdown: View {
                         }
                     }
                 }
+            }
+        }
+        .onChange(of: expanded) { _, isExpanded in
+            requestID = UUID()
+            if isExpanded {
+                rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
+                refresh()
+            } else {
+                rows = []
+                loading = false
             }
         }
         .onReceive(monitor.$snapshot) { _ in
