@@ -3103,7 +3103,7 @@ struct KeepAwakeCard: View {
                 }
             }
 
-            PanelMetaGrid(items: metaItems)
+            PanelMetaGrid(items: metaItems, breakAfterRow: 1)
         }
         .frame(maxWidth: .infinity)
         .padding(DS.Space.medium)
@@ -3157,14 +3157,6 @@ struct KeepAwakeCard: View {
         if awake.isActive, let start = awake.sessionStartDate {
             startedValue = start.formatted(date: .omitted, time: .shortened)
         }
-        let modeValue: String
-        if !awake.isActive {
-            modeValue = hud.off.uppercased()
-        } else if awake.sessionTrigger == .automation || awake.waitingForPower {
-            modeValue = hud.auto.uppercased()
-        } else {
-            modeValue = awake.endDate != nil ? hud.timed.uppercased() : infinity
-        }
         let lidWarning = clamshellInlineWarning
         let critical = PanelAccent.critical
         func state(_ on: Bool) -> String { (on ? hud.on : hud.off).uppercased() }
@@ -3172,7 +3164,15 @@ struct KeepAwakeCard: View {
         return [
             PanelMetaItem(label: hud.ends, value: endsValue),
             PanelMetaItem(label: hud.started, value: startedValue),
-            PanelMetaItem(label: hud.mode, value: modeValue),
+            PanelMetaItem(icon: "play.circle",
+                          label: hud.auto,
+                          value: state(keepAwakeAutoStart),
+                          isOn: keepAwakeAutoStart,
+                          action: {
+                              PanelHaptics.detent()
+                              keepAwakeAutoStart.toggle()
+                          },
+                          help: l10n.s.keepAwakeAutoStartCaption),
             PanelMetaItem(icon: "laptopcomputer",
                           label: hud.lid,
                           value: lidWarning ?? state(awake.clamshellPreferred),
@@ -3596,7 +3596,7 @@ struct KeepAwakeCard: View {
             }
             if let nsImage = BlackHoleGlyph.activeImage(style: icon, tint: tint) {
                 Image(nsImage: nsImage)
-                    .renderingMode(tint == .none ? .template : .original)
+                    .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(accent)

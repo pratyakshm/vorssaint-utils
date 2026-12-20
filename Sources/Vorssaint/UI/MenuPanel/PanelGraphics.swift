@@ -629,9 +629,12 @@ struct PowerFlowDiagram: View {
             ? PanelAccent.critical
             : ((isCharging || isDischarging) ? accent : Self.idleTint)
 
+        let batteryValue = chargePercent.map { "\($0)%" } ?? "--"
+        let batteryDetail: String? = (isCharging || isDischarging) ? MetricFormat.watts(abs(batteryFlow)) : nil
+
         return HStack(spacing: DS.Space.xxSmall) {
             nodeTile(
-                symbol: "powerplug.fill",
+                symbol: "powerplug.portrait.fill",
                 label: adapterLabel,
                 value: adapterConnected ? (adapterWatts.map(MetricFormat.watts) ?? "--") : "--",
                 subtitle: adapterConnected ? adapterMaxWatts.flatMap { $0 > 0 ? MetricFormat.wattsCompact($0) : nil } : nil,
@@ -639,7 +642,7 @@ struct PowerFlowDiagram: View {
                 highlighted: false
             )
 
-            EnergyConduitView(active: adapterActive, direction: .forward, color: accent)
+            EnergyConduitView(active: adapterActive, direction: .forward, color: accent, rich: true)
                 .frame(minWidth: 22, maxWidth: .infinity)
 
             systemNode(tint: accent)
@@ -647,22 +650,34 @@ struct PowerFlowDiagram: View {
             if hasBattery {
                 EnergyConduitView(active: isCharging || isDischarging,
                                   direction: isDischarging ? .backward : .forward,
-                                  color: lowBattery ? PanelAccent.critical : accent)
+                                  color: lowBattery ? PanelAccent.critical : accent,
+                                  rich: true)
                     .frame(minWidth: 22, maxWidth: .infinity)
 
                 nodeTile(
-                    symbol: isCharging ? "battery.100.bolt" : "battery.50",
+                    symbol: Self.batterySymbol(percent: chargePercent, charging: isCharging),
                     label: batteryLabel,
-                    value: (isCharging || isDischarging)
-                        ? MetricFormat.watts(abs(batteryFlow))
-                        : (chargePercent.map { "\($0)%" } ?? "--"),
-                    subtitle: (isCharging || isDischarging) ? chargePercent.map { "\($0)%" } : nil,
+                    value: batteryValue,
+                    subtitle: batteryDetail,
                     tint: batteryTint,
                     highlighted: false
                 )
             }
         }
         .padding(.vertical, DS.Space.xSmall)
+    }
+
+    /// Battery glyph matching the live level; the bolt variant while charging.
+    private static func batterySymbol(percent: Int?, charging: Bool) -> String {
+        guard let percent else { return charging ? "battery.100.bolt" : "battery.50" }
+        if charging { return "battery.100.bolt" }
+        switch percent {
+        case ..<13: return "battery.0"
+        case ..<38: return "battery.25"
+        case ..<63: return "battery.50"
+        case ..<88: return "battery.75"
+        default: return "battery.100"
+        }
     }
 
     @ViewBuilder
@@ -739,7 +754,7 @@ struct PowerFlowDiagram: View {
     private func systemNode(tint: Color) -> some View {
         let isInteractive = onSystemTap != nil
         let tile = nodeTile(
-            symbol: "bolt.fill",
+            symbol: inNotch ? "bolt.fill" : "laptopcomputer",
             label: systemLabel,
             value: systemWatts.map(MetricFormat.watts) ?? "--",
             subtitle: nil,
@@ -761,25 +776,27 @@ struct PowerFlowDiagram: View {
         }
     }
 
+    /// Icon plus value only. Names and ratings live in the tooltip and the
+    /// accessibility label.
     private func flatNodeTile(symbol: String,
                               label: String,
                               value: String,
                               subtitle: String?,
                               tint: Color,
                               interactive: Bool) -> some View {
-        VStack(spacing: DS.Space.xxSmall) {
+        let description = [label, subtitle].compactMap { $0 }.joined(separator: " ")
+        return VStack(spacing: DS.Space.xSmall) {
             Image(systemName: symbol)
-                .font(DS.Font.hudLabel)
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 22, weight: .regular))
                 .foregroundStyle(tint)
-                .frame(height: 14)
+                .frame(height: 26)
 
             Text(value)
                 .font(DS.Font.hudValue)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-
-            PanelTag(subtitle ?? label, color: tint)
         }
         .padding(.horizontal, DS.Space.xSmall)
         .padding(.vertical, DS.Space.xSmall)
@@ -796,6 +813,10 @@ struct PowerFlowDiagram: View {
             }
         }
         .contentShape(Rectangle())
+        .help(description)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(description)
+        .accessibilityValue(value)
     }
 
     @ViewBuilder
@@ -883,6 +904,8 @@ private struct EnergyConduitView: View {
     let active: Bool
     let direction: ConduitDirection
     let color: Color
+    /// Popover look: recessed track, bright core, soft glow and light pulses.
+    var rich: Bool = false
 
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -898,8 +921,9 @@ private struct EnergyConduitView: View {
         EnergyConduitHost(active: active,
                           animates: shouldAnimate,
                           direction: direction,
-                          tint: NSColor(color))
-            .frame(height: 16)
+                          tint: NSColor(color),
+                          rich: rich)
+            .frame(height: rich ? 22 : 16)
     }
 }
 
@@ -908,13 +932,14 @@ private struct EnergyConduitHost: NSViewRepresentable {
     let animates: Bool
     let direction: ConduitDirection
     let tint: NSColor
+    var rich: Bool = false
 
     func makeNSView(context: Context) -> EnergyConduitNSView {
         EnergyConduitNSView()
     }
 
     func updateNSView(_ view: EnergyConduitNSView, context: Context) {
-        view.configure(active: active, animates: animates, direction: direction, tint: tint)
+        view.configure(active: active, animates: animates, direction: direction, tint: tint, rich: rich)
     }
 
     static func dismantleNSView(_ view: EnergyConduitNSView, coordinator: ()) {
@@ -927,6 +952,10 @@ private final class EnergyConduitNSView: NSView {
     private let chevronLayer = CAShapeLayer()
     private let pulseHalo = CAShapeLayer()
     private let pulseDot = CAShapeLayer()
+    private let glowLayer = CAShapeLayer()
+    private let coreLayer = CAShapeLayer()
+    private let richPulses: [CAShapeLayer] = (0..<3).map { _ in CAShapeLayer() }
+    private var rich = false
     private var active = false
     private var animates = false
     private var direction: ConduitDirection = .forward
@@ -946,10 +975,20 @@ private final class EnergyConduitNSView: NSView {
         chevronLayer.lineWidth = 1.25
         chevronLayer.lineCap = .round
         chevronLayer.lineJoin = .round
+        glowLayer.fillColor = nil
+        glowLayer.lineCap = .round
+        coreLayer.fillColor = nil
+        coreLayer.lineCap = .round
         layer?.addSublayer(railLayer)
+        layer?.addSublayer(glowLayer)
+        layer?.addSublayer(coreLayer)
         layer?.addSublayer(chevronLayer)
         layer?.addSublayer(pulseHalo)
         layer?.addSublayer(pulseDot)
+        for pulse in richPulses {
+            pulse.isHidden = true
+            layer?.addSublayer(pulse)
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -960,7 +999,8 @@ private final class EnergyConduitNSView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func configure(active: Bool, animates: Bool, direction: ConduitDirection, tint: NSColor) {
+    func configure(active: Bool, animates: Bool, direction: ConduitDirection, tint: NSColor, rich: Bool = false) {
+        self.rich = rich
         self.active = active
         self.animates = animates
         self.direction = direction
@@ -1030,17 +1070,49 @@ private final class EnergyConduitNSView: NSView {
         chevronLayer.path = chevrons
         chevronLayer.strokeColor = tint.withAlphaComponent(active ? 0.64 : 0.25).cgColor
 
+        railLayer.lineWidth = rich ? 5 : 1.5
+        glowLayer.isHidden = !(rich && active)
+        coreLayer.isHidden = !rich
+        chevronLayer.isHidden = rich
+        if rich {
+            railLayer.strokeColor = NSColor.black.withAlphaComponent(0.65).cgColor
+            glowLayer.path = rail
+            glowLayer.lineWidth = 10
+            glowLayer.strokeColor = tint.withAlphaComponent(0.3).cgColor
+            glowLayer.shadowColor = tint.cgColor
+            glowLayer.shadowOpacity = 0.9
+            glowLayer.shadowRadius = 6
+            glowLayer.shadowOffset = .zero
+            coreLayer.path = rail
+            coreLayer.lineWidth = active ? 2 : 1
+            let bright = tint.blended(withFraction: 0.35, of: .white) ?? tint
+            coreLayer.strokeColor = (active ? bright : tint.withAlphaComponent(0.14)).cgColor
+            let pulseBox = CGRect(x: 0, y: 0, width: 9, height: 9)
+            for pulse in richPulses {
+                pulse.bounds = pulseBox
+                pulse.path = CGPath(ellipseIn: pulseBox, transform: nil)
+                pulse.fillColor = NSColor.white.blended(withFraction: 0.35, of: tint)?.cgColor ?? tint.cgColor
+                pulse.shadowColor = tint.cgColor
+                pulse.shadowOpacity = 1
+                pulse.shadowRadius = 5
+                pulse.shadowOffset = .zero
+                pulse.isHidden = !moving
+            }
+        } else {
+            for pulse in richPulses { pulse.isHidden = true }
+        }
+
         let haloBox = CGRect(x: 0, y: 0, width: 8, height: 8)
         pulseHalo.bounds = haloBox
         pulseHalo.path = CGPath(ellipseIn: haloBox, transform: nil)
         pulseHalo.fillColor = tint.withAlphaComponent(0.28).cgColor
-        pulseHalo.isHidden = !moving
+        pulseHalo.isHidden = !moving || rich
 
         let dotBox = CGRect(x: 0, y: 0, width: 4, height: 4)
         pulseDot.bounds = dotBox
         pulseDot.path = CGPath(ellipseIn: dotBox, transform: nil)
         pulseDot.fillColor = tint.cgColor
-        pulseDot.isHidden = !moving
+        pulseDot.isHidden = !moving || rich
 
         show(at: moving ? CACurrentMediaTime() : nil, startX: startX, endX: endX, midY: midY)
         CATransaction.commit()
@@ -1052,10 +1124,21 @@ private final class EnergyConduitNSView: NSView {
         guard let time else {
             pulseHalo.opacity = 0
             pulseDot.opacity = 0
+            for pulse in richPulses { pulse.opacity = 0 }
             return
         }
         let raw = ((time - motionStart) / 1.35).truncatingRemainder(dividingBy: 1.0)
         let progress = raw < 0 ? raw + 1 : raw
+        if rich {
+            for (index, pulse) in richPulses.enumerated() {
+                var phase = progress + Double(index) / Double(richPulses.count)
+                if phase >= 1 { phase -= 1 }
+                let travel = direction == .forward ? phase : (1.0 - phase)
+                pulse.position = CGPoint(x: startX + (endX - startX) * CGFloat(travel), y: midY)
+                pulse.opacity = Float(sin(.pi * phase))
+            }
+            return
+        }
         let travel = direction == .forward ? progress : (1.0 - progress)
         let x = startX + (endX - startX) * CGFloat(travel)
         let alpha = Float(sin(.pi * progress))

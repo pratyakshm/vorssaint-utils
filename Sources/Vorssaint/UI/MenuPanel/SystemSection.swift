@@ -317,6 +317,7 @@ struct SystemSection: View {
             HStack(alignment: .top, spacing: DS.Space.small) {
                 if sysCPU, cpuAvailable {
                     hudColumn(kind: .cpu,
+                              symbol: "cpu",
                               label: l10n.s.cpuLabel,
                               number: hudPercentNumber(monitor.snapshot.cpuUsage),
                               unit: "%",
@@ -325,6 +326,7 @@ struct SystemSection: View {
                 }
                 if sysGPU, gpuAvailable {
                     hudColumn(kind: .gpu,
+                              symbol: "rectangle.connected.to.line.below",
                               label: l10n.s.gpuLabel,
                               number: hudPercentNumber(monitor.snapshot.gpuUsage),
                               unit: "%",
@@ -334,6 +336,7 @@ struct SystemSection: View {
                 if sysMemory, memoryAvailable {
                     let memory = hudMemoryParts
                     hudColumn(kind: .memory,
+                              symbol: "memorychip",
                               label: l10n.s.memorySection,
                               number: memory.number,
                               unit: memory.unit,
@@ -361,9 +364,10 @@ struct SystemSection: View {
         }
     }
 
-    /// One big number with an accent label above and a thin sparkline below.
+    /// One big number with a small accent icon above and a thin sparkline below.
     /// The whole column opens the per-app breakdown for `kind`.
     private func hudColumn(kind: BreakdownKind,
+                           symbol: String,
                            label: String,
                            number: String,
                            unit: String,
@@ -375,7 +379,10 @@ struct SystemSection: View {
             toggleBreakdown(kind)
         } label: {
             VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-                PanelTag(label, color: isExpanded ? hudAccent : Color.white.opacity(0.5))
+                Image(systemName: symbol)
+                    .font(DS.Font.hudLabel)
+                    .foregroundStyle(isExpanded ? hudAccent : hudAccent.opacity(0.7))
+                    .accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxSmall) {
                     Text(number)
                         .font(DS.Font.hudHero)
@@ -410,7 +417,7 @@ struct SystemSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
-        .help(help ?? "")
+        .help(help ?? label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(unit == "%" ? "\(number)%" : "\(number) \(unit)")
@@ -463,14 +470,17 @@ struct SystemSection: View {
         }
         if sysMemory, memoryAvailable {
             items.append(PanelMetaItem(icon: "memorychip",
-                                       label: l10n.s.memoryCompressed,
-                                       value: snapshot.memoryCompressed.map(formatMemory) ?? "-"))
+                                       label: "Compr",
+                                       value: snapshot.memoryCompressed.map(formatMemory) ?? "-",
+                                       help: l10n.s.memoryCompressed))
             items.append(PanelMetaItem(icon: "internaldrive",
-                                       label: l10n.s.memoryCachedFiles,
-                                       value: snapshot.memoryCached.map(formatMemory) ?? "-"))
+                                       label: "Cached",
+                                       value: snapshot.memoryCached.map(formatMemory) ?? "-",
+                                       help: l10n.s.memoryCachedFiles))
             items.append(PanelMetaItem(icon: "arrow.left.arrow.right",
-                                       label: l10n.s.memorySwapUsed,
-                                       value: snapshot.memorySwapUsed.map(formatMemory) ?? "-"))
+                                       label: "Swap",
+                                       value: snapshot.memorySwapUsed.map(formatMemory) ?? "-",
+                                       help: l10n.s.memorySwapUsed))
         }
         if sysUptime {
             items.append(PanelMetaItem(icon: "clock",

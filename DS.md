@@ -15,6 +15,16 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Popover feedback pass: 3D hero gauge, uniform labels, icon-only power flow
+
+Done (read-reviewed only; build deliberately not run):
+
+- **`HUDComponents.swift`:** `HeroGauge` is 180 pt with a metallic angular-gradient bezel, specular top edge, recessed radial face with inner shadow, drop shadow (the one allowed shadow), finer 50-step tick ring lit in accent up to the value, core-plus-blurred-glow arc (glow scales with value, none when off) and a short pointer (72-96 percent of its radius) with a glowing tip; no hub, readout pinned to an 84 pt width with `minimumScaleFactor(0.5)`. `PanelTag` no longer auto-shrinks. `PanelMetaGrid` gains `breakAfterRow` (extra row gap, no lines). `GaugeNeedle` became `GaugePointer` (`Tests/generate_sources.py` updated).
+- **`SystemSection.swift`:** big-number columns show an accent SF Symbol (cpu, rectangle.connected.to.line.below, memorychip) instead of text; full names stay in help and accessibility. Grid labels COMPR, CACHED, SWAP (full names in help).
+- **`MenuPanelView.swift` (KeepAwakeCard):** MODE cell removed; ENDS, STARTED, AUTO toggle, then a larger gap before LID, DISPLAY, JIGGLE. The Options black-hole glyph renders as a template in the panel accent.
+- **`PanelGraphics.swift` / `PowerSection.swift`:** popover power flow nodes are icon (22 pt hierarchical) plus value only (adapter plug, laptop, level-matched battery glyph; names, ratings and charge watts in help and accessibility). Popover conduits are a recessed track, bright core, soft glow and three light pulses, animated only while the popover is visible and flow is active (static glow under Reduce Motion). Energy-apps row label is a `PanelTag`. Notch variants unchanged.
+- **`PanelSnapshotProbe.swift` / `PanelLayout.swift`:** dev-only `snapshotForcedSection` lets the probe render hidden tabs (Fan Control); the bitmap is filled with the popover background first.
+
 ### 2026-12-20 — Wave 5: Fan Control hero RPM gauge and meta grid
 
 Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):

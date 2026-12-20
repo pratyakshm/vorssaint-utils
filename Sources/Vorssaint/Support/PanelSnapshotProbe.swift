@@ -31,6 +31,14 @@ enum PanelSnapshotProbe {
         else { return nil }
         // Points stay at the view's size, so the extra pixels are density.
         rep.size = bounds.size
+        // Fill with the near-black popover background first so the PNG is opaque.
+        if let context = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            NSColor(calibratedWhite: 0.06, alpha: 1).setFill()
+            NSRect(origin: .zero, size: bounds.size).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
         view.cacheDisplay(in: bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
     }
@@ -48,8 +56,10 @@ enum PanelSnapshotProbe {
         var failures: [String] = []
         for (index, tab) in tabs.enumerated() {
             let file = directory.appendingPathComponent("\(index + 1)-\(tab.name).png")
+            // Render hidden tabs too (rendering only; preferences are untouched).
+            PanelLayout.snapshotForcedSection = tab.section
             guard PanelLayout.isVisibleInPanel(tab.section) else {
-                failures.append("\(tab.name) is hidden or unavailable on this Mac; skipped")
+                failures.append("\(tab.name) is unavailable on this Mac; skipped")
                 continue
             }
             // The panel reads this request as it appears and selects the tab.
@@ -89,6 +99,7 @@ enum PanelSnapshotProbe {
             window.close()
             advance(0.1)
         }
+        PanelLayout.snapshotForcedSection = nil
         SystemMonitor.shared.setMenuPanelNeeds(.none)
         FanControlService.shared.panelDidDisappear()
         advance(0.1)
