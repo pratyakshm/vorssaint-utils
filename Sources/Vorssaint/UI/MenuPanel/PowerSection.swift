@@ -13,6 +13,8 @@ struct PowerSection: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.notchPresentation) private var notchPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.panelAccent) private var accent
+    @ObservedObject private var lowPower = LowPowerModeController.shared
     var collapsible = true
     @AppStorage(DefaultsKey.monitorGraphPower) private var showGraph = true
     @AppStorage(DefaultsKey.monitorSysBattery) private var showCharge = true
@@ -45,7 +47,9 @@ struct PowerSection: View {
 
     @ViewBuilder
     private var normalModeContent: some View {
-        let hasHero = showsHeroCard
+        let hasHero = notchPresentation
+            ? showsHeroCard
+            : (monitor.snapshot.power.map { !$0.isEmpty } ?? false)
         let hasRouting = showsRoutingCard
         let hasPeripherals = isVisible(.peripherals)
 
@@ -58,7 +62,11 @@ struct PowerSection: View {
         } else {
             VStack(alignment: .leading, spacing: DS.Space.small) {
                 if hasHero {
-                    batteryHeroCard(hasRoutingCard: hasRouting)
+                    if notchPresentation {
+                        batteryHeroCard(hasRoutingCard: hasRouting)
+                    } else {
+                        popoverHeroCard
+                    }
                 }
                 if hasRouting {
                     routingAndWattageCard
@@ -80,6 +88,80 @@ struct PowerSection: View {
         let history = monitor.snapshot.batteryHistory
         guard history.count >= 2, let lo = history.min(), let hi = history.max() else { return false }
         return (hi - lo) >= 0.015
+    }
+
+    // MARK: - Popover hero (gauge + meta grid)
+
+    private var popoverHeroCard: some View {
+        let power = monitor.snapshot.power
+        let strings = FeatureStrings.lowPower(l10n.language)
+        let charge: Int? = (power?.hasBattery ?? false) ? power?.chargePercent : nil
+        let lpmOn = lowPower.isEnabled
+        let controller = lowPower
+        let toggle: (() -> Void)? = charge != nil ? { controller.toggle() } : nil
+
+        return VStack(spacing: DS.Space.medium) {
+            HeroGauge(value: charge.map { Double($0) / 100 },
+                      isOn: charge != nil ? lpmOn : true,
+                      readout: charge.map { "\($0)%" } ?? power?.systemWatts.map(MetricFormat.watts),
+                      caption: (charge != nil && lpmOn) ? strings.short : nil,
+                      accessibilityLabel: strings.title,
+                      action: toggle)
+                .help(strings.title)
+                .frame(maxWidth: .infinity)
+
+            if lowPower.failed, charge != nil {
+                PanelTag(strings.failed, color: PanelAccent.critical)
+            }
+
+            PanelMetaGrid(items: popoverMetaItems(power: power, strings: strings))
+        }
+        .frame(maxWidth: .infinity)
+        .panelCard()
+    }
+
+    private func popoverMetaItems(power: PowerReading?, strings: LowPowerStrings) -> [PanelMetaItem] {
+        let dash = "\u{2014}"
+        let external = power?.externalConnected ?? false
+        let hasBattery = power?.hasBattery ?? false
+        var items: [PanelMetaItem] = [
+            PanelMetaItem(icon: external ? "powerplug.fill" : "battery.100",
+                          label: strings.source,
+                          value: (external ? strings.ac : l10n.s.powerBattery).uppercased())
+        ]
+        if hasBattery {
+            if pwrTimeRemaining {
+                items.append(PanelMetaItem(icon: "clock",
+                                           label: strings.time,
+                                           value: power?.timeRemainingSeconds
+                                               .flatMap(BatteryTimeSupport.formatted) ?? dash))
+            }
+            if showTemperature {
+                let unit = TemperatureUnit(rawValue: temperatureUnit) ?? .celsius
+                items.append(PanelMetaItem(icon: "thermometer.medium",
+                                           label: strings.temp,
+                                           value: monitor.snapshot.batteryTemperature
+                                               .map { MetricFormat.temperature($0, unit: unit) } ?? dash))
+            }
+            if pwrHealth {
+                // No service-recommended flag is read; below 80% is the threshold
+                // macOS itself uses to suggest service.
+                let health = power?.healthPercent
+                items.append(PanelMetaItem(icon: "heart.fill",
+                                           label: strings.health,
+                                           value: health.map { "\(Int($0.rounded()))%" } ?? dash,
+                                           valueColor: (health ?? 100) < 80 ? PanelAccent.critical : nil))
+                items.append(PanelMetaItem(icon: "arrow.triangle.2.circlepath",
+                                           label: l10n.s.powerCycles,
+                                           value: power?.cycleCount.map { "\($0)" } ?? dash))
+            }
+        }
+        if pwrAdapter {
+            items.append(PanelMetaItem(icon: "bolt.fill",
+                                       label: l10n.s.powerAdapter,
+                                       value: power?.adapterMaxWatts.map(MetricFormat.wattsCompact) ?? dash))
+        }
+        return items
     }
 
     @ViewBuilder
@@ -286,7 +368,7 @@ struct PowerSection: View {
                                                      unitStep: 1000)
                 Sparkline(
                     values: monitor.snapshot.systemPowerHistory,
-                    color: PanelPalette.powerSystem(for: colorScheme),
+                    color: notchPresentation ? PanelPalette.powerSystem(for: colorScheme) : accent,
                     maxValue: peak,
                     showsZeroBaseline: true,
                     formatValue: { MetricFormat.watts($0) }
@@ -303,11 +385,48 @@ struct PowerSection: View {
             EnergyAppsBreakdown(expanded: $energyAppsExpanded)
 
             if hasPeripherals {
-                Divider()
-                peripheralGrid
+                if notchPresentation {
+                    Divider()
+                    peripheralGrid
+                } else {
+                    peripheralList
+                }
             }
         }
         .panelCard()
+    }
+
+    /// Popover peripherals: a small accent label, then plain rows. No chips, bars or borders.
+    private var peripheralList: some View {
+        let devices = PeripheralBatterySupport.sorted(monitor.snapshot.peripheralBatteries)
+        let extra = max(0, devices.count - 6)
+        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            PanelTag(l10n.s.monitorShowPeripheralBattery)
+            ForEach(devices.prefix(6)) { device in
+                HStack(spacing: DS.Space.rowTitleGap) {
+                    Image(systemName: peripheralIcon(for: device.kind))
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(Color.white.opacity(0.4))
+                        .frame(width: 14)
+                    Text(device.name)
+                        .font(DS.Font.panelFloor)
+                        .foregroundStyle(Color.white.opacity(0.7))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: DS.Space.xxSmall)
+                    Text("\(device.percent)%")
+                        .font(DS.Font.hudValue)
+                        .foregroundStyle(device.percent < 20 ? PanelAccent.critical : Color.white)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(device.name), \(device.percent)%")
+            }
+            if extra > 0 {
+                Text("+\(extra)")
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(Color.white.opacity(0.4))
+            }
+        }
     }
 
     private var peripheralGrid: some View {
@@ -477,7 +596,8 @@ struct PowerSection: View {
         case .charge:
             if showCharge {
                 if let charge = power?.chargePercent {
-                    row(icon: batteryUsageSymbol, color: chargeTint(charge),
+                    row(icon: batteryUsageSymbol,
+                        color: notchPresentation ? chargeTint(charge) : accent,
                         label: l10n.s.batteryLabel, value: "\(charge)%",
                         visible: $showCharge, editing: editing)
                 }
@@ -504,7 +624,8 @@ struct PowerSection: View {
             }
         case .system:
             if pwrSystem, let watts = power?.systemWatts {
-                row(icon: "bolt.fill", color: PanelPalette.powerSystem(for: colorScheme),
+                row(icon: "bolt.fill",
+                    color: notchPresentation ? PanelPalette.powerSystem(for: colorScheme) : accent,
                     label: l10n.s.powerSystem, value: MetricFormat.watts(watts),
                     visible: $pwrSystem, editing: editing)
             } else if editing && !pwrSystem {
@@ -514,7 +635,8 @@ struct PowerSection: View {
             }
         case .adapter:
             if pwrAdapter, let power, power.externalConnected, let adapter = power.adapterWatts {
-                row(icon: "powerplug.fill", color: PanelPalette.powerAdapter(for: colorScheme),
+                row(icon: "powerplug.fill",
+                    color: notchPresentation ? PanelPalette.powerAdapter(for: colorScheme) : accent,
                     label: l10n.s.powerAdapter, value: MetricFormat.watts(adapter),
                     caption: adapterCaption(power),
                     visible: $pwrAdapter, editing: editing)
@@ -526,7 +648,9 @@ struct PowerSection: View {
         case .battery:
             if pwrBattery, power?.hasBattery == true, let flow = power?.batteryWatts {
                 row(icon: flow >= 0 ? "battery.100.bolt" : "battery.50",
-                    color: flow >= 0 ? PanelPalette.powerBattery(for: colorScheme) : .secondary,
+                    color: flow >= 0
+                        ? (notchPresentation ? PanelPalette.powerBattery(for: colorScheme) : accent)
+                        : .secondary,
                     label: l10n.s.powerBattery,
                     value: MetricFormat.watts(abs(flow)),
                     caption: flow >= 0 ? l10n.s.powerCharging : l10n.s.powerOnBattery,
@@ -538,7 +662,8 @@ struct PowerSection: View {
             }
         case .health:
             if pwrHealth, let power, let health = power.healthPercent {
-                row(icon: "heart.fill", color: PanelPalette.powerHealth(for: colorScheme),
+                row(icon: "heart.fill",
+                    color: notchPresentation ? PanelPalette.powerHealth(for: colorScheme) : accent,
                     label: l10n.s.powerHealth,
                     value: "\(Int(health.rounded()))%",
                     caption: power.cycleCount.map { "\($0) \(l10n.s.powerCycles)" },
@@ -553,7 +678,8 @@ struct PowerSection: View {
                !power.externalConnected, !power.isCharging {
                 let strings = FeatureStrings.batteryTime(l10n.language)
                 let value = power.timeRemainingSeconds.flatMap(BatteryTimeSupport.formatted)
-                row(icon: "clock", color: PanelPalette.powerBattery(for: colorScheme),
+                row(icon: "clock",
+                    color: notchPresentation ? PanelPalette.powerBattery(for: colorScheme) : accent,
                     label: strings.title,
                     value: value ?? "...",
                     caption: value == nil ? strings.calculating : strings.systemEstimate,
@@ -700,6 +826,8 @@ private struct EnergyAppsBreakdown: View {
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.notchPresentation) private var notchPresentation
+    @Environment(\.panelAccent) private var accent
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
     @Binding var expanded: Bool
     @State private var isHovered = false
@@ -723,29 +851,7 @@ private struct EnergyAppsBreakdown: View {
                     }
                 }
             } label: {
-                HStack(spacing: DS.Space.rowTitleGap) {
-                    Image(systemName: "bolt.fill")
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(PanelPalette.awakeActive(for: colorScheme))
-                        .frame(width: 14)
-                    Text(l10n.s.energyAppsTitle)
-                        .font(DS.Font.panelBody.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: DS.Space.small)
-                    Image(systemName: "chevron.right")
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                }
-                .padding(.horizontal, DS.Space.xSmall)
-                .padding(.vertical, DS.Space.xxSmall)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
-                        .fill(isHovered ? PanelSurface.rowHoverFill(for: colorScheme) : Color.clear)
-                )
-                .contentShape(Rectangle())
+                if notchPresentation { notchLabel } else { popoverLabel }
             }
             .buttonStyle(TactilePressStyle())
             .onHover { isHovered = $0 }
@@ -790,6 +896,56 @@ private struct EnergyAppsBreakdown: View {
             rows = []
             loading = false
         }
+    }
+
+    /// Popover row: the whole visible row is the hit area, no border or fill.
+    private var popoverLabel: some View {
+        HStack(spacing: DS.Space.rowTitleGap) {
+            Image(systemName: "bolt.fill")
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(accent)
+                .frame(width: 14)
+            Text(l10n.s.energyAppsTitle)
+                .font(DS.Font.panelBody.weight(.medium))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: DS.Space.small)
+            Image(systemName: "chevron.right")
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(Color.white.opacity(0.4))
+                .rotationEffect(.degrees(expanded ? 90 : 0))
+        }
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, DS.Space.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var notchLabel: some View {
+        HStack(spacing: DS.Space.rowTitleGap) {
+            Image(systemName: "bolt.fill")
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(PanelPalette.awakeActive(for: colorScheme))
+                .frame(width: 14)
+            Text(l10n.s.energyAppsTitle)
+                .font(DS.Font.panelBody.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: DS.Space.small)
+            Image(systemName: "chevron.right")
+                .font(DS.Font.panelFloorEmphasis)
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(expanded ? 90 : 0))
+        }
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, DS.Space.xxSmall)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
+                .fill(isHovered ? PanelSurface.rowHoverFill(for: colorScheme) : Color.clear)
+        )
+        .contentShape(Rectangle())
     }
 
     private func refresh() {

@@ -15,6 +15,15 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-20 — Wave 3: Power hero battery gauge and Low Power Mode
+
+Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):
+
+- **`UI/MenuPanel/PowerSection.swift`:** popover hero is one `HeroGauge` (battery level, accent arc when Low Power Mode is on, tap toggles it, LOW POWER `PanelTag`, critical tag when the toggle fails; desktops show system watts) over a 6-cell `PanelMetaGrid` (SOURCE, TIME, TEMP, HEALTH, CYCLES, ADAPTER; health below 80% in critical). Title, status pill, temperature and health pills removed from the popover. Energy-apps row hit area is the whole row (frame, padding and `contentShape` inside the button label, no border). Peripherals are a `PanelTag` header plus plain rows. Popover uses `\.panelAccent`, white 0.4 and `PanelAccent.critical` only; the notch keeps its old hero, chips and palette.
+- **`UI/MenuPanel/PanelGraphics.swift` (`PowerFlowDiagram`):** flat popover variant (no node fills, borders or per-node colors; accent when flowing, white 0.4 idle, critical for a draining battery under 20%); notch variant unchanged.
+- **`Services/LowPowerModeController.swift` (new):** reads `ProcessInfo.isLowPowerModeEnabled`, observes `.NSProcessInfoPowerStateDidChange`, toggles through `sudo -n pmset -a lowpowermode 0|1`, installing the new rule behind one admin prompt on first use. **`Services/ShellSupport.swift`, `SudoersSupport.swift`:** separate `/etc/sudoers.d/vorssaint-lowpower` rule (uid spec, 0440, `visudo -c` check that deletes the file on failure); `Sudoers.remove` and `ruleFilesPresent` (so `SelfUninstall`) and `Tools/uninstall.sh` also cover it. Clamshell rule untouched.
+- **`Core/LowPowerStrings.swift` (new):** localized labels and admin prompt (18 languages).
+
 ### 2026-12-20 — Wave 2: Keep Awake hero gauge and meta grid
 
 Done (read-reviewed only; build and tests deliberately not run, one final build after all waves):

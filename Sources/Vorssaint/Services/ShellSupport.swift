@@ -125,6 +125,8 @@ enum AdminShell {
 /// The password is asked once, when installing (or removing) the rule.
 enum Sudoers {
     static let rulePath = "/etc/sudoers.d/vorssaint-clamshell"
+    /// Separate rule for `pmset -a lowpowermode 0/1` (Low Power Mode toggle).
+    static let lowPowerRulePath = "/etc/sudoers.d/vorssaint-lowpower"
     // Rule files written under earlier names; removed whenever the rule is
     // (re)installed or removed, so the closed-lid permission migrates without an
     // extra password prompt.
@@ -159,7 +161,7 @@ enum Sudoers {
     /// Uninstall offers the removal prompt from this instead of `isConfigured`,
     /// so a rule that stopped working still gets cleaned up.
     static var ruleFilesPresent: Bool {
-        ([rulePath] + legacyRulePaths).contains { FileManager.default.fileExists(atPath: $0) }
+        ([rulePath, lowPowerRulePath] + legacyRulePaths).contains { FileManager.default.fileExists(atPath: $0) }
     }
 
     static func install(completion: @escaping (Bool) -> Void) {
@@ -176,9 +178,23 @@ enum Sudoers {
         }
     }
 
+    /// Installs only the Low Power Mode rule (one admin prompt). Leaves the
+    /// closed-lid rule untouched.
+    static func installLowPower(prompt: String, completion: @escaping (Bool) -> Void) {
+        let rule = SudoersSupport.lowPowerRule(uid: getuid())
+        let command = "mkdir -p /etc/sudoers.d && chmod 0755 /etc/sudoers.d && echo '\(rule)' > \(lowPowerRulePath) && chmod 0440 \(lowPowerRulePath) && /usr/sbin/visudo -c -f \(lowPowerRulePath) || { rm -f \(lowPowerRulePath); exit 1; }"
+        AdminShell.run(command, prompt: prompt, completion: completion)
+    }
+
+    /// Sets Low Power Mode through the password-free path. False when the rule
+    /// is missing or the call fails. Blocking: call off the main thread.
+    static func setLowPowerMode(_ on: Bool) -> Bool {
+        Shell.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "-a", "lowpowermode", on ? "1" : "0"]).status == 0
+    }
+
     static func remove(completion: @escaping (Bool) -> Void) {
         // Also removes the rules left behind by earlier app names.
-        let all = ([rulePath] + legacyRulePaths).joined(separator: " ")
+        let all = ([rulePath, lowPowerRulePath] + legacyRulePaths).joined(separator: " ")
         AdminShell.run("rm -f \(all)",
                        prompt: L10n.shared.s.adminPromptSudoersRemove) { ok in
             completion(ok)

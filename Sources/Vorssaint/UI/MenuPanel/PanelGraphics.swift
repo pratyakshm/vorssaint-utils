@@ -608,8 +608,65 @@ struct PowerFlowDiagram: View {
     @State private var systemNodeHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var inNotch
+    @Environment(\.panelAccent) private var accent
+
+    private static let idleTint = Color.white.opacity(0.4)
 
     var body: some View {
+        if inNotch { notchBody } else { flatBody }
+    }
+
+    /// Popover look: no node fills or borders. Accent for active flow, dim white
+    /// for idle, critical only for a nearly empty battery that is draining.
+    private var flatBody: some View {
+        let batteryFlow = batteryWatts ?? 0
+        let isCharging = batteryFlow > 0.1
+        let isDischarging = batteryFlow < -0.1
+        let adapterActive = adapterConnected && (adapterWatts ?? 0) > 0.1
+        let lowBattery = isDischarging && (chargePercent ?? 100) < 20
+        let batteryTint: Color = lowBattery
+            ? PanelAccent.critical
+            : ((isCharging || isDischarging) ? accent : Self.idleTint)
+
+        return HStack(spacing: DS.Space.xxSmall) {
+            nodeTile(
+                symbol: "powerplug.fill",
+                label: adapterLabel,
+                value: adapterConnected ? (adapterWatts.map(MetricFormat.watts) ?? "--") : "--",
+                subtitle: adapterConnected ? adapterMaxWatts.flatMap { $0 > 0 ? MetricFormat.wattsCompact($0) : nil } : nil,
+                tint: adapterActive ? accent : Self.idleTint,
+                highlighted: false
+            )
+
+            EnergyConduitView(active: adapterActive, direction: .forward, color: accent)
+                .frame(minWidth: 22, maxWidth: .infinity)
+
+            systemNode(tint: accent)
+
+            if hasBattery {
+                EnergyConduitView(active: isCharging || isDischarging,
+                                  direction: isDischarging ? .backward : .forward,
+                                  color: lowBattery ? PanelAccent.critical : accent)
+                    .frame(minWidth: 22, maxWidth: .infinity)
+
+                nodeTile(
+                    symbol: isCharging ? "battery.100.bolt" : "battery.50",
+                    label: batteryLabel,
+                    value: (isCharging || isDischarging)
+                        ? MetricFormat.watts(abs(batteryFlow))
+                        : (chargePercent.map { "\($0)%" } ?? "--"),
+                    subtitle: (isCharging || isDischarging) ? chargePercent.map { "\($0)%" } : nil,
+                    tint: batteryTint,
+                    highlighted: false
+                )
+            }
+        }
+        .padding(.vertical, DS.Space.xSmall)
+    }
+
+    @ViewBuilder
+    private var notchBody: some View {
         let adapterColor = adapterConnected
             ? PanelPalette.powerAdapter(for: colorScheme)
             : Color.secondary
@@ -704,6 +761,44 @@ struct PowerFlowDiagram: View {
         }
     }
 
+    private func flatNodeTile(symbol: String,
+                              label: String,
+                              value: String,
+                              subtitle: String?,
+                              tint: Color,
+                              interactive: Bool) -> some View {
+        VStack(spacing: DS.Space.xxSmall) {
+            Image(systemName: symbol)
+                .font(DS.Font.hudLabel)
+                .foregroundStyle(tint)
+                .frame(height: 14)
+
+            Text(value)
+                .font(DS.Font.hudValue)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+
+            PanelTag(subtitle ?? label, color: tint)
+        }
+        .padding(.horizontal, DS.Space.xSmall)
+        .padding(.vertical, DS.Space.xSmall)
+        .frame(minWidth: 58)
+        .overlay(alignment: .topTrailing) {
+            if interactive {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Self.idleTint)
+                    .rotationEffect(.degrees(isSystemExpanded ? 180 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isSystemExpanded)
+                    .padding(.top, 4)
+                    .padding(.trailing, 5)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
     private func nodeTile(symbol: String,
                           label: String,
                           value: String,
@@ -711,6 +806,22 @@ struct PowerFlowDiagram: View {
                           tint: Color,
                           highlighted: Bool,
                           interactive: Bool = false) -> some View {
+        if inNotch {
+            notchNodeTile(symbol: symbol, label: label, value: value, subtitle: subtitle,
+                          tint: tint, highlighted: highlighted, interactive: interactive)
+        } else {
+            flatNodeTile(symbol: symbol, label: label, value: value,
+                         subtitle: subtitle, tint: tint, interactive: interactive)
+        }
+    }
+
+    private func notchNodeTile(symbol: String,
+                               label: String,
+                               value: String,
+                               subtitle: String?,
+                               tint: Color,
+                               highlighted: Bool,
+                               interactive: Bool) -> some View {
         let fillOpacity: Double = highlighted
             ? (interactive ? (isSystemExpanded ? 0.18 : (systemNodeHovered ? 0.15 : 0.11)) : 0.11)
             : 0
