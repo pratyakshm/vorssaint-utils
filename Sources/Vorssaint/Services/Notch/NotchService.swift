@@ -1080,7 +1080,6 @@ final class NotchService: ObservableObject {
         if expanded { return showingCommandBar ? commandBarSurfaceSize : expandedSize }
         if dragPlaceholder { return CGSize(width: geometry.peek.width, height: geometry.safeContentTop + 66) }
         if let notice {
-            if !noticeExpanded, notice.event == .track, !geometry.floats { return geometry.trackNoticeSize }
             guard noticeExpanded else { return geometry.noticeSize(wings: notice.wings(in: geometry)) }
             return geometry.notificationPreviewSize(minimumWidth: notice.minimumPreviewWidth,
                                                     contentHeight: notice.previewContentHeight)
@@ -1135,7 +1134,7 @@ final class NotchService: ObservableObject {
     /// further toward its wider side. A capsule runs its strips end to end.
     var surfaceShift: CGFloat {
         guard !geometry.floats, !fullscreenCompact, captureControls == nil, !expanded, !dragPlaceholder else { return 0 }
-        if let notice { return (noticeExpanded || notice.event == .track) ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
+        if let notice { return noticeExpanded ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
         return namedMusicWings.map { ($0.trailing - $0.leading) / 2 } ?? 0
     }
 

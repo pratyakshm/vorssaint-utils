@@ -1128,14 +1128,6 @@ enum NotchTests {
         let size = narrow.noticeSize(wingWidth: long.preferredWingWidth)
         suite.expect(size.width <= narrow.screen.width - 24 && size.height == narrow.menuBarHeight,
                "long device names cannot push a notice past a narrow display")
-        let notched = NotchGeometry(screen: screen, safeAreaTop: 32, cameraWidth: 180, menuBarHeight: 32)
-        let trackSize = notched.trackNoticeSize
-        suite.expect(trackSize.width >= notched.cameraWidth + 68
-               && trackSize.width >= 272
-               && trackSize.height == notched.cameraHeight + NotchLayout.musicCameraClearance
-                   + NotchLayout.trackNoticeArtworkSize + NotchLayout.trackNoticeBottomInset
-               && NotchLayout.horizontalInset > NotchLayout.shoulder(height: trackSize.height),
-               "track notice keeps horizontal inset clear of NotchShape shoulder and balanced vertical padding")
         let shortTrack = NotchNotice(event: .track, title: "Song", detail: "Artist", symbol: "music.note")
         let titleHeavy = NotchNotice(event: .track, title: String(repeating: "Long title ", count: 20),
                                     detail: "Artist", symbol: "music.note")

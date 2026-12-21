@@ -269,8 +269,6 @@ enum NotchLayout {
     static let navigationHeight: CGFloat = 36
     static let spacing: CGFloat = 12
     static let bottomInset: CGFloat = 16
-    static let trackNoticeArtworkSize: CGFloat = 36
-    static let trackNoticeBottomInset: CGFloat = horizontalInset - shoulder
     /// A level reading shown below the page: its capsule and the gap above it.
     static let levelBelowRowHeight: CGFloat = 28 + spacing
 
@@ -2734,15 +2732,6 @@ struct NotchGeometry: Equatable {
         return CGSize(width: noticeCameraGap + wings.leading + wings.trailing, height: stripHeight)
     }
 
-    /// A new-track banner drops below the camera instead of expanding sideways
-    /// across menu bar items, staying close to the notch's own width.
-    var trackNoticeSize: CGSize {
-        let width = min(screen.width - 24, max(cameraWidth + 68, 272))
-        let height = cameraHeight + NotchLayout.musicCameraClearance
-            + NotchLayout.trackNoticeArtworkSize + NotchLayout.trackNoticeBottomInset
-        return CGSize(width: width, height: height)
-    }
-
     /// How far a notice's centre sits from the camera's, toward its wider side.
     func noticeShift(_ preferred: NotchNoticeWings) -> CGFloat {
         let wings = noticeWings(preferred)
@@ -3093,19 +3082,27 @@ enum NotchMotion {
     /// The farthest a side may pass its target. The display always keeps at
     /// least this much free around the island and its floating controls.
     static let overshootLimit: CGFloat = 12
+    /// A shrinking side takes this share of the opening spring's duration.
+    static let exitDurationFactor = 0.62
+    /// The farthest a shrinking side may swing past its target: a slight
+    /// spring on the way out, small enough to hide behind the camera.
+    static let exitOvershootLimit: CGFloat = 4
     /// Sides closer than this to their targets read as settled.
     static let settledDistance: CGFloat = 0.5
 
     static func spring(from: CGFloat, to: CGFloat, width: Bool, steady: Bool = false) -> Spring {
         if steady && width { return steadyWidth }
         // Growing stretches a whisper past its size before settling, as the
-        // phone's island does. Shrinking keeps the same pace but never
-        // visibly passes its target: its swing is clamped to a sub-pixel
-        // settledDistance, so dipping below the resting pill reads as a
-        // clean ease-out, not a wobble. The height runs a little stiffer so
-        // it drops ahead of the width.
+        // phone's island does. Shrinking runs the same spring faster, with a
+        // smaller swing past its target (`exitOvershootLimit`), so the exit
+        // pulls in with a slight spring instead of a flat ease-out. The
+        // height runs a little stiffer so it drops ahead of the width.
         let tuned = tunedSpring(width: width)
-        if to < from { return tuned.limited(travel: abs(to - from), limit: settledDistance) }
+        if to < from {
+            var exit = tuned
+            exit.duration *= exitDurationFactor
+            return exit.limited(travel: abs(to - from), limit: exitOvershootLimit)
+        }
         return tuned.limited(travel: abs(to - from), limit: overshootLimit)
     }
 

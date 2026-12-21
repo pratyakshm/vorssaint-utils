@@ -154,59 +154,18 @@ struct NotchNoticeView: View {
     }
 }
 
-/// Compact vertical card shown below the camera when a new track starts playing,
-/// so the notch grows downward instead of covering menu bar items on each side.
-struct NotchTrackNoticeView: View {
-    let notice: NotchNotice
-    let geometry: NotchGeometry
-
-    private var artworkSize: CGFloat { NotchLayout.trackNoticeArtworkSize }
-
-    var body: some View {
-        let size = geometry.trackNoticeSize
-        let textWidth = max(0, size.width - NotchLayout.horizontalInset * 2
-            - artworkSize - NotchLayout.compactMusicBarsWidth - DS.Space.rowIconGap * 2)
-        HStack(alignment: .center, spacing: DS.Space.rowIconGap) {
-            NotchTrackArtwork(size: artworkSize)
-            VStack(alignment: .leading, spacing: DS.Space.micro) {
-                NotchTrackText(text: notice.title, width: textWidth, alignment: .leading,
-                               monospacedDigits: true, fontSize: 12.5, weight: .semibold)
-                    .foregroundStyle(.white)
-                    .id(notice.clickTarget)
-                if !notice.detail.isEmpty {
-                    NotchTrackText(text: notice.detail, width: textWidth, alignment: .leading,
-                                   fontSize: 11, weight: .regular)
-                        .foregroundStyle(.white.opacity(0.62))
-                        .id(notice.clickTarget)
-                }
-            }
-            Spacer(minLength: 0)
-            NotchTrackEqualizer()
-        }
-        .frame(height: artworkSize)
-        .padding(.horizontal, NotchLayout.horizontalInset)
-        .padding(.top, geometry.cameraHeight + NotchLayout.musicCameraClearance)
-        .padding(.bottom, NotchLayout.trackNoticeBottomInset)
-        .frame(width: size.width, height: size.height, alignment: .top)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(notice.accessibilityText)
-    }
-}
-
 /// A new track scrolls once inside its allotted space without extending the notice's lifetime.
 private struct NotchTrackText: View {
     let text: String
     let width: CGFloat
     let alignment: Alignment
     var monospacedDigits = false
-    var fontSize: CGFloat = 11
-    var weight: NSFont.Weight = .medium
     @State private var began = Date()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var font: NSFont {
-        monospacedDigits ? .monospacedDigitSystemFont(ofSize: fontSize, weight: weight)
-            : .systemFont(ofSize: fontSize, weight: weight)
+        monospacedDigits ? .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+            : .systemFont(ofSize: 11, weight: .medium)
     }
 
     private func measured(_ value: String) -> CGFloat {
@@ -247,19 +206,6 @@ private struct NotchTrackArtwork: View {
     let size: CGFloat
 
     var body: some View { NotchArtwork(image: music.artwork, size: size, source: music.playback?.track) }
-}
-
-private struct NotchTrackEqualizer: View {
-    @ObservedObject private var music = NotchMusicService.shared
-
-    var body: some View {
-        NotchLiveEqualizerBars(isPlaying: true,
-                               bars: NotchLayout.compactMusicBarCount,
-                               barWidth: NotchLayout.compactMusicBarWidth,
-                               height: 12,
-                               tint: music.artworkTint?.color ?? .white.opacity(0.85))
-            .frame(width: NotchLayout.compactMusicBarsWidth)
-    }
 }
 
 /// Level feedback occupies the header while the current page stays usable.
