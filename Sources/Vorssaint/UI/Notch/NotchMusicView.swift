@@ -39,16 +39,20 @@ struct NotchMusicView: View {
     /// cover tucks in beside it; without one the cover leads the page.
     private var bandHeight: CGFloat { band.besideCamera ? band.height : 0 }
 
-    var body: some View {
-        // A custom size can be too short to hold both, and the player yields
-        // there; elsewhere the island grows by the extra and the player keeps
-        // its height. That height comes from the geometry, not from this page,
-        // which is still the idle page when music starts with lyrics chosen.
+    /// A custom size can be too short to hold both, and the player yields
+    /// there; elsewhere the island grows by the extra and the player keeps
+    /// its height. That height comes from the geometry, not from this page,
+    /// which is still the idle page when music starts with lyrics chosen.
+    private var split: (player: CGFloat, extra: CGFloat, showsPlayer: Bool) {
         let geometry = NotchService.shared.geometry
-        let split = NotchLayout.musicSplit(
+        return NotchLayout.musicSplit(
             height: size.height, extras: extrasHeight,
             resting: NotchLayout.musicPlayerHeight(band: bandHeight, playing: service.playback != nil, showVolume: showsVolume),
             keepsPlayer: !preview && geometry.layout != .custom, extraOpen: openExtra != nil)
+    }
+
+    var body: some View {
+        let split = split
         // With the player gone the list starts below the camera's row, which
         // keeps its toggles; without that row they come back in one of their
         // own above the list, to close it.
@@ -67,7 +71,7 @@ struct NotchMusicView: View {
                 // The cover's side of the row is free while the player is away.
                 Color.clear.frame(height: reserve - NotchLayout.rowSpacing)
             } else {
-                HStack(spacing: DS.Space.xSmall) { Spacer(minLength: 0); extraButtons }.frame(height: 28)
+                HStack(spacing: DS.Space.xSmall) { Spacer(minLength: 0); extraButtons(lyrics: true) }.frame(height: 28)
             }
             if let openExtra, let playback = service.playback {
                 Group {
@@ -84,7 +88,7 @@ struct NotchMusicView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Beside the camera the row holds the song's extras, across from the cover.
         .notchBand(trailing: {
-            if band.besideCamera, service.playback != nil { extraButtons }
+            if band.besideCamera, service.playback != nil { extraButtons(lyrics: !split.showsPlayer) }
         })
         .onAppear {
             // A preview in Settings leaves the island's size and extras alone.
@@ -141,7 +145,7 @@ struct NotchMusicView: View {
             artwork()
             titles()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: NotchLayout.musicTitleHeight)
+                .frame(height: NotchLayout.musicArtworkSize)
             VStack(alignment: .trailing, spacing: 0) {
                 if showsCorner {
                     HStack(spacing: DS.Space.xSmall) { corner() }.frame(height: 28)
@@ -186,6 +190,8 @@ struct NotchMusicView: View {
                 if opens {
                     transportRow(leading: { EmptyView() }) { slot in
                         NotchMusicIdleTransport(openTitle: openTitle, slot: slot)
+                    } trailing: {
+                        if AppFeature.mixer.isAvailable { NotchMusicOutputButton() }
                     }
                 }
             }
@@ -205,12 +211,18 @@ struct NotchMusicView: View {
     }
 
     /// Lyrics and the queue are toggles, named by their glyphs as a player's own are.
-    @ViewBuilder private var extraButtons: some View {
-        if showsLyrics {
-            extraButton(.lyrics, title: FeatureStrings.notchMusicExtras(l10n.language).lyrics, symbol: "quote.bubble")
-        }
+    /// The player's own row carries the lyrics toggle, so only a page without
+    /// that row needs it here.
+    @ViewBuilder private func extraButtons(lyrics: Bool) -> some View {
+        if lyrics { lyricsButton }
         if showsQueue {
             extraButton(.queue, title: FeatureStrings.notchMusicExtras(l10n.language).queue, symbol: "list.bullet")
+        }
+    }
+
+    @ViewBuilder private var lyricsButton: some View {
+        if showsLyrics {
+            extraButton(.lyrics, title: FeatureStrings.notchMusicExtras(l10n.language).lyrics, symbol: "quote.bubble")
         }
     }
 
@@ -233,17 +245,16 @@ struct NotchMusicView: View {
     /// One row of five equal places across the island, the transport in the
     /// middle three: shuffle before it and the output after it, each place
     /// kept when its button is not offered so play stays in the middle.
-    private func transportRow<Leading: View, Middle: View>(
-        @ViewBuilder leading: () -> Leading, @ViewBuilder middle: (CGFloat) -> Middle) -> some View {
+    private func transportRow<Leading: View, Middle: View, Trailing: View>(
+        @ViewBuilder leading: () -> Leading, @ViewBuilder middle: (CGFloat) -> Middle,
+        @ViewBuilder trailing: () -> Trailing) -> some View {
         let slot = size.width / 5
         // An empty place keeps its width: a missing button must not pull the
         // transport off the island's middle.
         return HStack(spacing: 0) {
             Color.clear.frame(width: slot).overlay { leading() }
             middle(slot).frame(width: slot * 3)
-            Color.clear.frame(width: slot).overlay {
-                if AppFeature.mixer.isAvailable { NotchMusicOutputButton() }
-            }
+            Color.clear.frame(width: slot).overlay { trailing() }
         }
         .frame(height: NotchLayout.musicTransportHeight)
     }
@@ -252,7 +263,7 @@ struct NotchMusicView: View {
     /// of buttons, as a phone's island lays out its player.
     private func player(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
-            head(corner: !band.besideCamera && (showsLyrics || showsQueue)) {
+            head(corner: !band.besideCamera && showsQueue) {
                 Button { RadialNowPlayingApplication.open(playback.track) } label: {
                     NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
                         .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)
@@ -274,60 +285,24 @@ struct NotchMusicView: View {
                         .lineLimit(1)
                 }
             } accessory: {
-                // Which player the buttons drive, by its icon, when there is a choice.
-                if service.sources.count > 1 || !service.sourceIsAutomatic {
-                    sourceMenu(playback)
-                }
-                // Quiet beside the song, as the timeline's times are. The
-                // bars rest flat while paused, so the title keeps its width.
-                NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
-                                       tint: .white.opacity(0.5))
+                EmptyView()
             } corner: {
-                extraButtons
+                extraButtons(lyrics: false)
             }
             NotchMusicTimeline(playback: playback, service: service, tint: accent, timesBeside: true)
                 .padding(.top, NotchLayout.musicHeadSpacing)
             transportRow {
-                if !preview && shuffle.isOffered { shuffleButton }
+                lyricsButton
             } middle: { slot in
                 NotchMusicTransport(playback: playback, slot: slot)
+            } trailing: {
+                if !preview && shuffle.isOffered { shuffleButton }
             }
             .padding(.top, NotchLayout.rowSpacing)
             volumeRow
             Color.clear.frame(height: NotchLayout.musicBottomRoom)
         }
         .modifier(NotchMusicSwipeFeedback())
-    }
-
-    /// The player the buttons drive, as its icon, opening the same choice.
-    private func sourceMenu(_ playback: NotchPlayback) -> some View {
-        let extras = FeatureStrings.notchMusicExtras(l10n.language)
-        let current = service.sources.first { $0.pid == playback.track.appPID }
-        let app = playback.track.appPID.map { NotchPlayerApps.app(pid: $0, bundle: playback.track.appBundleIdentifier) }
-        let name = current?.displayName ?? app?.name ?? playback.track.appBundleIdentifier ?? extras.playbackSource
-        let icon = app?.icon
-        var items = [NotchMenuItem(title: extras.automaticSource, checked: service.sourceIsAutomatic) { service.selectSource(nil) },
-                     .separator]
-        items += service.sources.map { source in
-            let title = source.displayName ?? NotchPlayerApps.app(pid: source.pid, bundle: source.bundleIdentifier).name
-                ?? source.bundleIdentifier
-            // The chosen row, even while the automatic player fills its gap.
-            return NotchMenuItem(title: title, checked: source.pid == service.selectedSourcePID) { service.selectSource(source.selection) }
-        }
-        return NotchMenuButton(title: extras.playbackSource, items: items, cornerRadius: DS.Radius.menuRow) {
-            Group {
-                if let icon {
-                    Image(nsImage: icon).resizable().interpolation(.high)
-                } else {
-                    Image(systemName: "app").font(DS.Font.resultRowTitle).foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 18, height: 18)
-            .padding(3)
-            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.menuRow, style: .continuous))
-        }
-        .help("\(extras.playbackSource): \(name)")
-        .accessibilityValue([service.sourceIsAutomatic ? extras.automaticSource : nil, name].compactMap { $0 }.joined(separator: ", "))
     }
 
     private func sourcePicker(_ playback: NotchPlayback?) -> some View {

@@ -780,6 +780,9 @@ struct NotchRestingStrip: View {
                                 Image(nsImage: artwork).resizable().scaledToFill()
                                     .frame(width: min(22, geometry.stripHeight - 6), height: min(22, geometry.stripHeight - 6))
                                     .clipShape(RoundedRectangle(cornerRadius: 5))
+                                    // At the island's end, as the music strip's cover is.
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.leading, restingBatteryInset)
                             }
                         case .battery:
                             Image(systemName: batterySymbol).font(DS.Font.panelBody)
@@ -802,6 +805,8 @@ struct NotchRestingStrip: View {
                             if music.playback?.isPlaying == true {
                                 NotchLiveEqualizerBars(bars: 3, barWidth: 2, height: 11,
                                                        tint: music.artworkTint?.color ?? .white)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .padding(.trailing, restingBatteryInset)
                             }
                         case .battery:
                             if let percent = service.power.chargePercent {
