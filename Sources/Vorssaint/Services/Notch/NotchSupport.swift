@@ -3083,7 +3083,7 @@ enum NotchMotion {
     /// least this much free around the island and its floating controls.
     static let overshootLimit: CGFloat = 12
     /// A shrinking side takes this share of the opening spring's duration.
-    static let exitDurationFactor = 0.62
+    static let exitDurationFactor = 0.8
     /// The farthest a shrinking side may swing past its target: a slight
     /// spring on the way out, small enough to hide behind the camera.
     static let exitOvershootLimit: CGFloat = 4
