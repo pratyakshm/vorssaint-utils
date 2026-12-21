@@ -794,7 +794,9 @@ def main():
     hud = "Sources/Vorssaint/UI/MenuPanel/HUDComponents.swift"
     theme = "Sources/Vorssaint/UI/Theme.swift"
     write("FanHUD.swift", "import AppKit\nimport SwiftUI\n"
+          + declaration(theme, "enum HUDInk {")
           + declaration(theme, "enum PanelAccent:")
+          + declaration(theme, "enum PanelGaugeRamp {")
           + declaration(theme, "private struct PanelAccentKey:")
           + declaration(theme, "private struct NotchPresentationKey:")
           + "extension EnvironmentValues {\n"

@@ -289,22 +289,51 @@ extension EnvironmentValues {
     }
 }
 
+/// Popover ink that follows light and dark on its own: every color here
+/// resolves against the color scheme it is drawn in, so a view needs no
+/// branch and the island, which forces dark, keeps its dark values.
+enum HUDInk {
+    /// Numbers and titles.
+    static let primary = adaptive(dark: 0xFFFFFF, light: 0x12161C)
+    /// Units and secondary readings.
+    static let secondary = adaptive(dark: 0xFFFFFF, 0.6, light: 0x12161C, 0.68)
+    /// Off, idle and empty states.
+    static let idle = adaptive(dark: 0xFFFFFF, 0.4, light: 0x12161C, 0.5)
+    /// Unlit ticks, tracks and floors.
+    static let faint = adaptive(dark: 0xFFFFFF, 0.14, light: 0x12161C, 0.16)
+    static let hairline = adaptive(dark: 0xFFFFFF, 0.08, light: 0x12161C, 0.1)
+    /// Text and glyphs on a solid accent fill.
+    static let onAccent = adaptive(dark: 0x000000, 0.85, light: 0xFFFFFF)
+
+    static func adaptive(dark: Int, _ darkOpacity: Double = 1, light: Int, _ lightOpacity: Double = 1) -> Color {
+        func color(_ hex: Int, _ opacity: Double) -> NSColor {
+            NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: opacity)
+        }
+        let darkColor = color(dark, darkOpacity), lightColor = color(light, lightOpacity)
+        return Color(nsColor: NSColor(name: nil) {
+            $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? darkColor : lightColor
+        })
+    }
+}
+
 /// The panel's single accent. Presets are user-selectable; `critical` is for
-/// critical warnings only and is not a preset.
+/// critical warnings only and is not a preset. Each preset has a deeper light
+/// variant, because the dark values are illegible on a pale panel.
 enum PanelAccent: String, CaseIterable, Identifiable {
     case lime, amber, cyan, magenta, ice
 
     var id: String { rawValue }
     static let fallback: PanelAccent = .lime
-    static let critical = Color(red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255)
+    static let critical = HUDInk.adaptive(dark: 0xF87171, light: 0xC81E2E)
 
     var color: Color {
         switch self {
-        case .lime: return Color(red: 0xA3 / 255, green: 0xE6 / 255, blue: 0x35 / 255)
-        case .amber: return Color(red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
-        case .cyan: return Color(red: 0x22 / 255, green: 0xD3 / 255, blue: 0xEE / 255)
-        case .magenta: return Color(red: 0xF4 / 255, green: 0x72 / 255, blue: 0xB6 / 255)
-        case .ice: return Color(red: 0xE2 / 255, green: 0xE8 / 255, blue: 0xF0 / 255)
+        case .lime: return HUDInk.adaptive(dark: 0xA3E635, light: 0x4A7F0A)
+        case .amber: return HUDInk.adaptive(dark: 0xFBBF24, light: 0xB45309)
+        case .cyan: return HUDInk.adaptive(dark: 0x22D3EE, light: 0x0E7490)
+        case .magenta: return HUDInk.adaptive(dark: 0xF472B6, light: 0xBE185D)
+        case .ice: return HUDInk.adaptive(dark: 0xE2E8F0, light: 0x475569)
         }
     }
 
@@ -322,18 +351,21 @@ enum PanelAccent: String, CaseIterable, Identifiable {
 /// A dial level read as a temperature: calm green, amber past the middle,
 /// red at the top. Shared by the Keep Awake length dial and the fan dial.
 enum PanelGaugeRamp {
-    private static let green = (r: Double(0xA3), g: Double(0xE6), b: Double(0x35))
-    private static let amber = (r: Double(0xFB), g: Double(0xBF), b: Double(0x24))
-    private static let red = (r: Double(0xF8), g: Double(0x71), b: Double(0x71))
+    private static let dark = [0xA3E635, 0xFBBF24, 0xF87171]
+    private static let light = [0x4A7F0A, 0xB45309, 0xC81E2E]
 
     static func color(for fraction: Double) -> Color {
-        let f = min(1, max(0, fraction))
-        let low = f < 0.5 ? green : amber
-        let high = f < 0.5 ? amber : red
-        let t = f < 0.5 ? f / 0.5 : (f - 0.5) / 0.5
-        return Color(red: (low.r + (high.r - low.r) * t) / 255,
-                     green: (low.g + (high.g - low.g) * t) / 255,
-                     blue: (low.b + (high.b - low.b) * t) / 255)
+        let position = min(1, max(0, fraction)) * 2
+        let low = min(1, Int(position))
+        return HUDInk.adaptive(dark: mix(dark[low], dark[low + 1], position - Double(low)),
+                               light: mix(light[low], light[low + 1], position - Double(low)))
+    }
+
+    private static func mix(_ low: Int, _ high: Int, _ amount: Double) -> Int {
+        [16, 8, 0].reduce(0) { result, shift in
+            let from = Double((low >> shift) & 0xFF), to = Double((high >> shift) & 0xFF)
+            return result | (Int((from + (to - from) * amount).rounded()) << shift)
+        }
     }
 }
 

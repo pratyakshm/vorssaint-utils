@@ -128,7 +128,8 @@ struct MenuPanelView: View {
                 navigablePanel
             }
         }
-        .environment(\.colorScheme, .dark)
+        // The island is always black; the popover follows the app appearance.
+        .environment(\.colorScheme, notchSize == nil ? colorScheme : .dark)
         .environment(\.panelAccent, PanelAccent.sanitized(panelAccentRaw).color)
         .onAppear {
             applyFocus(panelFocus.request)
