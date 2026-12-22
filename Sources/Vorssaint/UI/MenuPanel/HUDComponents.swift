@@ -182,7 +182,8 @@ private struct PanelMetaCell: View {
                     .minimumScaleFactor(0.85)
             }
             Text(item.value)
-                .font(DS.Font.hudMetaValue)
+                .font(item.value == "∞" ? DS.Font.hudInfinity : DS.Font.hudMetaValue)
+                .frame(height: 27)
                 .foregroundStyle(valueTint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

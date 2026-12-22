@@ -831,6 +831,7 @@ cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
 cp Sources/RecorderGIFCodec/vendor/cgif/LICENSE "$STAGE/Contents/Resources/cgif-LICENSE.txt"
 cp Sources/Vorssaint/Services/OnePlusBuds/LICENSE-earpods.txt "$STAGE/Contents/Resources/earpods-LICENSE.txt"
 cp Resources/Models/buds.usdc "$STAGE/Contents/Resources/buds.usdc"
+cp Resources/Fonts/Oxanium.ttf Resources/Fonts/Oxanium-OFL.txt "$STAGE/Contents/Resources/"
 cp build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png "$STAGE/Contents/Resources/"
 if [[ -f build/Assets.car ]]; then
     cp build/Assets.car "$STAGE/Contents/Resources/Assets.car"

@@ -55,15 +55,18 @@ enum DS {
         /// (hero columns and meta grid) read as different levels.
         static let hudMetaLabel = SwiftUI.Font.system(size: 10, weight: .medium)
         /// Meta-grid values, larger than `hudValue` so the readings carry the grid.
-        static let hudMetaValue = SwiftUI.Font.system(size: 23, weight: .semibold).width(.condensed).monospacedDigit()
-        /// Instrument numerals: SF Pro condensed with tabular digits, so a
-        /// changing reading keeps its width and reads like a cluster display.
-        static let hudValue = SwiftUI.Font.system(size: 20, weight: .semibold).width(.condensed).monospacedDigit()
+        static let hudMetaValue = instrument(size: 22.5, weight: 600)
+        /// Oxanium's ∞ is small and square; this one stands as tall as the numbers.
+        static let hudInfinity = SwiftUI.Font.system(size: 27, weight: .semibold)
+        /// Instrument numerals: Oxanium, squared like the digits of a cluster
+        /// display, every digit as wide as the next, so a changing reading
+        /// keeps its width.
+        static let hudValue = instrument(size: 19.5, weight: 600)
         /// Watts under the power flow art.
-        static let hudFlowValue = SwiftUI.Font.system(size: 17, weight: .semibold).width(.condensed).monospacedDigit()
-        static let hudHero = SwiftUI.Font.system(size: 38, weight: .medium).width(.condensed).monospacedDigit()
+        static let hudFlowValue = instrument(size: 16.5, weight: 600)
+        static let hudHero = instrument(size: 37, weight: 500)
         /// A reading grouped under a hero number (usage under a temperature).
-        static let hudSecondary = SwiftUI.Font.system(size: 15, weight: .medium).width(.condensed).monospacedDigit()
+        static let hudSecondary = instrument(size: 14.5, weight: 500)
         /// A popover tab dock glyph at its largest, under the pointer.
         static let dockIcon = SwiftUI.Font.system(size: 22, weight: .medium)
         /// Smallest text allowed in panels and the command bar (was 8-9.5).
@@ -93,6 +96,28 @@ enum DS {
         /// The preview's monospaced body; `previewTextSize` feeds its AppKit twin.
         static let previewTextSize: CGFloat = 12
         static let previewText = SwiftUI.Font.system(size: previewTextSize, design: .monospaced)
+
+        private static let oxanium: NSFontDescriptor? = {
+            guard let url = Bundle.main.url(forResource: "Oxanium", withExtension: "ttf"),
+                  let faces = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [NSFontDescriptor]
+            else { return nil }
+            return faces.first
+        }()
+
+        /// Oxanium has Latin only, so other scripts fall back to SF Condensed
+        /// at the same weight. So does everything if the file is missing.
+        private static func instrument(size: CGFloat, weight: CGFloat) -> SwiftUI.Font {
+            let system = NSFont.systemFont(ofSize: size, weight: weight >= 600 ? .semibold : .medium, width: .condensed)
+            guard let oxanium else { return SwiftUI.Font(system as CTFont).monospacedDigit() }
+            let descriptor = oxanium.addingAttributes([
+                .variation: [NSNumber(value: 0x77676874): weight], // 'wght'
+                .cascadeList: [system.fontDescriptor],
+            ])
+            guard let font = NSFont(descriptor: descriptor, size: size) else {
+                return SwiftUI.Font(system as CTFont).monospacedDigit()
+            }
+            return SwiftUI.Font(font as CTFont)
+        }
     }
 
     enum Space {
