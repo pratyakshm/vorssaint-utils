@@ -48,6 +48,9 @@ enum DS {
         static let hudLabel = SwiftUI.Font.system(size: 11, weight: .medium)
         /// The glyph beside a `hudLabel`, a touch smaller so it sits on the cap height.
         static let hudIcon = SwiftUI.Font.system(size: 10, weight: .medium)
+        /// A glyph that has to be recognised rather than just decorate its
+        /// label: meta-grid cells and disclosure rows.
+        static let hudGlyph = SwiftUI.Font.system(size: 12, weight: .medium)
         /// Meta-grid labels. One step below `hudLabel` so the two label rows
         /// (hero columns and meta grid) read as different levels.
         static let hudMetaLabel = SwiftUI.Font.system(size: 10, weight: .medium)
@@ -56,11 +59,13 @@ enum DS {
         /// Instrument numerals: SF Pro condensed with tabular digits, so a
         /// changing reading keeps its width and reads like a cluster display.
         static let hudValue = SwiftUI.Font.system(size: 20, weight: .semibold).width(.condensed).monospacedDigit()
+        /// Watts under the power flow art.
+        static let hudFlowValue = SwiftUI.Font.system(size: 17, weight: .semibold).width(.condensed).monospacedDigit()
         static let hudHero = SwiftUI.Font.system(size: 38, weight: .medium).width(.condensed).monospacedDigit()
         /// A reading grouped under a hero number (usage under a temperature).
         static let hudSecondary = SwiftUI.Font.system(size: 15, weight: .medium).width(.condensed).monospacedDigit()
-        /// A popover tab dock glyph.
-        static let dockIcon = SwiftUI.Font.system(size: 17, weight: .medium)
+        /// A popover tab dock glyph at its largest, under the pointer.
+        static let dockIcon = SwiftUI.Font.system(size: 22, weight: .medium)
         /// Smallest text allowed in panels and the command bar (was 8-9.5).
         static let panelFloor = SwiftUI.Font.system(size: 11, weight: .regular)
         static let panelFloorEmphasis = SwiftUI.Font.system(size: 11, weight: .semibold)

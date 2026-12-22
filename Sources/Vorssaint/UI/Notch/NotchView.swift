@@ -144,7 +144,27 @@ struct NotchView: View {
                 .padding(.horizontal, DS.Space.card)
                 .padding(.top, service.geometry.safeContentTop)
         } else if let notice = service.stripNotice {
-            if service.noticeExpanded, let content = notice.notification {
+            if service.noticeExpanded, let buds = notice.buds {
+                Button {
+                    service.activateNotice(notice)
+                } label: {
+                    NotchBudsCard(status: notice.title, name: notice.detail, content: buds)
+                        .padding(.horizontal, NotchLayout.horizontalInset)
+                        .padding(.top, service.geometry.safeContentTop)
+                        .padding(.bottom, NotchBudsContent.bottomInset)
+                        .frame(width: service.surfaceSize.width, height: service.surfaceSize.height, alignment: .top)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([notice.accessibilityText, buds.battery.map { "\($0)%" }]
+                    .compactMap { $0 }.joined(separator: ", "))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { service.activateNotice(notice) }
+                .accessibilityHint(text.open)
+                // One model through a quick reconnect: it dims and lights up in place.
+                .id("buds")
+            } else if service.noticeExpanded, let content = notice.notification {
                 NotchNotificationPreviewView(notice: notice, content: content, service: service)
                     .padding(.horizontal, NotchLayout.horizontalInset)
                     .padding(.top, service.geometry.safeContentTop)

@@ -15,6 +15,17 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-22 13:00 — Popover: inline detail, swelling dock, explained cells, 3D buds, island buds card
+
+- **`PanelDisclosure.swift` (new):** `PanelDisclosure` is the one row that opens detail in place; `PanelReveal` and `AnyTransition.panelReveal` uncover it from the top edge on `Animation.panelReveal`, the same spring the popover's height uses, so rows above never move and nothing is squashed. A page taller than the screen scrolls the detail into view. `PanelDetailCover` is gone.
+- **`SystemSection`, `PowerSection`, `FanControlSection`, `KeepAwakeCard`, `OnePlusBudsSection`:** every former cover is inline. A System column's detail takes the meta grid's place under the big numbers and the other two columns dim. Process lists hold a fixed row count (`ProcessUsageSlots`), so a refresh never resizes the popover. The fan grid lost its max RPM cell (`hudMax` string removed); the target gained an icon.
+- **`PanelDock.swift` (new):** tab bar with no fill and no stroke. Glyphs swell toward the pointer, the hovered tab says its name, the chosen glyph glows and bounces once, press and slide runs through tabs. Cells touch, so there is no dead space. Shared by the popover and the island's panel. `DS.Font.dockIcon` is 22 pt, drawn at 78 percent at rest.
+- **`PanelTooltip.swift` (new):** `.panelTooltip(title, text)` opens after 350 ms in its own child window, at once when moving on to a neighbour, and leaves on any click, key or scroll.
+- **`HUDComponents.swift`:** `PanelMetaItem` ids are its label, `icon` is a `PanelIcon` (SF Symbol or the drawn `closingLid`), and `helpTitle` spells out a short label. `PanelMetaGrid` takes a column count and is plain stacks instead of a lazy grid. New `DS.Font.hudGlyph` (12 pt). Every Keep Awake cell has an icon and an explanation; DISPLAY now reads ON while the display is kept on (it showed the opposite setting before).
+- **`PowerFlowArt.swift`:** art, tubes and values about 20 percent smaller (`PowerFlowMetrics.artScale`, new `DS.Font.hudFlowValue`).
+- **`BudsModelView.swift` (new), `Resources/Models/buds.usdc`, `Tools/make-buds-model.py`:** the OnePlus Buds 3 and their case as a real 3D model, black, made by the script; no pictures. SceneKit, loaded off the main thread, no frames while nothing moves. Drag any piece to spin it. Buds tab has no gauge: each piece stands over its own charge, strength keeps its row in every noise mode, DUAL and GAME are toggles, equalizer and output open inline.
+- **`UI/Notch/NotchBudsCard.swift` (new):** the island shows a card as OnePlus buds connect (3D buds turning, name, charge ring) and folds it into the strip before leaving; disconnecting shows the same card dimmed. New `disconnected` string in all 18 languages.
+
 ### 2026-12-21 01:09 — Popover feedback pass: single gauge hot spot, stable covers, live RPM, tinted flow
 
 Done (`./build.sh --dev --optimized --install` OK; checked with `--panel-snapshot-active`; tests not run):

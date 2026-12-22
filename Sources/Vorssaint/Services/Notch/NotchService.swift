@@ -17,6 +17,8 @@ struct NotchNotice: Equatable {
     var notificationID: UUID? = nil
     /// The agent an AI notice is about, which tints its mark.
     var agent: AgentProvider? = nil
+    /// OnePlus buds get a card of their own instead of a strip.
+    var buds: NotchBudsContent? = nil
     /// With the companion on, it takes the symbol's place in the notice and
     /// plays this, so the notice itself is its reaction.
     var mascot: NotchMascotReaction? = nil
@@ -47,6 +49,7 @@ struct NotchNotice: Equatable {
     }
 
     func preferredWings(wrapsMessage: Bool) -> NotchNoticeWings {
+        if buds != nil { return NotchNoticeWings(leading: NotchBudsContent.wing, trailing: NotchBudsContent.wing) }
         if let notification {
             let fitted = NotchNotificationBannerLayout.wings(for: notification, wrapsMessage: wrapsMessage)
             return NotchNoticeWings(leading: max(minimumWings.leading, fitted.leading),
@@ -1081,6 +1084,7 @@ final class NotchService: ObservableObject {
         if dragPlaceholder { return CGSize(width: geometry.peek.width, height: geometry.safeContentTop + 66) }
         if let notice {
             guard noticeExpanded else { return geometry.noticeSize(wings: notice.wings(in: geometry)) }
+            if notice.buds != nil { return geometry.budsCardSize }
             return geometry.notificationPreviewSize(minimumWidth: notice.minimumPreviewWidth,
                                                     contentHeight: notice.previewContentHeight)
         }
@@ -1976,7 +1980,10 @@ final class NotchService: ObservableObject {
 
     private func scheduleNoticeDismissal(after duration: TimeInterval) {
         noticeWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.dismissNotice() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.foldBudsNotice() else { return }
+            self.dismissNotice()
+        }
         noticeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
@@ -2585,10 +2592,12 @@ final class NotchService: ObservableObject {
             : notice == nil ? .reveal : notice?.event != incoming.event || noticeExpanded ? .replace : .none
         let mascotFrom = mascotNoticeBridgeStart(for: incoming)
         // The same notice with a new reading only fits its width, steadily.
-        noticeFitsInPlace = noticeCanPresent && !noticeExpanded && !keepsPreview && notice?.event == incoming.event
+        noticeFitsInPlace = noticeCanPresent && !noticeExpanded && !keepsPreview && incoming.buds == nil
+            && notice?.event == incoming.event
         mutatePresentation(transitionContent: transition) {
             notice = incoming
-            noticeExpanded = keepsPreview
+            // The buds' card has no strip to open from; it arrives open.
+            noticeExpanded = keepsPreview || incoming.buds != nil
         }
         if let mascotFrom { bridgeMascotIntoNotice(incoming, from: mascotFrom) }
         // A banner arriving under the pointer is held at once, whether the
@@ -2602,6 +2611,25 @@ final class NotchService: ObservableObject {
         } else {
             scheduleNoticeDismissal(after: incoming.event.duration)
         }
+        return true
+    }
+
+    /// The buds answer a moment after they connect. Their charge joins the card
+    /// already on screen, which then stays long enough to be read.
+    func updateBudsNotice(battery: Int) {
+        guard let shown = notice?.buds, shown.connected, shown.battery != battery else { return }
+        notice?.buds?.battery = battery
+        if shown.battery == nil, noticeExpanded { scheduleNoticeDismissal(after: 3) }
+    }
+
+    /// Buds that just connected leave in two steps, as on a phone: the card
+    /// folds into the strip beside the camera, their charge still in view, and
+    /// the strip goes a moment later.
+    private func foldBudsNotice() -> Bool {
+        guard noticeExpanded, noticeCanPresent, !geometry.floats,
+              let buds = notice?.buds, buds.connected, buds.battery != nil else { return false }
+        mutatePresentation(transitionContent: .replace) { noticeExpanded = false }
+        scheduleNoticeDismissal(after: 2)
         return true
     }
 

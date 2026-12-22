@@ -120,7 +120,6 @@ struct MenuPanelView: View {
     private static let panelPadding: CGFloat = 14
     private static let innerWidth: CGFloat = 328
     private static let topBarHeight: CGFloat = 30
-    private static let dockHeight: CGFloat = 34
     /// How far a page slides while it fades in or out.
     private static let pageTravel: CGFloat = 32
     private static let pageSpring = Animation.spring(duration: 0.3, bounce: 0)
@@ -252,7 +251,7 @@ struct MenuPanelView: View {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
                 else { sectionNavigation }
             }
-            .frame(height: 38)
+            .frame(height: PanelDock.height)
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
@@ -262,7 +261,7 @@ struct MenuPanelView: View {
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 96))
+            .frame(width: size.width, height: max(0, size.height - 58 - PanelDock.height))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -565,7 +564,7 @@ struct MenuPanelView: View {
         let bannerHeight = updates.state.showsMenuPanelBanner
             ? (max(updateBannerHeight, 48) + DS.Space.small)
             : 0
-        let dockHeight = dockIsVisible ? Self.dockHeight + DS.Space.small : 0
+        let dockHeight = dockIsVisible ? PanelDock.height + DS.Space.small : 0
         return Self.panelPadding * 2 + Self.topBarHeight + DS.Space.small + dockHeight + bannerHeight
     }
 
@@ -663,86 +662,20 @@ struct MenuPanelView: View {
     }
 
     private var sectionNavigation: some View {
-        let dockScheme: ColorScheme = notchSize != nil ? .dark : colorScheme
-        let accent = PanelAccent.sanitized(panelAccentRaw).color
-        let dockHeight = Self.dockHeight
-        let idleTint = notchSize == nil ? HUDInk.idle : Color.white.opacity(0.4)
-
-        return HStack(spacing: DS.Space.micro) {
-            ForEach(visibleSections) { id in
-                let isActive = activeSection == id
-                let beacon = tabStatusBeacon(for: id, scheme: dockScheme)
-
-                Button {
-                    toolbarBridge.isEditing = false
-                    selectedSection = id
-                    focusedSection = id
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: id.symbolName)
-                            .font(notchSize == nil ? DS.Font.dockIcon : DS.Font.rowIcon)
-                            // The popover's status dot rides the glyph's corner.
-                            .overlay(alignment: .topTrailing) {
-                                if notchSize == nil, let beacon {
-                                    TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
-                                        .offset(x: 6, y: -3)
-                                }
-                            }
-                            // One height for every symbol keeps the row of glyphs level
-                            // and the dot under them on one line.
-                            .frame(height: notchSize == nil ? 20 : nil)
-                        // The popover draws one dot for the whole dock instead.
-                        Circle()
-                            .fill(isActive && notchSize != nil ? accent : Color.clear)
-                            .frame(width: 4, height: 4)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: dockHeight)
-                    .overlay(alignment: .topTrailing) {
-                        if notchSize != nil, let beacon {
-                            TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
-                                .padding(.top, 4)
-                                .padding(.trailing, 14)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(TactilePressStyle(scale: 0.96))
-                .focused($focusedSection, equals: id)
-                .foregroundStyle(isActive ? accent : idleTint)
-                .help(id.title(l10n.s))
-                // VoiceOver reads the section name, not the symbol's, and
-                // hears which one is showing.
-                .accessibilityLabel(id.title(l10n.s))
-                .accessibilityAddTraits(isActive ? .isSelected : [])
-            }
-        }
-        .animation(reduceMotion ? nil : Self.pageSpring, value: activeSection)
-        .frame(height: dockHeight)
-        .overlay(alignment: .bottomLeading) {
-            if notchSize == nil { dockDot(accent: accent) }
+        PanelDock(tabs: visibleSections.map { id in
+                      PanelDock.Tab(id: id, title: id.title(l10n.s), beacon: tabStatusBeacon(for: id))
+                  },
+                  active: activeSection,
+                  width: notchSize?.width ?? Self.innerWidth,
+                  lean: swipeOffset / Self.innerWidth,
+                  focus: $focusedSection) { id in
+            toolbarBridge.isEditing = false
+            selectedSection = id
+            focusedSection = id
         }
     }
 
-    /// The selection dot. It slides from tab to tab with the page, and leans a
-    /// few points the way a swipe is about to go.
-    private func dockDot(accent: Color) -> some View {
-        let count = CGFloat(max(1, visibleSections.count))
-        let cell = (Self.innerWidth - DS.Space.micro * (count - 1)) / count
-        let index = CGFloat(visibleSections.firstIndex(of: activeSection) ?? 0)
-        let center = index * (cell + DS.Space.micro) + cell / 2
-        let lean = -max(-1, min(1, swipeOffset / Self.innerWidth)) * 10
-        return Circle()
-            .fill(accent)
-            .frame(width: 4, height: 4)
-            .offset(x: center - 2, y: -3.5)
-            .animation(reduceMotion ? nil : Self.pageSpring, value: center)
-            .offset(x: lean)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private func tabStatusBeacon(for id: PanelSectionID, scheme: ColorScheme) -> (color: Color, pulsing: Bool)? {
+    private func tabStatusBeacon(for id: PanelSectionID) -> (color: Color, pulsing: Bool)? {
         let accent = PanelAccent.sanitized(panelAccentRaw).color
         switch id {
         case .keepAwake:
@@ -3422,14 +3355,6 @@ struct KeepAwakeCard: View {
                 }
                 .panelCard()
             }
-            .overlay {
-                if optionsExpanded {
-                    PanelDetailCover(title: l10n.s.keepAwakeOptions,
-                                     onClose: { optionsExpanded = false }) {
-                        optionsCoverContent
-                    }
-                }
-            }
         }
         .onAppear { syncHeroTotal() }
         .onChange(of: awake.endDate) { _, _ in syncHeroTotal() }
@@ -3505,6 +3430,7 @@ struct KeepAwakeCard: View {
     private var popoverHero: some View {
         VStack(spacing: DS.Space.heroGap) {
             heroGauge
+                .help(heroTooltip)
                 .onHover { inside in
                     countdownHovering = inside
                     if inside {
@@ -3519,7 +3445,6 @@ struct KeepAwakeCard: View {
         .frame(maxWidth: .infinity)
         .padding(DS.Space.medium)
         .panelCard(interactive: false, padded: false)
-        .help(heroTooltip)
     }
 
     /// One gauge in every state, so a drag keeps its view while the readout
@@ -3635,8 +3560,9 @@ struct KeepAwakeCard: View {
     }
 
     /// Start on the left and end on the right, with the launch toggle between
-    /// them; the behavior toggles below. Icons only where the glyph reads at a
-    /// glance (lid, display).
+    /// them; the behavior toggles below. "On" always means the Mac does more
+    /// to stay up, so the display cell shows the opposite of the setting that
+    /// lets the display sleep.
     private var metaItems: [PanelMetaItem] {
         let hud = hudStrings
         let dash = "—"
@@ -3656,19 +3582,23 @@ struct KeepAwakeCard: View {
         func state(_ on: Bool) -> String { (on ? hud.on : hud.off).uppercased() }
 
         return [
-            PanelMetaItem(label: hud.started, value: startedValue,
+            PanelMetaItem(icon: "clock", label: hud.started, value: startedValue,
+                          help: hud.startedHelp,
                           dimmed: !awake.isActive),
-            PanelMetaItem(label: hud.auto,
+            PanelMetaItem(icon: "power",
+                          label: hud.auto,
                           value: state(keepAwakeAutoStart),
                           isOn: keepAwakeAutoStart,
                           action: {
                               PanelHaptics.detent()
                               keepAwakeAutoStart.toggle()
                           },
+                          helpTitle: l10n.s.keepAwakeAutoStart,
                           help: l10n.s.keepAwakeAutoStartCaption),
-            PanelMetaItem(label: hud.ends, value: endsValue,
+            PanelMetaItem(icon: "flag.checkered", label: hud.ends, value: endsValue,
+                          help: hud.endsHelp,
                           dimmed: !awake.isActive),
-            PanelMetaItem(icon: "laptopcomputer",
+            PanelMetaItem(icon: .closingLid,
                           label: hud.lid,
                           value: lidWarning ?? state(awake.clamshellPreferred),
                           isOn: awake.clamshellPreferred,
@@ -3678,17 +3608,20 @@ struct KeepAwakeCard: View {
                               awake.clamshellPreferred.toggle()
                           },
                           valueColor: lidWarning != nil ? critical : nil,
+                          helpTitle: l10n.s.clamshellTitle,
                           help: clamshellCaption),
             PanelMetaItem(icon: "display",
                           label: hud.display,
-                          value: state(keepAwakeAllowDisplaySleep),
-                          isOn: keepAwakeAllowDisplaySleep,
+                          value: state(!keepAwakeAllowDisplaySleep),
+                          isOn: !keepAwakeAllowDisplaySleep,
                           action: {
                               PanelHaptics.detent()
                               keepAwakeAllowDisplaySleep.toggle()
                           },
-                          help: displaySleepStrings.allowDisplaySleepCaption),
-            PanelMetaItem(label: hud.jiggle,
+                          helpTitle: hud.displayTitle,
+                          help: hud.displayHelp),
+            PanelMetaItem(icon: "cursorarrow.motionlines",
+                          label: hud.jiggle,
                           value: state(keepAwakeMouseJiggle),
                           isOn: keepAwakeMouseJiggle,
                           action: {
@@ -3696,6 +3629,7 @@ struct KeepAwakeCard: View {
                               keepAwakeMouseJiggle.toggle()
                           },
                           valueColor: mouseJiggleNeedsAccessibility ? critical : nil,
+                          helpTitle: l10n.s.keepAwakeMouseJiggle,
                           help: mouseJiggleCaption)
         ]
     }
@@ -3954,35 +3888,41 @@ struct KeepAwakeCard: View {
         return nil
     }
 
+    @ViewBuilder
     private var optionsDisclosure: some View {
+        if notchPresentation {
+            VStack(alignment: .leading, spacing: 0) {
+                notchOptionsButton
+                PanelReveal(isOpen: optionsExpanded) {
+                    optionsContent.padding(.top, DS.Space.small)
+                }
+            }
+        } else {
+            PanelDisclosure(title: l10n.s.keepAwakeOptions, icon: "slider.horizontal.3",
+                            isOpen: $optionsExpanded) {
+                optionsPreviewIcons
+            } content: {
+                optionsContent
+            }
+        }
+    }
+
+    private var notchOptionsButton: some View {
         Button {
             PanelHaptics.tap()
-            optionsExpanded = true
+            withAnimation(reduceMotion ? nil : .panelReveal) { optionsExpanded.toggle() }
         } label: {
             HStack(spacing: DS.Space.xSmall) {
-                if notchPresentation {
-                    Image(systemName: "chevron.right")
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                        .frame(width: 12)
-                    Text(l10n.s.keepAwakeOptions)
-                        .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(DS.Font.hudIcon)
-                        .foregroundStyle(accent)
-                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                        .frame(width: 12)
-                    PanelTag(l10n.s.keepAwakeOptions)
-                }
+                Image(systemName: "chevron.right")
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
+                    .frame(width: 12)
+                Text(l10n.s.keepAwakeOptions)
+                    .font(DS.Font.panelFloorEmphasis)
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: DS.Space.xSmall)
-                if notchPresentation {
-                    optionsPreviewPills
-                } else {
-                    optionsPreviewIcons
-                }
+                optionsPreviewPills
             }
             .padding(.vertical, 2)
             .contentShape(Rectangle())
@@ -3990,9 +3930,7 @@ struct KeepAwakeCard: View {
         .buttonStyle(.plain)
     }
 
-    /// The options page, opened as an overlay over the section so the popover
-    /// keeps its height and nothing behind it moves.
-    private var optionsCoverContent: some View {
+    private var optionsContent: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
             // The popover's gauge has no end-time detent; an exact
             // end time lives here.

@@ -807,8 +807,10 @@ def main():
           + "        set { self[NotchPresentationKey.self] = newValue }\n    }\n}\n"
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "enum PanelHaptics")
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "struct TactilePressStyle:")
+          + "".join((ROOT / fan_panel / name).read_text() for name in ["PanelDisclosure.swift", "PanelTooltip.swift"])
           + "".join(declaration(hud, prefix) for prefix in [
-                "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:", "struct PanelDetailCover<",
+                "struct PanelTag:", "enum PanelIcon:", "struct PanelIconView:", "private struct ClosingLidShape:",
+                "struct PanelMetaItem:", "struct PanelMetaGrid:", "private struct PanelMetaCell:",
                 "private struct GaugeArc:", "private struct GaugePointer:", "private struct GaugeBezel:",
                 "private struct GaugeFace:", "private struct GaugeGlass:", "struct HeroGauge:"]))
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
@@ -2136,7 +2138,7 @@ def main():
               "    private var holdsNotification:", "    private var canOpenNotificationOnHover:", "    private func holdNotification(",
               "    private func syncNoticeWithPreferences(",
               "    private func releaseNotification(", "    private func scheduleNoticeDismissal(",
-              "    private func dismissNotice(", "    private func endDeparture(", "    private var noticeCanPresent:",
+              "    private func foldBudsNotice(", "    private func dismissNotice(", "    private func endDeparture(", "    private var noticeCanPresent:",
               "    private func syncHiddenHoverMonitoring(", "    private func removeHiddenHoverMonitors(",
               "    private func scheduleTrackNotice(", "    private func releaseTrackHold(",
               "    private func holdEndingTrack(", "    func musicStripAnswers(", "    func hoverMusicStrip(",
@@ -3327,7 +3329,7 @@ def main():
           + "var sessionSawPower = false\nvar lastExternalPowerConnected = false\n"
           + "var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()\n"
           + "var powerDisconnectEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
-          + "var endTimer: Timer?\nvar batteryTimer: Timer?\nvar endDate: Date?\nvar sessionTrigger: SessionTrigger?\nvar sessionMinutes: Int?\n"
+          + "var endTimer: Timer?\nvar batteryTimer: Timer?\nvar sessionStartDate: Date?\nvar endDate: Date?\nvar sessionTrigger: SessionTrigger?\nvar sessionMinutes: Int?\n"
           + "var activeAutomationConditions = Set<KeepAwakeAutomationCondition>()\n"
           + "var waitingForPower = false\nvar powerSourceRunLoopSource: PowerNotificationSource?\n"
           + "var automationEvaluationWorkItem: DispatchWorkItem?\nvar lastExternalDisplayConnected: Bool?\n"

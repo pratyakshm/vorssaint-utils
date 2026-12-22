@@ -32,28 +32,67 @@ struct PanelTag: View {
     }
 }
 
-/// One cell of a `PanelMetaGrid`. An icon with an empty label shows only the
-/// icon (an illustration instead of text).
+/// A label's glyph: an SF Symbol, or one drawn here where no symbol says it.
+enum PanelIcon: ExpressibleByStringLiteral {
+    case symbol(String)
+    /// A laptop seen from the side, its lid half shut.
+    case closingLid
+
+    init(stringLiteral name: String) { self = .symbol(name) }
+}
+
+struct PanelIconView: View {
+    let icon: PanelIcon
+
+    var body: some View {
+        switch icon {
+        case .symbol(let name):
+            Image(systemName: name).font(DS.Font.hudGlyph).symbolRenderingMode(.monochrome)
+        case .closingLid:
+            ClosingLidShape()
+                .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                .frame(width: 14, height: 11)
+        }
+    }
+}
+
+private struct ClosingLidShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let hinge = CGPoint(x: rect.maxX - 1.5, y: rect.maxY - 1.5)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + 0.5, y: hinge.y))
+        path.addLine(to: hinge)
+        path.addLine(to: CGPoint(x: rect.minX + 4, y: rect.minY + 0.5))
+        return path
+    }
+}
+
+/// One cell of a `PanelMetaGrid`.
 struct PanelMetaItem: Identifiable {
-    let id = UUID()
-    var icon: String?
+    /// The label is unique within a grid, so a cell keeps its hover and its
+    /// tooltip while the readings around it change.
+    var id: String { label }
+    var icon: PanelIcon?
     var label: String
     var value: String
     /// Non-nil makes the cell a toggle: on tints accent, off dims.
     var isOn: Bool?
     var action: (() -> Void)?
     var valueColor: Color?
+    /// The tooltip's heading, when the short label needs spelling out.
+    var helpTitle: String?
     var help: String?
     /// An information cell with nothing to report right now (its feature is
     /// off): label and value dim like an off toggle.
     var dimmed: Bool
 
-    init(icon: String? = nil,
+    init(icon: PanelIcon? = nil,
          label: String,
          value: String,
          isOn: Bool? = nil,
          action: (() -> Void)? = nil,
          valueColor: Color? = nil,
+         helpTitle: String? = nil,
          help: String? = nil,
          dimmed: Bool = false) {
         self.icon = icon
@@ -62,98 +101,85 @@ struct PanelMetaItem: Identifiable {
         self.isOn = isOn
         self.action = action
         self.valueColor = valueColor
+        self.helpTitle = helpTitle
         self.help = help
         self.dimmed = dimmed
     }
 }
 
-/// Three columns, up to two rows of label-over-value cells. No cell chrome;
+/// Three columns by default, up to two rows of label-over-value cells. No cell chrome;
 /// only spacing separates them. Columns match a three-up `HStack` with
 /// `DS.Space.small` spacing, so a row of big numbers above lines up with them.
 struct PanelMetaGrid: View {
     let items: [PanelMetaItem]
-    /// Adds extra space after this many rows (1-based), to set an info row
-    /// apart from a toggle row without lines or borders.
-    var breakAfterRow: Int?
-    @Environment(\.panelAccent) private var accent
-
-    private static let dimTint = HUDInk.adaptive(dark: 0xFFFFFF, 0.35, light: 0x12161C, 0.5)
-    private static let columns = Array(
-        repeating: GridItem(.flexible(), spacing: DS.Space.small, alignment: .topLeading),
-        count: 3
-    )
-
-    init(items: [PanelMetaItem], breakAfterRow: Int? = nil) {
-        self.items = items
-        self.breakAfterRow = breakAfterRow
-    }
-
-    private func grid(_ slice: ArraySlice<PanelMetaItem>) -> some View {
-        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: DS.Space.large) {
-            ForEach(Array(slice)) { item in
-                cell(item)
-            }
-        }
-    }
+    var columns = 3
 
     var body: some View {
-        let capped = items.prefix(6)
-        if let breakAfterRow, breakAfterRow > 0, capped.count > breakAfterRow * 3 {
-            let cut = capped.startIndex + breakAfterRow * 3
-            VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-                grid(capped[capped.startIndex..<cut])
-                grid(capped[cut...])
-            }
-        } else {
-            grid(capped)
-        }
-    }
-
-    @ViewBuilder
-    private func cell(_ item: PanelMetaItem) -> some View {
-        if let action = item.action {
-            Button(action: action) {
-                cellContent(item)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(item.help ?? "")
-            .accessibilityHint(item.help ?? "")
-        } else {
-            cellContent(item)
-                .help(item.help ?? "")
-        }
-    }
-
-    private func cellContent(_ item: PanelMetaItem) -> some View {
-        let dimmed = item.isOn == false || item.dimmed
-        let tint: Color = dimmed ? Self.dimTint : accent
-        let valueTint: Color = item.valueColor
-            ?? (dimmed ? Self.dimTint : (item.isOn == true ? accent : HUDInk.primary))
-        return VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-            if item.label.isEmpty, let icon = item.icon {
-                Image(systemName: icon)
-                    .font(DS.Font.hudValue)
-                    .foregroundStyle(tint)
-                    .accessibilityHidden(true)
-            } else {
-                HStack(spacing: DS.Space.xxSmall) {
-                    if let icon = item.icon {
-                        Image(systemName: icon)
-                            .font(DS.Font.hudIcon)
-                            .foregroundStyle(tint)
-                            .fixedSize()
-                            .frame(minWidth: 12, alignment: .leading)
-                            .accessibilityHidden(true)
+        let shown = Array(items.prefix(columns * 2))
+        VStack(alignment: .leading, spacing: DS.Space.large) {
+            ForEach(Array(stride(from: 0, to: shown.count, by: columns)), id: \.self) { start in
+                HStack(alignment: .top, spacing: DS.Space.small) {
+                    ForEach(shown[start..<min(start + columns, shown.count)]) { item in
+                        PanelMetaCell(item: item)
                     }
-                    Text(item.label)
-                        .font(DS.Font.hudMetaLabel)
-                        .tracking(0.6)
-                        .textCase(.uppercase)
-                        .foregroundStyle(tint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    // A short last row keeps the columns of the row above.
+                    ForEach(min(shown.count - start, columns)..<columns, id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                    }
                 }
+            }
+        }
+    }
+}
+
+private struct PanelMetaCell: View {
+    let item: PanelMetaItem
+    @Environment(\.panelAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    private static let dimTint = HUDInk.adaptive(dark: 0xFFFFFF, 0.35, light: 0x12161C, 0.5)
+
+    var body: some View {
+        Group {
+            if let action = item.action {
+                Button(action: action) {
+                    content.contentShape(Rectangle())
+                }
+                .buttonStyle(TactilePressStyle())
+                .onHover { isHovered = $0 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+            } else {
+                content.contentShape(Rectangle())
+            }
+        }
+        .panelTooltip(item.helpTitle ?? item.label, item.help)
+    }
+
+    private var content: some View {
+        let dimmed = item.isOn == false || item.dimmed
+        // A toggle under the pointer lights up a step, on or off.
+        let resting = isHovered ? HUDInk.secondary : Self.dimTint
+        let tint: Color = dimmed ? resting : accent
+        let valueTint: Color = item.valueColor
+            ?? (dimmed ? resting : (item.isOn == true ? accent : HUDInk.primary))
+        return VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
+            HStack(spacing: DS.Space.xxSmall) {
+                if let icon = item.icon {
+                    PanelIconView(icon: icon)
+                        .foregroundStyle(tint)
+                        // One slot for every glyph keeps the labels in line.
+                        .fixedSize()
+                        .frame(minWidth: 16, minHeight: 14, maxHeight: 14, alignment: .leading)
+                        .accessibilityHidden(true)
+                }
+                Text(item.label)
+                    .font(DS.Font.hudMetaLabel)
+                    .tracking(0.6)
+                    .textCase(.uppercase)
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Text(item.value)
                 .font(DS.Font.hudMetaValue)
@@ -163,68 +189,6 @@ struct PanelMetaGrid: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A page opened on top of a section card: options, a per-app breakdown, the
-/// curve editor. It is an overlay, so opening it covers the card instead of
-/// growing the popover, and nothing on the page behind it moves. The content
-/// scrolls inside the card's own height.
-struct PanelDetailCover<Content: View>: View {
-    let title: String
-    let onClose: () -> Void
-    @ViewBuilder var content: () -> Content
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.panelAccent) private var accent
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            Button(action: onClose) {
-                HStack(spacing: DS.Space.xSmall) {
-                    Image(systemName: "chevron.left")
-                        .font(DS.Font.hudIcon)
-                        .foregroundStyle(accent)
-                    PanelTag(title)
-                    Spacer(minLength: DS.Space.small)
-                    Image(systemName: "xmark")
-                        .font(DS.Font.hudIcon)
-                        .foregroundStyle(HUDInk.adaptive(dark: 0xFFFFFF, 0.45, light: 0x12161C, 0.55))
-                }
-                .frame(height: 20)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(title)
-
-            ScrollView(.vertical, showsIndicators: false) {
-                content()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(DS.Space.medium)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { plate }
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                .strokeBorder(HUDInk.hairline, lineWidth: 0.7)
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .light ? 0.2 : 0.55), radius: 16, x: 0, y: 8)
-        .transition(.opacity)
-    }
-
-    /// Light covers sit on the popover's native material, so they take its
-    /// tone: the system window grey over a blur, dense enough that the card
-    /// underneath never shows through.
-    @ViewBuilder
-    private var plate: some View {
-        let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-        if colorScheme == .light {
-            shape.fill(.thickMaterial)
-                .overlay(shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.94)))
-        } else {
-            shape.fill(PanelSurface.baseFill(for: colorScheme))
-        }
     }
 }
 

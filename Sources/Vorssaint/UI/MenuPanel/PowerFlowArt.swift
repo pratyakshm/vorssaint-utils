@@ -8,13 +8,15 @@ import SwiftUI
 /// Shared measures of the popover's power flow row. The art and the conduits
 /// use the same height, so the tubes run through the middle of the artwork.
 enum PowerFlowMetrics {
-    static let artSize = CGSize(width: 60, height: 46)
+    /// The artwork is drawn on a 60 by 46 grid and shown at this scale.
+    static let artScale: CGFloat = 0.8
+    static let artSize = CGSize(width: 60 * artScale, height: 46 * artScale)
     /// Glass tube outside and inside diameters.
-    static let tube: CGFloat = 11
-    static let bore: CGFloat = 8
-    static let coupling = CGSize(width: 6, height: 15)
+    static let tube: CGFloat = 9
+    static let bore: CGFloat = 6.5
+    static let coupling = CGSize(width: 5, height: 12.5)
     /// Metal pin between a coupling and the artwork it plugs into.
-    static let pin: CGFloat = 4
+    static let pin: CGFloat = 3
     /// Where the visible glass starts and ends, measured from the view's sides.
     static var glassInset: CGFloat { pin + coupling.width - 1 }
 }
@@ -72,6 +74,16 @@ private func verticalShade(_ gradient: Gradient, _ rect: CGRect) -> GraphicsCont
                     endPoint: CGPoint(x: rect.midX, y: rect.maxY))
 }
 
+/// A canvas for one piece of art, in the coordinates it is drawn in.
+private func artCanvas(_ draw: @escaping (GraphicsContext) -> Void) -> some View {
+    Canvas { context, _ in
+        var context = context
+        context.scaleBy(x: PowerFlowMetrics.artScale, y: PowerFlowMetrics.artScale)
+        draw(context)
+    }
+    .frame(width: PowerFlowMetrics.artSize.width, height: PowerFlowMetrics.artSize.height)
+}
+
 private func rounded(_ rect: CGRect, _ radius: CGFloat) -> Path {
     Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
 }
@@ -86,13 +98,12 @@ struct PowerAdapterArt: View {
 
     var body: some View {
         let tones = PowerArtTones(dark: colorScheme == .dark)
-        Canvas { context, _ in
+        artCanvas { context in
             Self.drawProngs(in: context, tones: tones)
             Self.drawCable(in: context, tones: tones)
             Self.drawBrick(in: context, tones: tones)
             Self.drawStatusLight(in: context, tones: tones, tint: tint, lit: lit)
         }
-        .frame(width: PowerFlowMetrics.artSize.width, height: PowerFlowMetrics.artSize.height)
     }
 
     private static let brick = CGRect(x: 10, y: 5, width: 35, height: 35)
@@ -181,13 +192,12 @@ struct PowerMacArt: View {
 
     var body: some View {
         let tones = PowerArtTones(dark: colorScheme == .dark)
-        Canvas { context, _ in
+        artCanvas { context in
             if level > 0 { Self.drawGlow(in: context, tint: tint, level: level, dark: tones.dark) }
             Self.drawLid(in: context, tones: tones)
             Self.drawScreen(in: context, tones: tones, tint: tint, level: level)
             Self.drawBase(in: context, tones: tones, tint: tint, level: level)
         }
-        .frame(width: PowerFlowMetrics.artSize.width, height: PowerFlowMetrics.artSize.height)
     }
 
     private static func drawGlow(in context: GraphicsContext, tint: Color, level: Double, dark: Bool) {
@@ -310,13 +320,12 @@ struct PowerBatteryArt: View {
     var body: some View {
         let tones = PowerArtTones(dark: colorScheme == .dark)
         let level = charge.map { min(1, max(0, $0.isFinite ? $0 : 0)) } ?? 0
-        Canvas { context, _ in
+        artCanvas { context in
             Self.drawShell(in: context, tones: tones)
             Self.drawCharge(in: context, tones: tones, level: level, tint: tint)
             Self.drawGlass(in: context, tones: tones)
             if charging { Self.drawBolt(in: context, tones: tones) }
         }
-        .frame(width: PowerFlowMetrics.artSize.width, height: PowerFlowMetrics.artSize.height)
     }
 
     private static func drawShell(in context: GraphicsContext, tones: PowerArtTones) {

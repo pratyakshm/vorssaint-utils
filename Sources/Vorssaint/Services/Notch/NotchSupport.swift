@@ -2746,6 +2746,11 @@ struct NotchGeometry: Equatable {
         let height = safeContentTop + max(0, contentHeight(contentWidth)) + NotchLayout.bottomInset
         return CGSize(width: width, height: min(height, screen.height - 48))
     }
+    /// The card for buds that come or go: one row under the camera.
+    var budsCardSize: CGSize {
+        CGSize(width: min(screen.width - 24, max(cameraWidth + 130, 316)),
+               height: safeContentTop + NotchBudsContent.rowHeight + NotchBudsContent.bottomInset)
+    }
     var peek: CGSize {
         CGSize(width: min(screen.width - 24, max(cameraWidth + 110, 340)), height: safeContentTop + 52)
     }
@@ -3585,4 +3590,16 @@ enum NotchTranslucentTint {
                                           openness: openness, increasedContrast: increasedContrast))
         }
     }
+}
+
+/// What the island shows as OnePlus buds join or leave this Mac.
+struct NotchBudsContent: Equatable {
+    static let rowHeight: CGFloat = 58
+    static let bottomInset: CGFloat = 12
+    /// Each side of the camera once the card has folded into the strip.
+    static let wing: CGFloat = 46
+
+    var connected: Bool
+    /// 0...100, the bud that runs out first; nil until the buds report it.
+    var battery: Int?
 }

@@ -4,21 +4,20 @@
 import AppKit
 import SwiftUI
 
-/// The "OnePlus Buds" tab, popover only: battery on the gauge, noise control,
-/// equalizer, and the Mac's sound output.
+/// The "OnePlus Buds" tab, popover only: the buds and their case with the
+/// charge of each, noise control, two switches, the equalizer and the Mac's
+/// sound output.
 struct OnePlusBudsSection: View {
     private typealias Codec = OnePlusBudsProtocol
-
-    private enum Cover {
-        case equalizer, output
-    }
 
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var buds = OnePlusBudsService.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @Environment(\.panelAccent) private var accent
-    @State private var cover: Cover?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var equalizerIsOpen = false
+    @State private var outputIsOpen = false
     @State private var viewer = UUID()
     var collapsible = true
 
@@ -35,17 +34,21 @@ struct OnePlusBudsSection: View {
     var body: some View {
         PanelSection(.buds, title: PanelSectionID.buds.title(l10n.s), collapsible: collapsible) {
             VStack(alignment: .leading, spacing: DS.Space.large) {
+                // One model in every state, so the buds light up in place.
+                hero
                 if showsControls {
                     controls
                         .disabled(!isConnected)
+                        .transition(.panelReveal)
                 } else {
                     disconnected
+                        .transition(.opacity)
                 }
                 if !outputs.isEmpty { outputRow }
             }
             .frame(maxWidth: .infinity)
+            .animation(reduceMotion ? nil : .panelReveal, value: showsControls)
             .panelCard(interactive: false)
-            .overlay { coverPage }
         }
         .onAppear {
             updateVisibility(panelFocus.popoverIsVisible)
@@ -53,72 +56,100 @@ struct OnePlusBudsSection: View {
         }
         .onChange(of: panelFocus.popoverIsVisible) { _, visible in updateVisibility(visible) }
         .onDisappear { buds.setVisible(false, viewer: viewer) }
-        .onChange(of: showsControls) { _, shown in
-            if !shown, cover == .equalizer { cover = nil }
-        }
     }
 
     /// The popover keeps its content after closing, so being on screen takes both.
     private func updateVisibility(_ popoverVisible: Bool) {
         buds.setVisible(popoverVisible, viewer: viewer)
-        if !popoverVisible { cover = nil }
+        if !popoverVisible {
+            equalizerIsOpen = false
+            outputIsOpen = false
+        }
     }
 
-    @ViewBuilder
-    private var coverPage: some View {
-        switch cover {
-        case .equalizer:
-            PanelDetailCover(title: strings.equalizer, onClose: { cover = nil }) {
-                equalizerPage
+    // MARK: Hero
+
+    /// Each object stands over its own charge, so nothing has to be labelled
+    /// left or right.
+    private var hero: some View {
+        VStack(spacing: DS.Space.xxSmall) {
+            BudsModelView(pose: .set, isLit: isConnected,
+                          caseIsCharging: buds.batteries.caseBattery?.charging == true)
+                .frame(height: 124)
+                .accessibilityHidden(true)
+            if showsControls {
+                HStack(spacing: 0) {
+                    charge(strings.left, buds.batteries.left)
+                    charge(strings.caseLabel, buds.batteries.caseBattery)
+                    charge(strings.right, buds.batteries.right)
+                }
+                .transition(.opacity)
             }
-        case .output:
-            PanelDetailCover(title: l10n.s.mixerSystemOutputTitle, onClose: { cover = nil }) {
-                outputPage
-            }
-        case nil:
-            EmptyView()
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func charge(_ name: String, _ battery: OnePlusBudsProtocol.Battery?) -> some View {
+        let charging = battery?.charging == true
+        let low = battery.map { isLow($0.level) } ?? false
+        let ink = battery == nil ? HUDInk.idle : (low ? PanelAccent.critical : HUDInk.primary)
+        return HStack(alignment: .firstTextBaseline, spacing: 1) {
+            Text(battery.map { "\($0.level)" } ?? "\u{2014}")
+                .font(DS.Font.hudMetaValue)
+                .foregroundStyle(ink)
+                .contentTransition(.numericText())
+            if battery != nil {
+                Text("%")
+                    .font(DS.Font.hudLabel)
+                    .foregroundStyle(HUDInk.secondary)
+            }
+        }
+        // Hung off the number, so charging never pushes it off center.
+        .overlay(alignment: .leading) {
+            if charging {
+                Image(systemName: "bolt.fill")
+                    .font(DS.Font.hudIcon)
+                    .foregroundStyle(accent)
+                    .offset(x: -13)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .panelTooltip(name, charging ? strings.charging : nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue([battery.map { "\($0.level)%" }, charging ? strings.charging : nil]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 
     // MARK: Connected
 
     private var controls: some View {
-        VStack(spacing: DS.Space.large) {
-            gauge
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, DS.Space.heroGap - DS.Space.large)
-            PanelMetaGrid(items: metaItems, breakAfterRow: 1)
+        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             noiseControl
+            PanelMetaGrid(items: [
+                featureItem(strings.dual, .dualConnection, icon: "laptopcomputer.and.iphone",
+                            isOn: buds.dualConnection, help: strings.dualHelp),
+                featureItem(strings.game, .gameMode, icon: "gamecontroller",
+                            isOn: buds.gameMode, help: strings.gameHelp),
+            ], columns: 2)
+            PanelDisclosure(title: strings.equalizer, icon: "slider.vertical.3", isOpen: $equalizerIsOpen) {
+                rowValue(presetTitle)
+            } content: {
+                equalizerPage
+            }
         }
     }
 
-    /// The bud that runs out first.
-    private var lowerLevel: Int? {
-        [buds.batteries.left?.level, buds.batteries.right?.level].compactMap { $0 }.min()
-    }
-
-    private var gauge: some View {
-        let level = lowerLevel
-        let mode = modeName
-        let spoken = [level.map { "\($0)%" }, buds.noise.mode.map(fullName)]
-            .compactMap { $0 }
-            .joined(separator: ", ")
-        return HeroGauge(value: level.map { Double($0) / 100 },
-                         isOn: isConnected,
-                         readout: level.map { "\($0)" } ?? "\u{2014}",
-                         unit: level == nil ? nil : "%",
-                         caption: mode,
-                         scale: ("0", "100"),
-                         tint: level.map(isLow) == true ? PanelAccent.critical : nil,
-                         accessibilityLabel: PanelSectionID.buds.title(l10n.s),
-                         accessibilityValue: spoken,
-                         action: { buds.cycleNoiseMode() })
-            .help(strings.noiseCancellation)
+    private func rowValue(_ text: String) -> some View {
+        Text(text)
+            .font(DS.Font.panelTitle)
+            .foregroundStyle(HUDInk.primary)
+            .lineLimit(1)
+            .truncationMode(.middle)
     }
 
     private func isLow(_ level: Int) -> Bool { level < 20 }
-
-    private var modeName: String? { buds.noise.mode.map(shortName) }
 
     private func shortName(_ mode: OnePlusBudsProtocol.NoiseMode) -> String {
         switch mode {
@@ -132,37 +163,10 @@ struct OnePlusBudsSection: View {
         mode == .cancellation ? strings.noiseCancellation : shortName(mode)
     }
 
-    private var metaItems: [PanelMetaItem] {
-        [
-            batteryItem(strings.left, buds.batteries.left),
-            batteryItem(strings.right, buds.batteries.right),
-            batteryItem(strings.caseLabel, buds.batteries.caseBattery),
-            featureItem(strings.dual, .dualConnection, isOn: buds.dualConnection, help: strings.dualHelp),
-            featureItem(strings.game, .gameMode, isOn: buds.gameMode, help: strings.gameHelp),
-            PanelMetaItem(label: "EQ",
-                          value: presetTitle,
-                          action: {
-                              PanelHaptics.tap()
-                              cover = .equalizer
-                          },
-                          help: strings.equalizer),
-        ]
-    }
-
-    private func batteryItem(_ label: String, _ battery: OnePlusBudsProtocol.Battery?) -> PanelMetaItem {
-        let charging = battery?.charging == true
-        let low = battery.map { isLow($0.level) } ?? false
-        return PanelMetaItem(icon: charging ? "bolt.fill" : nil,
-                             label: label,
-                             value: battery.map { "\($0.level)%" } ?? "\u{2014}",
-                             valueColor: low ? PanelAccent.critical : nil,
-                             help: charging ? strings.charging : nil,
-                             dimmed: battery == nil)
-    }
-
-    private func featureItem(_ label: String, _ feature: OnePlusBudsProtocol.Feature,
+    private func featureItem(_ label: String, _ feature: OnePlusBudsProtocol.Feature, icon: PanelIcon,
                              isOn: Bool, help: String) -> PanelMetaItem {
-        PanelMetaItem(label: label,
+        PanelMetaItem(icon: icon,
+                      label: label,
                       value: (isOn ? hud.on : hud.off).uppercased(),
                       isOn: isOn,
                       action: {
@@ -181,12 +185,18 @@ struct OnePlusBudsSection: View {
                     modeButton(mode)
                 }
             }
-            if buds.needsBothInEar {
-                PanelTag(strings.bothInEar, color: PanelAccent.critical, lines: 2)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if buds.noise.mode == .cancellation { strengthRow }
+            // The row keeps its place in every mode, so choosing one moves
+            // nothing; a refusal is explained where the row would be.
+            strengthRow
+                .opacity(buds.needsBothInEar ? 0 : (buds.noise.mode == .cancellation ? 1 : 0.35))
+                .disabled(buds.noise.mode != .cancellation)
+                .overlay {
+                    if buds.needsBothInEar {
+                        PanelTag(strings.bothInEar, color: PanelAccent.critical, lines: 2, fits: true)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: buds.noise.mode)
         }
     }
 
@@ -335,35 +345,18 @@ struct OnePlusBudsSection: View {
     }
 
     private var outputRow: some View {
-        Button {
-            PanelHaptics.tap()
-            cover = .output
-        } label: {
-            HStack(spacing: DS.Space.small) {
-                Image(systemName: outputIcon(currentOutput))
-                    .font(DS.Font.rowIcon)
-                    .foregroundStyle(accent)
-                    .frame(width: 20)
-                Text(currentOutput?.name ?? l10n.s.mixerOutputUnavailable)
-                    .font(DS.Font.panelTitle)
-                    .foregroundStyle(HUDInk.primary)
-                    .lineLimit(1)
-                Spacer(minLength: DS.Space.small)
-                if let volume = mixer.systemOutputVolume {
-                    Text("\(MixerRoutingSupport.displayPercent(forVolume: volume))%")
-                        .font(DS.Font.hudSecondary)
-                        .foregroundStyle(HUDInk.secondary)
-                }
-                Image(systemName: "chevron.right")
-                    .font(DS.Font.hudIcon)
-                    .foregroundStyle(HUDInk.idle)
+        PanelDisclosure(title: l10n.s.mixerSystemOutputTitle, icon: outputIcon(currentOutput),
+                        isOpen: $outputIsOpen) {
+            rowValue(currentOutput?.name ?? l10n.s.mixerOutputUnavailable)
+            if let volume = mixer.systemOutputVolume {
+                Text("\(MixerRoutingSupport.displayPercent(forVolume: volume))%")
+                    .font(DS.Font.hudSecondary)
+                    .foregroundStyle(HUDInk.secondary)
+                    .fixedSize()
             }
-            .frame(height: 28)
-            .contentShape(Rectangle())
+        } content: {
+            outputPage
         }
-        .buttonStyle(.plain)
-        .help(l10n.s.mixerSystemOutputTooltip)
-        .accessibilityHint(l10n.s.mixerSystemOutputTooltip)
     }
 
     private var volume: Binding<Double> {
@@ -407,13 +400,6 @@ struct OnePlusBudsSection: View {
     private var disconnected: some View {
         let state = message
         return VStack(spacing: DS.Space.medium) {
-            HeroGauge(value: nil,
-                      isOn: false,
-                      readout: nil,
-                      caption: nil,
-                      accessibilityLabel: PanelSectionID.buds.title(l10n.s),
-                      accessibilityValue: state.text,
-                      action: state.action)
             Text(state.text)
                 .font(DS.Font.panelBody)
                 .foregroundStyle(HUDInk.secondary)

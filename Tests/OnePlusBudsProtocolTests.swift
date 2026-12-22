@@ -25,7 +25,8 @@ enum OnePlusBudsProtocolTests {
         suite.expect(Codec.noiseState([0, 1, 1, 0, 8]) == Codec.NoiseState(),
                      "an adaptive noise mode selects none of the three choices")
 
-        let batteries = Codec.batteries([0, 3, 1, 85, 2, 0x80 | 80, 3, 60])
+        // 0xD0 is 80 with the charging bit set.
+        let batteries = Codec.batteries([0, 3, 1, 85, 2, 0xD0, 3, 60] as [UInt8])
         suite.expect(batteries == Codec.Batteries(left: .init(level: 85, charging: false),
                                                   right: .init(level: 80, charging: true),
                                                   caseBattery: .init(level: 60, charging: false)),

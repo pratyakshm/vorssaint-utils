@@ -36,7 +36,8 @@ struct SystemSection: View {
     @State private var breakdownRows: [ProcessUsage] = []
     @State private var breakdownIsLoading = false
     @State private var lastBreakdownRefresh = Date.distantPast
-    private let breakdownLimit = 15
+    /// The popover shows a fixed handful, so opening a column resizes it once.
+    private var breakdownLimit: Int { notchPresentation ? 15 : 7 }
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
     @AppStorage(DefaultsKey.monitorGraphCPU) private var graphCPU = true
     @AppStorage(DefaultsKey.monitorGraphGPU) private var graphGPU = true
@@ -84,15 +85,7 @@ struct SystemSection: View {
                     hudUtilityStrip
                 }
             }
-            .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: expanded)
             .panelCard()
-            .overlay {
-                if !editing, let kind = expanded {
-                    PanelDetailCover(title: hudDetailTitle(kind), onClose: { expanded = nil }) {
-                        hudDetailContent(kind)
-                    }
-                }
-            }
         }
         .onReceive(monitor.$snapshot) { _ in
             guard let kind = expanded,
@@ -327,10 +320,27 @@ struct SystemSection: View {
 
     /// Two groups: the big readings with their traces, then the meta grid,
     /// a full hero gap below the traces.
+    ///
+    /// A column's detail opens where the meta grid was: the readings above
+    /// stay put, and only the popover's bottom edge moves.
     private var hudBlock: some View {
-        VStack(alignment: .leading, spacing: DS.Space.heroGap) {
+        VStack(alignment: .leading, spacing: expanded == nil ? DS.Space.heroGap : DS.Space.large) {
             hudHeroes
-            hudMetaGrid
+            ZStack(alignment: .topLeading) {
+                if let kind = expanded {
+                    // Going from one column to the next only crossfades.
+                    ZStack(alignment: .topLeading) {
+                        hudDetailContent(kind)
+                            .id(kind)
+                            .transition(.opacity)
+                    }
+                    .background(PanelScrollIntoView())
+                    .transition(.panelReveal)
+                } else {
+                    hudMetaGrid
+                        .transition(.opacity)
+                }
+            }
         }
     }
 
@@ -367,15 +377,6 @@ struct SystemSection: View {
         }
     }
 
-    private func hudDetailTitle(_ kind: BreakdownKind) -> String {
-        switch kind {
-        case .cpu: return l10n.s.cpuLabel
-        case .gpu: return l10n.s.gpuLabel
-        case .memory: return l10n.s.memorySection
-        default: return ""
-        }
-    }
-
     @ViewBuilder
     private func hudDetailContent(_ kind: BreakdownKind) -> some View {
         switch kind {
@@ -408,9 +409,10 @@ struct SystemSection: View {
                            history: [Double],
                            historySpan: Double = 0.08) -> some View {
         let isExpanded = expanded == kind
+        let isHovered = hoveredHero == kind
         let tint = isHigh ? PanelAccent.critical : hudAccent
         // A faded accent is too weak for small text on the pale popover.
-        let labelTint = isExpanded || colorScheme == .light ? hudAccent : hudAccent.opacity(0.8)
+        let labelTint = isExpanded || isHovered || colorScheme == .light ? hudAccent : hudAccent.opacity(0.8)
         let accessibilityValue = [primary.unit == "%" ? "\(primary.number)%" : "\(primary.number) \(primary.unit)",
                                   primary.secondary]
             .compactMap { $0 }
@@ -419,7 +421,13 @@ struct SystemSection: View {
             toggleBreakdown(kind)
         } label: {
             VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                PanelTag(label, color: labelTint, fits: true)
+                HStack(spacing: DS.Space.xxSmall) {
+                    PanelTag(label, color: labelTint, fits: true)
+                    Image(systemName: "chevron.down")
+                        .font(DS.Font.disclosure)
+                        .foregroundStyle(isExpanded || isHovered ? hudAccent : HUDInk.idle)
+                        .rotationEffect(.degrees(isExpanded ? -180 : 0))
+                }
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.micro) {
                     Text(primary.number)
                         .font(DS.Font.hudHero)
@@ -452,11 +460,17 @@ struct SystemSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
+        // The open column stays lit; the other two step back.
+        .opacity(expanded == nil || isExpanded || isHovered ? 1 : 0.5)
+        .onHover { hovering in
+            hoveredHero = hovering ? kind : (hoveredHero == kind ? nil : hoveredHero)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
         .help(primary.help ?? label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isExpanded ? [.isButton, .isSelected] : .isButton)
     }
 
     /// Temperature leads when it is shown and read; usage drops under it.
@@ -640,14 +654,15 @@ struct SystemSection: View {
 
     private func toggleBreakdown(_ kind: BreakdownKind) {
         PanelHaptics.tap()
-        if expanded == kind {
-            expanded = nil
-            breakdownRows = []
-            breakdownIsLoading = false
-        } else {
-            expanded = kind
-            breakdownRows = ProcessUsageService.shared.cachedTop(kind, limit: breakdownLimit) ?? []
-            refreshBreakdown()
+        withAnimation(reduceMotion ? nil : .panelReveal) {
+            if expanded == kind {
+                expanded = nil
+                breakdownIsLoading = false
+            } else {
+                expanded = kind
+                breakdownRows = ProcessUsageService.shared.cachedTop(kind, limit: breakdownLimit) ?? []
+                refreshBreakdown()
+            }
         }
     }
 
@@ -668,6 +683,7 @@ struct SystemSection: View {
         let sampleInterval = percentageSampleInterval
         let cpuPercentage = monitor.snapshot.cpuUsage.map { $0 * 100 }
         let gpuPercentage = monitor.snapshot.gpuUsage.map { $0 * 100 }
+        let breakdownLimit = breakdownLimit
         DispatchQueue.global(qos: .utility).async {
             let rows = ProcessUsageService.shared.top(kind,
                                                       limit: breakdownLimit,
@@ -691,20 +707,28 @@ struct SystemSection: View {
     @ViewBuilder
     private func breakdownList(for kind: BreakdownKind) -> some View {
         if expanded == kind {
-            VStack(alignment: .leading, spacing: DS.Space.micro) {
-                if breakdownRows.isEmpty {
-                    Text(breakdownIsLoading ? l10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.panelTertiary)
-                        .padding(.horizontal, DS.Space.xSmall)
-                        .padding(.vertical, DS.Space.xxSmall)
-                } else {
-                    ForEach(breakdownRows) { row in
-                        ProcessUsageRow(row: row,
-                                        value: breakdownValue(row, for: kind),
-                                        iconSize: 14,
-                                        leadingPadding: 0)
-                    }
+            if notchPresentation {
+                breakdownRowStack(for: kind)
+            } else {
+                ProcessUsageSlots(rowCount: breakdownLimit) { breakdownRowStack(for: kind) }
+            }
+        }
+    }
+
+    private func breakdownRowStack(for kind: BreakdownKind) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.micro) {
+            if breakdownRows.isEmpty {
+                Text(breakdownIsLoading ? l10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
+                    .font(DS.Font.panelFloor)
+                    .foregroundStyle(.panelTertiary)
+                    .padding(.horizontal, DS.Space.xSmall)
+                    .padding(.vertical, DS.Space.xxSmall)
+            } else {
+                ForEach(breakdownRows) { row in
+                    ProcessUsageRow(row: row,
+                                    value: breakdownValue(row, for: kind),
+                                    iconSize: 14,
+                                    leadingPadding: 0)
                 }
             }
         }
@@ -944,7 +968,7 @@ struct SystemSection: View {
             if sysCPUCores {
                 Button {
                     PanelHaptics.tap()
-                    toggleCPUApps()
+                    withAnimation(reduceMotion ? nil : .panelReveal) { toggleCPUApps() }
                 } label: {
                     HStack(spacing: DS.Space.xSmall) {
                         Image(systemName: "chevron.right")
@@ -962,34 +986,15 @@ struct SystemSection: View {
             }
             if !sysCPUCores || cpuAppsExpanded {
                 breakdownList(for: .cpu)
+                    .transition(.panelReveal)
             }
         }
-        .padding(DS.Space.small)
-        .background(
-            RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                .fill(PanelSurface.tileFill(for: colorScheme))
-        )
-        .overlay {
-            if notchPresentation {
-                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                    .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
-            }
-        }
+        .modifier(IslandDrawerPlate())
     }
 
     private var gpuDetailDrawer: some View {
         breakdownList(for: .gpu)
-            .padding(DS.Space.small)
-            .background(
-                RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                    .fill(PanelSurface.tileFill(for: colorScheme))
-            )
-            .overlay {
-                if notchPresentation {
-                    RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
-                        .strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7)
-                }
-            }
+            .modifier(IslandDrawerPlate())
     }
 
     // MARK: Uptime
@@ -1358,6 +1363,25 @@ struct PressureIndicator: View {
         case .warning: return l10n.s.pressureWarning
         case .critical: return l10n.s.pressureCritical
         case .unknown: return "-"
+        }
+    }
+}
+
+/// The tile behind an open breakdown in the island. The popover has no plates,
+/// so there the rows sit straight on the panel.
+private struct IslandDrawerPlate: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.notchPresentation) private var notchPresentation
+
+    func body(content: Content) -> some View {
+        if notchPresentation {
+            let shape = RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+            content
+                .padding(DS.Space.small)
+                .background(shape.fill(PanelSurface.tileFill(for: colorScheme)))
+                .overlay(shape.strokeBorder(PanelSurface.tileBorder(for: colorScheme), lineWidth: 0.7))
+        } else {
+            content
         }
     }
 }

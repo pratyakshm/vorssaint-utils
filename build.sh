@@ -419,6 +419,10 @@ if (( TEST )); then
         Sources/Vorssaint/Core/CPUCoreStrings.swift
         Sources/Vorssaint/Core/MonitorLayoutStrings.swift
         Sources/Vorssaint/Core/KeepAwakeStrings.swift
+        Sources/Vorssaint/Core/KeepAwakeHUDStrings.swift
+        Sources/Vorssaint/Core/LowPowerStrings.swift
+        Sources/Vorssaint/Core/SystemHUDStrings.swift
+        Sources/Vorssaint/Core/OnePlusBudsStrings.swift
         Sources/Vorssaint/Core/BluetoothSleepStrings.swift
         Sources/Vorssaint/Core/PermissionGuideStrings.swift
         Sources/Vorssaint/Core/FanControlStrings.swift
@@ -826,6 +830,7 @@ printf 'APPL????' > "$STAGE/Contents/PkgInfo"
 cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
 cp Sources/RecorderGIFCodec/vendor/cgif/LICENSE "$STAGE/Contents/Resources/cgif-LICENSE.txt"
 cp Sources/Vorssaint/Services/OnePlusBuds/LICENSE-earpods.txt "$STAGE/Contents/Resources/earpods-LICENSE.txt"
+cp Resources/Models/buds.usdc "$STAGE/Contents/Resources/buds.usdc"
 cp build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png "$STAGE/Contents/Resources/"
 if [[ -f build/Assets.car ]]; then
     cp build/Assets.car "$STAGE/Contents/Resources/Assets.car"

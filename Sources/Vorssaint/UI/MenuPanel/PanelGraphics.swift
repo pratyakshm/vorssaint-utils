@@ -674,12 +674,12 @@ struct PowerFlowDiagram: View {
                 }
             }
         }
-        .padding(.vertical, DS.Space.large)
+        .padding(.vertical, DS.Space.small)
     }
 
     /// The Mac's lid is narrower than its base, so a tube reaches this far over
     /// the base to meet it.
-    private static let lidGap: CGFloat = 5.5
+    private static let lidGap = 5.5 * PowerFlowMetrics.artScale
 
     /// 0...1 light for a conduit: a trickle still glows, 40 W and up is full.
     private static func intensity(_ watts: Double?) -> Double {
@@ -795,11 +795,11 @@ struct PowerFlowDiagram: View {
         let value: String = watts.map {
             flowing ? MetricFormat.watts($0) : String(format: "%.0f W", locale: MetricFormat.locale, 0.0)
         } ?? "\u{2014}"
-        return VStack(spacing: DS.Space.small) {
+        return VStack(spacing: DS.Space.xSmall) {
             art()
 
             Text(value)
-                .font(DS.Font.hudValue)
+                .font(DS.Font.hudFlowValue)
                 .foregroundStyle(flowing ? HUDInk.primary : HUDInk.idle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

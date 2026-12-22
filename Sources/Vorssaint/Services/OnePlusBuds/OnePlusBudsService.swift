@@ -133,6 +133,22 @@ final class OnePlusBudsService: NSObject, ObservableObject {
         }
     }
 
+    /// Reads the buds as they join this Mac, for the island's card. Their
+    /// settings service shows up a moment after the audio one, so opening it
+    /// is tried a few times. Never prompts for Bluetooth access.
+    func readOnConnection() {
+        guard !isPreview, CBManager.authorization == .allowedAlways else { return }
+        let viewer = UUID()
+        setVisible(true, viewer: viewer)
+        for delay in [0.8, 1.6, 2.6] {
+            _ = after(delay) { [weak self] in
+                guard let self, self.visible, self.phase == .notConnected || self.phase == .idle else { return }
+                self.openSession()
+            }
+        }
+        _ = after(8) { [weak self] in self?.setVisible(false, viewer: viewer) }
+    }
+
     private func resume() {
         guard let central else {
             // The first time, this is where macOS asks for Bluetooth access.
@@ -234,14 +250,6 @@ final class OnePlusBudsService: NSObject, ObservableObject {
         strength = level
         noise.strength = level
         sendNoise()
-    }
-
-    func cycleNoiseMode() {
-        switch noise.mode {
-        case .cancellation: setNoiseMode(.transparency)
-        case .transparency: setNoiseMode(.off)
-        default: setNoiseMode(.cancellation)
-        }
     }
 
     private func sendNoise() {

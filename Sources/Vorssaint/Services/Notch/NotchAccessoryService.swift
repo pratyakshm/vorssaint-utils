@@ -16,6 +16,7 @@ final class NotchAccessoryService: NSObject {
     private var generation = UUID()
     private var pending: [(notice: NotchNotice, device: String, expiresAt: Date)] = []
     private var noticeWork: DispatchWorkItem?
+    private var budsReading: AnyCancellable?
     private override init() { super.init() }
 
     func syncWithPreferences() {
@@ -67,22 +68,51 @@ final class NotchAccessoryService: NSObject {
         subscription = nil
         connectionMonitor.stop()
         noticeWork?.cancel(); noticeWork = nil
+        budsReading = nil
         pending.removeAll()
         SystemMonitor.shared.setNotchAccessoryMonitoring(false)
     }
 
     private func handleConnection(_ event: NotchAccessoryConnectionEvent) {
+        let text = FeatureStrings.notchActivities(L10n.shared.language)
         switch event {
         case let .connected(name, majorClass, minorClass):
-            let text = FeatureStrings.notchActivities(L10n.shared.language)
+            let symbol = NotchAccessorySupport.symbol(name: name, majorClass: majorClass, minorClass: minorClass)
+            if OnePlusBudsProtocol.isBuds(name: name) {
+                showBuds(NotchNotice(event: .accessory, title: text.connected, detail: name, symbol: symbol,
+                                     buds: NotchBudsContent(connected: true)), device: name)
+                followBudsReading()
+                return
+            }
             // The status stays short beside its icon, so the name gets a
             // whole wing to itself before it has to be shortened.
-            self.enqueue(NotchNotice(event: .accessory, title: text.connected, detail: name,
-                symbol: NotchAccessorySupport.symbol(name: name, majorClass: majorClass, minorClass: minorClass)),
+            self.enqueue(NotchNotice(event: .accessory, title: text.connected, detail: name, symbol: symbol),
                          device: name)
         case let .disconnected(name):
-            if let name { pending.removeAll { $0.device == name } }
+            guard let name else { return }
+            pending.removeAll { $0.device == name }
+            guard OnePlusBudsProtocol.isBuds(name: name) else { return }
+            budsReading = nil
+            showBuds(NotchNotice(event: .accessory, title: text.disconnected, detail: name, symbol: "earbuds",
+                                 buds: NotchBudsContent(connected: false)), device: name)
         }
+    }
+
+    /// Shown at once, over the buds' own earlier card: taking them out and
+    /// putting them back must not play through a queue.
+    private func showBuds(_ notice: NotchNotice, device: String) {
+        pending.removeAll { $0.device == device }
+        pending.insert((notice, device, Date().addingTimeInterval(8)), at: 0)
+        noticeWork?.cancel()
+        presentNext()
+    }
+
+    private func followBudsReading() {
+        budsReading = OnePlusBudsService.shared.$batteries
+            .compactMap { [$0.left?.level, $0.right?.level].compactMap { $0 }.min() }
+            .receive(on: DispatchQueue.main)
+            .sink { NotchService.shared.updateBudsNotice(battery: $0) }
+        OnePlusBudsService.shared.readOnConnection()
     }
 
     private func enqueue(_ notice: NotchNotice, device: String) {

@@ -139,8 +139,7 @@ struct FanControlCardContent: View {
     @State private var dragLevel: Int?
     /// The choice the gauge shows while the helper and the fans catch up.
     @State private var chosen: ChosenSpeed? = ChosenSpeed.latest
-    /// The curve editor is a cover over the card, not an inline section.
-    @State private var showCurveCover = false
+    @State private var curveIsOpen = false
 
     var body: some View {
         if notchPresentation {
@@ -630,8 +629,8 @@ struct FanControlCardContent: View {
     // MARK: Popover HUD
 
     /// The gauge is the whole control. Drag it to set a manual speed, tap it
-    /// to hand the fans back to the system; the curve editor opens from the
-    /// button under the grid. The gauge reads live RPM, except right after a
+    /// to hand the fans back to the system; the curve editor opens in place
+    /// under the grid. The gauge reads live RPM, except right after a
     /// choice, when it shows the chosen speed until the fans are near it.
     private var hudBody: some View {
         VStack(alignment: .leading, spacing: DS.Space.heroGap) {
@@ -650,23 +649,16 @@ struct FanControlCardContent: View {
                 hudAction
 
                 if canConfigure {
-                    flatActionButton(strings.customCurveButton, filled: false, enabled: true) {
-                        PanelHaptics.tap()
-                        showCurveCover = true
+                    PanelDisclosure(title: strings.customCurveButton,
+                                    icon: "point.topleft.down.to.point.bottomright.curvepath",
+                                    isOpen: $curveIsOpen) {
+                        curveEditor
                     }
                 }
             }
         }
-        .overlay {
-            if showCurveCover, canConfigure {
-                PanelDetailCover(title: strings.customCurve,
-                                 onClose: { showCurveCover = false }) {
-                    curveCoverContent
-                }
-            }
-        }
         .onChange(of: canConfigure) { _, can in
-            if !can { showCurveCover = false }
+            if !can { curveIsOpen = false }
         }
         .background(alignment: .top) {
             // Drawn clear, not hidden, so it stays in the accessibility tree.
@@ -679,7 +671,7 @@ struct FanControlCardContent: View {
         }
     }
 
-    private var curveCoverContent: some View {
+    private var curveEditor: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
             FanControlCurveEditor(strings: strings,
                                   curves: $curves,
@@ -698,7 +690,7 @@ struct FanControlCardContent: View {
                 if mode != .curve { mode = .curve }
                 applyConfiguration(.curve(curves))
                 show(.curve, level: curveLevel)
-                showCurveCover = false
+                curveIsOpen = false
             }
             HStack(spacing: DS.Space.small) {
                 PanelTag(strings.resumeAfterRestart, color: HUDInk.secondary, lines: 2)
@@ -1009,29 +1001,15 @@ struct FanControlCardContent: View {
     private var metaItems: [PanelMetaItem] {
         let dash = "\u{2014}"
         var items = [
-            PanelMetaItem(label: strings.hudTarget, value: targetValue,
+            PanelMetaItem(icon: "scope", label: strings.hudTarget, value: targetValue,
                           help: compactTargetHelp, dimmed: targetValue == dash),
             temperatureItem(label: strings.hudCPU, help: strings.hottestCPU, source: .hottestCPU),
             temperatureItem(label: strings.hudGPU, help: strings.hottestGPU, source: .hottestGPU)
         ]
-        let readings = fanReadings
-        let maxLabel = strings.hudMax + " " + rpmUnitLabel
-        if readings.count >= 2 {
-            for index in 0..<2 {
-                items.append(PanelMetaItem(icon: "fanblades",
-                                           label: String(format: strings.fanNameFormat, index + 1),
-                                           value: rpmText(readings[index].rpm)))
-            }
-            let maximum = readings.map { $0.maximum }.reduce(0, +) / Double(readings.count)
-            items.append(PanelMetaItem(label: maxLabel, value: rpmText(maximum)))
-        } else if let only = readings.first {
-            if usesFallbackFans {
-                items.append(PanelMetaItem(icon: "fanblades",
-                                           label: String(format: strings.fanNameFormat, 1),
-                                           value: rpmText(only.rpm)))
-            } else {
-                items.append(PanelMetaItem(label: maxLabel, value: rpmText(only.maximum)))
-            }
+        for (index, reading) in fanReadings.prefix(3).enumerated() {
+            items.append(PanelMetaItem(icon: "fanblades",
+                                       label: String(format: strings.fanNameFormat, index + 1),
+                                       value: rpmText(reading.rpm)))
         }
         return items
     }

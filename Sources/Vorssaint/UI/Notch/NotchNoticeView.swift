@@ -63,7 +63,10 @@ struct NotchNoticeView: View {
     }
 
     @ViewBuilder private var leading: some View {
-        if let content = notice.notification {
+        if let buds = notice.buds {
+            BudsModelView(pose: .pair, isLit: buds.connected)
+                .frame(width: 30, height: geometry.stripHeight - 6)
+        } else if let content = notice.notification {
             HStack(spacing: NotchNotificationBannerLayout.spacing) {
                 NotchNotificationAppIcon(app: content.app, size: min(NotchNotificationBannerLayout.iconSize, geometry.stripHeight - 4))
                 Text(content.compactTitle)
@@ -125,7 +128,11 @@ struct NotchNoticeView: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if let content = notice.notification {
+        if let buds = notice.buds {
+            NotchBudsRing(level: buds.battery, isSmall: true)
+                .frame(width: 20, height: 20)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        } else if let content = notice.notification {
             // At the far end, as far from it as the sender is from the other
             // one, with the air that fits it beside the camera.
             Text(content.compactDetail)

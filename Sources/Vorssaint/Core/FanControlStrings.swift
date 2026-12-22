@@ -56,9 +56,7 @@ struct FanControlFeatureStrings {
     let hudTarget: String
     let hudCPU: String
     let hudGPU: String
-    /// Prefix for the maximum fan speed label ("Max" + RPM unit).
-    let hudMax: String
-    /// The button that opens the curve editor.
+    /// The row that opens the curve editor in place.
     let customCurveButton: String
 }
 
@@ -140,8 +138,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Target",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max",
-        customCurveButton: "Custom fan curve…"
+        customCurveButton: "Custom fan curve"
     )
 
     static let nl = FanControlFeatureStrings(
@@ -196,8 +193,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Doel",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max",
-        customCurveButton: "Aangepaste ventilatorcurve…"
+        customCurveButton: "Aangepaste ventilatorcurve"
     )
 
     static let ptBR = FanControlFeatureStrings(
@@ -252,8 +248,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Alvo",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Máx.",
-        customCurveButton: "Curva de ventoinha personalizada…"
+        customCurveButton: "Curva de ventoinha personalizada"
     )
 
     static let tr = FanControlFeatureStrings(
@@ -308,8 +303,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Hedef",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Maks.",
-        customCurveButton: "Özel fan eğrisi…"
+        customCurveButton: "Özel fan eğrisi"
     )
 
     static let ru = FanControlFeatureStrings(
@@ -364,8 +358,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Цель",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Макс.",
-        customCurveButton: "Своя кривая вентиляторов…"
+        customCurveButton: "Своя кривая вентиляторов"
     )
 
     static let es = FanControlFeatureStrings(
@@ -420,8 +413,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Objetivo",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Máx.",
-        customCurveButton: "Curva de ventilador personalizada…"
+        customCurveButton: "Curva de ventilador personalizada"
     )
 
     static let ca = FanControlFeatureStrings(
@@ -476,8 +468,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Objectiu",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Màx.",
-        customCurveButton: "Corba de ventilador personalitzada…"
+        customCurveButton: "Corba de ventilador personalitzada"
     )
 
     static let sk = FanControlFeatureStrings(
@@ -532,8 +523,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Cieľ",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max.",
-        customCurveButton: "Vlastná krivka ventilátora…"
+        customCurveButton: "Vlastná krivka ventilátora"
     )
 
     static let cs = FanControlFeatureStrings(
@@ -588,8 +578,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Cíl",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max.",
-        customCurveButton: "Vlastní křivka ventilátoru…"
+        customCurveButton: "Vlastní křivka ventilátoru"
     )
 
     static let de = FanControlFeatureStrings(
@@ -644,8 +633,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Ziel",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max.",
-        customCurveButton: "Eigene Lüfterkurve…"
+        customCurveButton: "Eigene Lüfterkurve"
     )
 
     static let fr = FanControlFeatureStrings(
@@ -700,8 +688,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Cible",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max",
-        customCurveButton: "Courbe de ventilateur personnalisée…"
+        customCurveButton: "Courbe de ventilateur personnalisée"
     )
 
     static let it = FanControlFeatureStrings(
@@ -756,8 +743,7 @@ extension FanControlFeatureStrings {
         hudTarget: "Obiettivo",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Max",
-        customCurveButton: "Curva ventola personalizzata…"
+        customCurveButton: "Curva ventola personalizzata"
     )
 
     static let ja = FanControlFeatureStrings(
@@ -812,8 +798,7 @@ extension FanControlFeatureStrings {
         hudTarget: "目標",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "最大",
-        customCurveButton: "カスタムファンカーブ…"
+        customCurveButton: "カスタムファンカーブ"
     )
 
     static let ko = FanControlFeatureStrings(
@@ -868,8 +853,7 @@ extension FanControlFeatureStrings {
         hudTarget: "목표",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "최대",
-        customCurveButton: "사용자 지정 팬 곡선…"
+        customCurveButton: "사용자 지정 팬 곡선"
     )
 
     static let zhHans = FanControlFeatureStrings(
@@ -924,8 +908,7 @@ extension FanControlFeatureStrings {
         hudTarget: "目标",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "最大",
-        customCurveButton: "自定义风扇曲线…"
+        customCurveButton: "自定义风扇曲线"
     )
 
     static let zhTW = FanControlFeatureStrings(
@@ -980,8 +963,7 @@ extension FanControlFeatureStrings {
         hudTarget: "目標",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "最大",
-        customCurveButton: "自訂風扇曲線…"
+        customCurveButton: "自訂風扇曲線"
     )
 
     static let zhHK = FanControlFeatureStrings(
@@ -1036,8 +1018,7 @@ extension FanControlFeatureStrings {
         hudTarget: "目標",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "最大",
-        customCurveButton: "自訂風扇曲線…"
+        customCurveButton: "自訂風扇曲線"
     )
     static let uk = FanControlFeatureStrings(
         title: "Керування вентиляторами",
@@ -1091,7 +1072,6 @@ extension FanControlFeatureStrings {
         hudTarget: "Ціль",
         hudCPU: "CPU",
         hudGPU: "GPU",
-        hudMax: "Макс.",
-        customCurveButton: "Власна крива вентиляторів…"
+        customCurveButton: "Власна крива вентиляторів"
     )
 }

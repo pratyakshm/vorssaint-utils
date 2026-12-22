@@ -84,3 +84,20 @@ struct ProcessUsageRow: View {
         .padding(.leading, leadingPadding)
     }
 }
+
+/// Holds a process list at the height of `rowCount` rows whatever it has
+/// loaded so far, so neither the first reading nor a refresh moves the page.
+struct ProcessUsageSlots<Content: View>: View {
+    let rowCount: Int
+    @ViewBuilder var content: () -> Content
+
+    /// One `ProcessUsageRow` with its 14 pt icon, and the gap between two.
+    static var rowHeight: CGFloat { 20 }
+
+    var body: some View {
+        content()
+            .frame(maxWidth: .infinity,
+                   minHeight: CGFloat(rowCount) * (Self.rowHeight + DS.Space.micro) - DS.Space.micro,
+                   alignment: .topLeading)
+    }
+}

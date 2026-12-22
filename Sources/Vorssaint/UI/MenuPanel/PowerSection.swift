@@ -73,14 +73,6 @@ struct PowerSection: View {
                 }
                 appsAndPeripheralsCard(hasPeripherals: hasPeripherals)
             }
-            .overlay {
-                if !notchPresentation, energyAppsExpanded {
-                    PanelDetailCover(title: l10n.s.energyAppsTitle,
-                                     onClose: { energyAppsExpanded = false }) {
-                        EnergyAppsList()
-                    }
-                }
-            }
         }
     }
 
@@ -166,7 +158,8 @@ struct PowerSection: View {
         if hasBattery {
             if pwrTimeRemaining {
                 let remaining = power?.timeRemainingSeconds.flatMap(BatteryTimeSupport.formatted)
-                items.append(PanelMetaItem(label: strings.time,
+                items.append(PanelMetaItem(icon: "clock",
+                                           label: strings.time,
                                            value: remaining ?? dash,
                                            dimmed: remaining == nil))
             }
@@ -185,13 +178,15 @@ struct PowerSection: View {
                                            label: strings.health,
                                            value: health.map { "\(Int($0.rounded()))%" } ?? dash,
                                            valueColor: (health ?? 100) < 80 ? PanelAccent.critical : nil))
-                items.append(PanelMetaItem(label: l10n.s.powerCycles,
+                items.append(PanelMetaItem(icon: "arrow.triangle.2.circlepath",
+                                           label: l10n.s.powerCycles,
                                            value: power?.cycleCount.map { "\($0)" } ?? dash))
             }
         }
         if pwrAdapter {
             let rating = power?.adapterMaxWatts
-            items.append(PanelMetaItem(label: l10n.s.powerAdapter,
+            items.append(PanelMetaItem(icon: "powerplug",
+                                       label: l10n.s.powerAdapter,
                                        value: rating.map(MetricFormat.watts) ?? dash,
                                        dimmed: rating == nil))
         }
@@ -395,7 +390,7 @@ struct PowerSection: View {
                 isSystemExpanded: energyAppsExpanded,
                 // The popover's energy-apps row below is the one toggle for the list.
                 onSystemTap: notchPresentation ? {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    withAnimation(reduceMotion ? nil : .panelReveal) {
                         energyAppsExpanded.toggle()
                     }
                 } : nil,
@@ -423,7 +418,7 @@ struct PowerSection: View {
 
     private func appsAndPeripheralsCard(hasPeripherals: Bool) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
-            EnergyAppsBreakdown(expanded: $energyAppsExpanded, opensDetail: true)
+            EnergyAppsBreakdown(expanded: $energyAppsExpanded)
 
             if hasPeripherals {
                 if notchPresentation {
@@ -862,78 +857,54 @@ struct PowerSection: View {
     }
 }
 
+/// The apps using the most energy, listed in place under their own row.
 private struct EnergyAppsBreakdown: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchPresentation) private var notchPresentation
-    @Environment(\.panelAccent) private var accent
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
     @Binding var expanded: Bool
-    /// In the popover, the breakdown opens as a cover over the section rather
-    /// than growing in place, so the panel height never changes.
-    var opensDetail: Bool = false
     @State private var isHovered = false
     @State private var rows: [ProcessUsage] = []
     @State private var loading = false
     @State private var lastRefresh = Date.distantPast
     @State private var requestID = UUID()
 
-    private var showsInlineRows: Bool {
-        expanded && !(opensDetail && !notchPresentation)
-    }
+    /// The popover shows a fixed handful, so it opens to one height and the
+    /// refreshes that follow never resize it.
+    private var limit: Int { notchPresentation ? 15 : 6 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            Button {
-                PanelHaptics.tap()
-                if opensDetail && !notchPresentation {
-                    expanded = true
-                    return
-                }
-                let toggleExpansion = {
-                    expanded.toggle()
-                }
-                if reduceMotion {
-                    toggleExpansion()
-                } else {
-                    withAnimation(.spring(duration: 0.24, bounce: 0)) {
-                        toggleExpansion()
+        Group {
+            if notchPresentation {
+                VStack(alignment: .leading, spacing: 0) {
+                    Button {
+                        PanelHaptics.tap()
+                        withAnimation(reduceMotion ? nil : .panelReveal) { expanded.toggle() }
+                    } label: {
+                        notchLabel
+                    }
+                    .buttonStyle(TactilePressStyle())
+                    .onHover { isHovered = $0 }
+                    .accessibilityLabel(l10n.s.energyAppsTitle)
+                    PanelReveal(isOpen: expanded) {
+                        list.padding(.top, DS.Space.xSmall)
                     }
                 }
-            } label: {
-                if notchPresentation { notchLabel } else { popoverLabel }
-            }
-            .buttonStyle(TactilePressStyle())
-            .onHover { isHovered = $0 }
-            .accessibilityLabel(l10n.s.energyAppsTitle)
-
-            if showsInlineRows {
-                if rows.isEmpty {
-                    Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, DS.Space.xSmall)
-                } else {
-                    VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                        ForEach(rows) { row in
-                            ProcessUsageRow(row: row,
-                                            value: String(format: "%.1f%%", locale: MetricFormat.locale, row.value),
-                                            iconSize: 14, leadingPadding: 4)
-                        }
-                    }
+            } else {
+                PanelDisclosure(title: l10n.s.energyAppsTitle, icon: "bolt.fill", isOpen: $expanded) {
+                    ProcessUsageSlots(rowCount: limit) { list }
                 }
             }
         }
         .onChange(of: expanded) { _, isExpanded in
-            guard !opensDetail || notchPresentation else { return }
             requestID = UUID()
             if isExpanded {
-                rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
+                rows = ProcessUsageService.shared.cachedTop(.energy, limit: limit) ?? []
                 refresh()
             } else {
-                rows = []
                 loading = false
             }
         }
@@ -951,23 +922,22 @@ private struct EnergyAppsBreakdown: View {
         }
     }
 
-    /// Popover row: the whole visible row is the hit area, no border or fill.
-    private var popoverLabel: some View {
-        HStack(spacing: DS.Space.xSmall) {
-            Image(systemName: "bolt.fill")
-                .font(DS.Font.hudIcon)
-                .foregroundStyle(accent)
-                .frame(width: 12, alignment: .leading)
-            PanelTag(l10n.s.energyAppsTitle, fits: true)
-            Spacer(minLength: DS.Space.small)
-            Image(systemName: "chevron.right")
-                .font(DS.Font.hudIcon)
-                .foregroundStyle(HUDInk.idle)
-                .rotationEffect(.degrees(expanded ? 90 : 0))
+    @ViewBuilder
+    private var list: some View {
+        if rows.isEmpty {
+            Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
+                .font(DS.Font.panelFloor)
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, DS.Space.xSmall)
+        } else {
+            VStack(alignment: .leading, spacing: DS.Space.micro) {
+                ForEach(rows) { row in
+                    ProcessUsageRow(row: row,
+                                    value: String(format: "%.1f%%", locale: MetricFormat.locale, row.value),
+                                    iconSize: 14, leadingPadding: notchPresentation ? 4 : 0)
+                }
+            }
         }
-        .padding(.vertical, DS.Space.xxSmall)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     private var notchLabel: some View {
@@ -1001,51 +971,11 @@ private struct EnergyAppsBreakdown: View {
         loading = true
         let currentRequest = requestID
         let interval = Double(Defaults.sanitizedMonitorInterval(monitorInterval))
+        let limit = limit
         DispatchQueue.global(qos: .utility).async {
-            let result = ProcessUsageService.shared.top(.energy, limit: 15, sampleInterval: interval)
+            let result = ProcessUsageService.shared.top(.energy, limit: limit, sampleInterval: interval)
             DispatchQueue.main.async {
                 guard expanded, requestID == currentRequest else { return }
-                loading = false
-                if !result.isEmpty || rows.isEmpty { rows = result }
-            }
-        }
-    }
-}
-
-/// The energy-app list shown in the popover's detail cover. Same rows as the
-/// inline breakdown, with its own fetch so it loads while open.
-private struct EnergyAppsList: View {
-    @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
-    @State private var rows: [ProcessUsage] = []
-    @State private var loading = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            if rows.isEmpty {
-                Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.tertiary)
-            } else {
-                ForEach(rows) { row in
-                    ProcessUsageRow(row: row,
-                                    value: String(format: "%.1f%%", locale: MetricFormat.locale, row.value),
-                                    iconSize: 14, leadingPadding: 0)
-                }
-            }
-        }
-        .onAppear {
-            rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
-            loading = rows.isEmpty
-            refresh()
-        }
-    }
-
-    private func refresh() {
-        let interval = Double(Defaults.sanitizedMonitorInterval(monitorInterval))
-        DispatchQueue.global(qos: .utility).async {
-            let result = ProcessUsageService.shared.top(.energy, limit: 15, sampleInterval: interval)
-            DispatchQueue.main.async {
                 loading = false
                 if !result.isEmpty || rows.isEmpty { rows = result }
             }
