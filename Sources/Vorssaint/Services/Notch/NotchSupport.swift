@@ -2100,6 +2100,7 @@ enum NotchSupport {
         case .timer: return NotchTimerSupport.isEnabled(in: defaults)
         case .watch: return NotchWatchSupport.isEnabled(in: defaults)
         case .accessory: return NotchAccessorySupport.isEnabled(in: defaults)
+            || NotchAccessorySupport.announcesBuds(in: defaults)
         case .download: return AppFeature.notchDownloads.isAvailable(in: defaults)
             && modules(in: defaults).contains(.downloads)
         case .agents: return AppFeature.notchAgents.isAvailable(in: defaults)
@@ -2187,6 +2188,10 @@ enum NotchSupport {
     /// coarser correction about 1.7 s after its last fine step, so a window
     /// slightly wider than that keeps one ramp together.
     static let volumeRideWindow: TimeInterval = 2
+
+    /// How long an output that was just switched to may still be reporting the
+    /// level it came with.
+    static let outputSettleTime: TimeInterval = 4
 
     /// What an observed change of the system output level means.
     enum VolumeChangeOrigin: Equatable {

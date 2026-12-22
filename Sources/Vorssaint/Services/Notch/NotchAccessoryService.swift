@@ -3,6 +3,7 @@
 
 import AppKit
 import Combine
+import CoreBluetooth
 
 /// The system monitor remains the only battery sampler. Native connection
 /// notifications report an actual connection, independently of missing readings.
@@ -12,6 +13,8 @@ final class NotchAccessoryService: NSObject {
     private let connectionMonitor = NotchAccessoryConnectionMonitor()
     private var batteryState = NotchAccessoryBatteryState()
     private var active = false
+    /// Every accessory is announced, not only the OnePlus buds.
+    private var announcesAll = false
     private var activationTime: TimeInterval = 0
     private var generation = UUID()
     private var pending: [(notice: NotchNotice, device: String, expiresAt: Date)] = []
@@ -20,9 +23,15 @@ final class NotchAccessoryService: NSObject {
     private override init() { super.init() }
 
     func syncWithPreferences() {
-        guard NotchAccessorySupport.isEnabled() else { stop(); return }
+        let all = NotchAccessorySupport.isEnabled()
+        // For the buds alone this must not be what asks for Bluetooth access;
+        // their tab does that.
+        guard all || (NotchAccessorySupport.announcesBuds() && CBManager.authorization == .allowedAlways)
+        else { stop(); return }
+        if active, all != announcesAll { stop() }
         guard !active else { return }
         active = true
+        announcesAll = all
         activationTime = ProcessInfo.processInfo.systemUptime
         generation = UUID()
         let currentGeneration = generation
@@ -31,9 +40,10 @@ final class NotchAccessoryService: NSObject {
         // rebuilt silently after lock/sleep; battery episodes survive both.
         connectionMonitor.start { [weak self] event in
             guard let self, self.active, self.generation == currentGeneration,
-                  NotchAccessorySupport.isEnabled() else { return }
+                  NotchSupport.routes(.accessory) else { return }
             self.handleConnection(event)
         }
+        guard all else { return }
         subscription = SystemMonitor.shared.$snapshot.map(\.peripheralBatterySample)
             .removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] sample in
                 guard let self, self.active, self.generation == currentGeneration,
@@ -84,6 +94,7 @@ final class NotchAccessoryService: NSObject {
                 followBudsReading()
                 return
             }
+            guard NotchAccessorySupport.isEnabled() else { return }
             // The status stays short beside its icon, so the name gets a
             // whole wing to itself before it has to be shortened.
             self.enqueue(NotchNotice(event: .accessory, title: text.connected, detail: name, symbol: symbol),
@@ -124,11 +135,13 @@ final class NotchAccessoryService: NSObject {
     private func presentNext() {
         noticeWork = nil
         pending.removeAll { $0.expiresAt <= Date() }
-        guard active, NotchAccessorySupport.isEnabled(), let first = pending.first else { return }
+        guard active, NotchSupport.routes(.accessory), let first = pending.first else { return }
         let notch = NotchService.shared
-        if !notch.expanded, notch.captureControls == nil, notch.show(first.notice) { pending.removeFirst() }
+        let shown = !notch.expanded && notch.captureControls == nil && notch.show(first.notice)
+        if shown { pending.removeFirst() }
         let work = DispatchWorkItem { [weak self] in self?.presentNext() }
         noticeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + NotchEvent.accessory.duration + 0.1, execute: work)
+        // Refused, it only waits for what is on screen to leave.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (shown ? NotchEvent.accessory.duration + 0.1 : 0.5), execute: work)
     }
 }

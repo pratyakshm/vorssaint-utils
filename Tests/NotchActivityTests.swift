@@ -1081,6 +1081,11 @@ enum NotchActivityTests {
         }
         suite.expect(!NotchTimerSupport.isEnabled(in: defaults) && !NotchCameraSupport.isEnabled(in: defaults)
                && !NotchAccessorySupport.isEnabled(in: defaults), "the feature hub gates the owner of each activity")
+        suite.expect(!NotchSupport.routes(.accessory, in: defaults), "without the extension or the buds tab no accessory shows")
+        defaults.set(true, forKey: DefaultsKey.panelShowBuds)
+        suite.expect(NotchAccessorySupport.announcesBuds(in: defaults) && NotchSupport.routes(.accessory, in: defaults),
+               "the OnePlus Buds tab brings its card without the accessory extension")
+        defaults.removeObject(forKey: DefaultsKey.panelShowBuds)
         for feature in [AppFeature.notchTimer, .cameraPreview, .notchAccessories, .monitorPower] {
             defaults.set(true, forKey: feature.availabilityKey)
         }

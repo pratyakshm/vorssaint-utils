@@ -15,6 +15,10 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-22 14:55 — Island buds card shows without the accessory extension
+
+- **`NotchAccessorySupport.announcesBuds`:** the card follows the OnePlus Buds tab, not the "accessories" island extension, which can be off. A new output's own level no longer raises the volume notice for its first 4 s, so it cannot cover the card.
+
 ### 2026-12-22 14:25 — Merged gauge and inline detail; inks and dock bounce off RenderBox
 
 - **`InstrumentInk.swift`:** same look, but layer shadows (`.shadow`) instead of `ShapeStyle` shadows. Those made every redraw of a number wait for the GPU on the main thread: about 80 ms per tab switch, now 12 to 26 on repeat visits. Do not use `ShapeStyle.shadow` in the panel.

@@ -12,6 +12,13 @@ enum NotchAccessorySupport {
             && defaults.bool(forKey: DefaultsKey.notchAccessoriesEnabled)
     }
 
+    /// The buds' card belongs to the OnePlus Buds tab, so it does not need the
+    /// accessory extension installed. Its switch, when there, still counts.
+    static func announcesBuds(in defaults: UserDefaults = .standard) -> Bool {
+        NotchSupport.isEnabled(in: defaults) && defaults.bool(forKey: DefaultsKey.panelShowBuds)
+            && defaults.bool(forKey: DefaultsKey.notchAccessoriesEnabled)
+    }
+
     static func symbol(for kind: PeripheralBatteryKind, name: String) -> String {
         let kind = kind == .device
             ? PeripheralBatterySupport.kind(product: name, primaryUsagePage: nil, primaryUsage: nil, usagePairs: [])

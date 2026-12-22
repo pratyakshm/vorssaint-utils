@@ -43,6 +43,9 @@ enum NotchVolumeFeedbackTests {
     class State {
         var subscriptions = Set<AnyCancellable>()
         var volumeDeviceUID: String?
+        var volumeDeviceChangedAt: TimeInterval = -.infinity
+        /// As if the new output had been in use for a while.
+        func settleOutput() { volumeDeviceChangedAt = -.infinity }
         var volumeBaseline: Double?
         var muteBaseline: Bool?
         var ownLevelAdjustmentUntil: [NotchEvent: TimeInterval] = [:]
@@ -151,6 +154,13 @@ enum NotchVolumeFeedbackTests {
             drain()
             suite.expect(service.notice == connection && service.presented.isEmpty,
                    "switching output never replaces its connection notice with stored volume or mute")
+            mixer.systemOutputVolume = 0.78
+            drain()
+            mixer.systemOutputVolume = 0.5
+            drain()
+            suite.expect(service.notice == connection && service.presented.isEmpty,
+                   "the levels an output reports as it joins never cover its connection notice")
+            service.settleOutput()
             mixer.systemOutputVolume = 0.8
             mixer.systemOutputMuted = false
             drain()
@@ -164,6 +174,7 @@ enum NotchVolumeFeedbackTests {
             drain()
             suite.expect(service.notice == connection && service.presented.isEmpty,
                    "an output switch at the same level is also silent")
+            service.settleOutput()
             mixer.systemOutputMuted = true
             drain()
             suite.expect(service.notice?.event == .volume && service.notice?.level == 0,
@@ -192,6 +203,7 @@ enum NotchVolumeFeedbackTests {
             service.showCurrentVolume()
             suite.expect(service.notice?.event == .volume && service.notice?.level == 0.4,
                    "an explicit volume key still shows feedback even when the level has not changed")
+            service.settleOutput()
             service.expanded = true
             service.presented.removeAll()
             mixer.systemOutputVolume = 0.6
@@ -443,6 +455,7 @@ enum NotchVolumeFeedbackTests {
         usb.publish(device: "headphones", volume: 0.31, muted: false)
         drain()
         suite.expect(native.presented.isEmpty, "a new device's delayed first reading stays a silent baseline")
+        native.settleOutput()
         usb.systemOutputVolume = 0.31 + step
         drain()
         suite.expect(native.presented.map(\.level) == [0.31 + step],

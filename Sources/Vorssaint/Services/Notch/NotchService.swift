@@ -295,6 +295,8 @@ final class NotchService: ObservableObject {
     private var volumeBaseline: Double?
     private var muteBaseline: Bool?
     private var volumeDeviceUID: String?
+    /// System uptime at the last switch to another output.
+    private var volumeDeviceChangedAt: TimeInterval = -.infinity
     private struct NativeVolumeKey {
         let lifetime: UUID
         let generation: Int
@@ -5238,6 +5240,7 @@ final class NotchService: ObservableObject {
             .handleEvents(receiveOutput: { [weak self] _, _, deviceUID in
                 guard let self, deviceUID != self.volumeDeviceUID else { return }
                 self.volumeDeviceUID = deviceUID
+                self.volumeDeviceChangedAt = ProcessInfo.processInfo.systemUptime
                 self.volumeBaseline = nil
                 self.muteBaseline = nil
                 self.pendingNativeVolumeKey = nil
@@ -5294,6 +5297,9 @@ final class NotchService: ObservableObject {
             return
         }
         guard !ownsLevelAdjustment(.volume) else { return }
+        // A new output brings its own level, and wireless ones report it in
+        // steps for a moment. Nobody turned anything.
+        guard ProcessInfo.processInfo.systemUptime - volumeDeviceChangedAt > NotchSupport.outputSettleTime else { return }
         // A level the output set on its own carries no news: adaptive volume
         // rides the level for as long as the room is noisy, and each step
         // used to reschedule the indicator's dismissal, so it never left the
