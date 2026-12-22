@@ -808,9 +808,9 @@ def main():
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "enum PanelHaptics")
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "struct TactilePressStyle:")
           + "".join(declaration(hud, prefix) for prefix in [
-                "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:", "struct PanelDetailCover<",
-                "private struct GaugeArc:", "private struct GaugePointer:", "private struct GaugeBezel:",
-                "private struct GaugeFace:", "private struct GaugeGlass:", "struct HeroGauge:"]))
+                "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:", "struct PanelDetailCover<"])
+          # The gauge draws itself in layers of its own, so its file goes whole.
+          + (ROOT / "Sources/Vorssaint/UI/MenuPanel/HeroGauge.swift").read_text())
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
           + "\nextension FanControlResumeContract {\ntypealias FanControlService = Service\n"
           + declaration(fan_panel + "/FanControlSection.swift", "struct FanControlCardContent:")

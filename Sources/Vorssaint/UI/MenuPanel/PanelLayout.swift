@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -27,6 +28,11 @@ final class PanelToolbarBridge: ObservableObject {
     var resetAction: (() -> Void)?
 
     private init() {}
+
+    /// Leaves edit mode; publishes nothing when no section is being edited.
+    func stopEditing() {
+        if isEditing { isEditing = false }
+    }
 
     func register(section: PanelSectionID,
                   supportsEditing: Bool,
@@ -273,7 +279,10 @@ enum PanelLayout {
 /// the panel uses this so they all collapse and reorder consistently.
 struct PanelSection<Content: View>: View {
     @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var toolbarBridge = PanelToolbarBridge.shared
+    /// Not observed: the bridge publishes on every tab switch, and each time
+    /// the whole section would be laid out again. Only its edit mode matters.
+    private let toolbarBridge = PanelToolbarBridge.shared
+    @State private var chromeEditing = false
     @Environment(\.panelChromeHostsHeader) private var chromeHostsHeader
     private let id: PanelSectionID
     private let title: String
@@ -322,6 +331,10 @@ struct PanelSection<Content: View>: View {
                 content(effectiveEditing)
             }
         }
+        .onReceive(toolbarBridge.$isEditing.combineLatest(toolbarBridge.$sectionID)) { isEditing, sectionID in
+            let editing = isEditing && sectionID == id
+            if chromeEditing != editing { chromeEditing = editing }
+        }
         .onAppear { syncToolbarRegistration() }
         .onChange(of: editButtonVisible) { _, _ in syncToolbarRegistration() }
         .onChange(of: id) { oldID, _ in
@@ -351,7 +364,7 @@ struct PanelSection<Content: View>: View {
     private var effectiveEditing: Bool {
         supportsEditing && editButtonVisible
             && (usesChromeHeader
-                ? (toolbarBridge.sectionID == id && toolbarBridge.isEditing)
+                ? chromeEditing
                 : editing)
     }
 

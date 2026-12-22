@@ -3106,7 +3106,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(panelShellCode.contains(".panelGlassSurface()")
                    && panelShellCode.contains("panelTopBar(metric: selectedMetric)")
                    && panelShellCode.contains("pageStack")
-                   && panelBodyCode("private var pageStack: some View {").contains("pageView(state)")
+                   && panelBodyCode("private var pageStack: some View {").contains("first: { host(for: currentPage) }")
                    && panelPageCode.contains("section(for: id, collapsible: false)")
                    && panelPageCode.contains("MetricDetailView(kind: kind)")
                    && panelViewSource.contains("embeddedPanel(size: notchSize)\n            } else {\n                navigablePanel\n            }"),

@@ -15,6 +15,15 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-22 13:46 — Popover tab switches without the stall, 198 pt instrument gauge with segmented digits
+
+Done (`./build.sh --dev --optimized` OK; checked with `--panel-snapshot-active`, `--panel-switch-frames` and `--panel-switch-stalls`; tests not run):
+
+- **`HeroGauge.swift` (new, moved out of `HUDComponents.swift`):** 198 pt (was 232), knurled bezel and glass, dark or porcelain face. Seven-segment digits and fourteen-segment Latin letters over a visible unlit skeleton, one width per digit; other scripts fall back to condensed type. Unit is 11 pt. Static art is cached bitmaps; arc, needle and readout are layers, so an idle or sliding dial draws nothing. Public surface unchanged.
+- **`MenuPanelView.swift`:** each tab keeps its own hosting view; a switch attaches it, slides pages as layers and detaches the old one. The popover height runs on a 60 Hz display link instead of a SwiftUI animation, which held the main thread for the rest of the spring. Unvisited tabs are built while the popover is idle. Keyboard focus follows the tab after the move.
+- **`PanelLayout.swift`:** `PanelSection` follows only the edit mode of `PanelToolbarBridge`; `stopEditing()` publishes nothing when nothing is edited.
+- **Dev only:** `--panel-switch-stalls <dir>` logs the longest main run loop pass per tab switch.
+
 ### 2026-12-21 01:09 — Popover feedback pass: single gauge hot spot, stable covers, live RPM, tinted flow
 
 Done (`./build.sh --dev --optimized --install` OK; checked with `--panel-snapshot-active`; tests not run):

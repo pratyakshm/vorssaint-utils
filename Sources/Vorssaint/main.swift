@@ -32,7 +32,8 @@ if CommandLine.arguments.contains("--uninstall") {
 // commands above come first, so `--selftest` beside a probe mode runs the
 // selftest, not the probe.
 let panelProbeModes: [(option: String, mode: PanelSnapshotProbe.Mode)] = [
-    ("--panel-snapshot", .live), ("--panel-snapshot-active", .active), ("--panel-switch-frames", .switchFrames)
+    ("--panel-snapshot", .live), ("--panel-snapshot-active", .active), ("--panel-switch-frames", .switchFrames),
+    ("--panel-switch-stalls", .switchStalls)
 ]
 for (option, mode) in panelProbeModes {
     guard let flag = CommandLine.arguments.firstIndex(of: option) else { continue }
