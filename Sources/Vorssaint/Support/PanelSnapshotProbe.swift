@@ -108,7 +108,7 @@ enum PanelSnapshotPreview {
 /// - `--panel-snapshot-active <dir>`: preview states (Keep Awake off and with
 ///   a 2 h session, Power charging, with Low Power Mode on, and idle, Fan
 ///   Control manual and under macOS control, OnePlus Buds connected) and the
-///   detail cover of each tab.
+///   opened detail of each tab.
 /// - `--panel-switch-frames <dir>`: height log and frames of tab switches.
 /// `--appearance light|dark` beside any of them picks the look (default dark);
 /// light files end in `-light`. Nothing is written to preferences and no
@@ -140,7 +140,7 @@ enum PanelSnapshotProbe {
         var settle: TimeInterval = PanelSnapshotProbe.settleSeconds
         /// Preview state set just before this capture.
         var prepare: (() -> Void)?
-        /// Text of a button pressed before the capture, to show its cover.
+        /// Text of a button pressed before the capture, to open its detail.
         var press: (() -> String)?
     }
 
@@ -166,10 +166,10 @@ enum PanelSnapshotProbe {
     /// the preview has no way back.
     private static let activeTabs: [Tab] = [
         Tab(section: .system, name: "system", settle: systemSettleSeconds),
-        Tab(section: .system, name: "system-cover", press: { L10n.shared.s.cpuLabel }),
+        Tab(section: .system, name: "system-detail", press: { L10n.shared.s.cpuLabel }),
         Tab(section: .keepAwake, name: "keep-awake-off"),
         Tab(section: .keepAwake, name: "keep-awake-session", prepare: { startKeepAwakePreview() }),
-        Tab(section: .keepAwake, name: "keep-awake-cover", press: { L10n.shared.s.keepAwakeOptions }),
+        Tab(section: .keepAwake, name: "keep-awake-detail", press: { L10n.shared.s.keepAwakeOptions }),
         Tab(section: .power, name: "power-charging", prepare: {
             LowPowerModeController.shared.applySnapshotPreview(enabled: false)
         }),
@@ -181,27 +181,29 @@ enum PanelSnapshotProbe {
             LowPowerModeController.shared.applySnapshotPreview(enabled: false)
             PanelSnapshotPreview.powerIdle = true
         }),
-        Tab(section: .power, name: "power-cover", press: { L10n.shared.s.energyAppsTitle }),
+        Tab(section: .power, name: "power-detail", press: { L10n.shared.s.energyAppsTitle }),
         Tab(section: .fanControl, name: "fan-control-manual", prepare: {
             PanelSnapshotPreview.fan = PanelSnapshotPreview.activeFans
         }),
         Tab(section: .fanControl, name: "fan-control-system", prepare: {
             PanelSnapshotPreview.fan = PanelSnapshotPreview.systemFans
         }),
-        Tab(section: .fanControl, name: "fan-control-cover", press: {
+        Tab(section: .fanControl, name: "fan-control-detail", press: {
             FeatureStrings.fanControl(L10n.shared.language).customCurveButton
         }),
         Tab(section: .buds, name: "buds"),
-        Tab(section: .buds, name: "buds-cover", press: { "EQ" })
+        Tab(section: .buds, name: "buds-detail", press: { FeatureStrings.onePlusBuds(L10n.shared.language).equalizer })
     ]
 
-    /// Presses the first button whose spoken label holds `text`.
+    /// Presses the first button whose spoken label holds `text`. Each page has
+    /// a hosting view of its own, which its parent does not list as a child.
     private static func press(_ text: String, in node: AnyObject) -> Bool {
         if node.accessibilityRole?() == .button,
            node.accessibilityLabel?()?.localizedCaseInsensitiveContains(text) == true {
             return node.accessibilityPerformPress?() ?? false
         }
-        return (node.accessibilityChildren?() ?? []).contains { press(text, in: $0 as AnyObject) }
+        if (node.accessibilityChildren?() ?? []).contains(where: { press(text, in: $0 as AnyObject) }) { return true }
+        return (node as? NSView)?.subviews.contains { press(text, in: $0) } ?? false
     }
 
     private static func startKeepAwakePreview() {
