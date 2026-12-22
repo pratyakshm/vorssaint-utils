@@ -115,7 +115,8 @@ struct OnePlusBudsSection: View {
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .panelTooltip(name, charging ? strings.charging : nil)
+        .panelTooltip(name, [FeatureStrings.panelHelp(l10n.language).charge, charging ? strings.charging : nil]
+            .compactMap { $0 }.joined(separator: " "))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue([battery.map { "\($0.level)%" }, charging ? strings.charging : nil]
@@ -156,6 +157,15 @@ struct OnePlusBudsSection: View {
         case .cancellation: return strings.cancellation
         case .off: return hud.off
         case .transparency: return strings.transparency
+        }
+    }
+
+    private func modeHelp(_ mode: OnePlusBudsProtocol.NoiseMode) -> String {
+        let explained = FeatureStrings.panelHelp(l10n.language)
+        switch mode {
+        case .cancellation: return explained.cancellation
+        case .off: return explained.noiseOff
+        case .transparency: return explained.transparency
         }
     }
 
@@ -216,7 +226,7 @@ struct OnePlusBudsSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
-        .help(fullName(mode))
+        .panelTooltip(fullName(mode), modeHelp(mode))
         .accessibilityLabel(fullName(mode))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

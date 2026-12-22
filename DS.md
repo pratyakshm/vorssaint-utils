@@ -15,6 +15,10 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-22 15:00 — Every popover reading explains itself
+
+- **`Core/PanelHelpStrings.swift` (new, 18 languages):** one plain sentence per reading. System columns and cells, Power cells, Fan cells, buds charges and noise modes all use `.panelTooltip`; the title carries the full name or exact value.
+
 ### 2026-12-22 14:51 — Island buds card waits for the charge
 
 - **`NotchAccessoryService`, `OnePlusBudsService.readOnConnection`:** the buds are read as they connect and the card opens once their charge is in, so the ring is there from the start and sweeps up. After 5 s without an answer it opens without the charge.

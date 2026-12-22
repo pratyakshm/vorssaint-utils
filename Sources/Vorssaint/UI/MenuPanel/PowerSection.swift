@@ -148,12 +148,14 @@ struct PowerSection: View {
 
     private func popoverMetaItems(power: PowerReading?, strings: LowPowerStrings) -> [PanelMetaItem] {
         let dash = "\u{2014}"
+        let explained = FeatureStrings.panelHelp(l10n.language)
         let external = power?.externalConnected ?? false
         let hasBattery = power?.hasBattery ?? false
         var items: [PanelMetaItem] = [
             PanelMetaItem(icon: external ? "powerplug.fill" : "battery.100",
                           label: strings.source,
-                          value: (external ? strings.ac : l10n.s.powerBattery).uppercased())
+                          value: (external ? strings.ac : l10n.s.powerBattery).uppercased(),
+                          help: explained.source)
         ]
         if hasBattery {
             if pwrTimeRemaining {
@@ -161,6 +163,7 @@ struct PowerSection: View {
                 items.append(PanelMetaItem(icon: "clock",
                                            label: strings.time,
                                            value: remaining ?? dash,
+                                           help: explained.time,
                                            dimmed: remaining == nil))
             }
             if showTemperature {
@@ -168,7 +171,9 @@ struct PowerSection: View {
                 items.append(PanelMetaItem(icon: "thermometer.medium",
                                            label: strings.temp,
                                            value: monitor.snapshot.batteryTemperature
-                                               .map { MetricFormat.temperature($0, unit: unit) } ?? dash))
+                                               .map { MetricFormat.temperature($0, unit: unit) } ?? dash,
+                                           helpTitle: l10n.s.monitorShowBatteryTemperature,
+                                           help: explained.temperature))
             }
             if pwrHealth {
                 // No service-recommended flag is read; below 80% is the threshold
@@ -177,10 +182,12 @@ struct PowerSection: View {
                 items.append(PanelMetaItem(icon: "heart.fill",
                                            label: strings.health,
                                            value: health.map { "\(Int($0.rounded()))%" } ?? dash,
-                                           valueColor: (health ?? 100) < 80 ? PanelAccent.critical : nil))
+                                           valueColor: (health ?? 100) < 80 ? PanelAccent.critical : nil,
+                                           help: explained.health))
                 items.append(PanelMetaItem(icon: "arrow.triangle.2.circlepath",
                                            label: l10n.s.powerCycles,
-                                           value: power?.cycleCount.map { "\($0)" } ?? dash))
+                                           value: power?.cycleCount.map { "\($0)" } ?? dash,
+                                           help: explained.cycles))
             }
         }
         if pwrAdapter {
@@ -188,6 +195,7 @@ struct PowerSection: View {
             items.append(PanelMetaItem(icon: "powerplug",
                                        label: l10n.s.powerAdapter,
                                        value: rating.map(MetricFormat.watts) ?? dash,
+                                       help: explained.adapter,
                                        dimmed: rating == nil))
         }
         return items

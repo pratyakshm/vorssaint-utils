@@ -466,12 +466,22 @@ struct SystemSection: View {
             hoveredHero = hovering ? kind : (hoveredHero == kind ? nil : hoveredHero)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
-        .help(primary.help ?? label)
+        .panelTooltip(primary.help.map { "\(label) · \($0)" } ?? label, columnHelp(kind))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(isExpanded ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { toggleBreakdown(kind) }
+    }
+
+    private func columnHelp(_ kind: BreakdownKind) -> String? {
+        let explained = FeatureStrings.panelHelp(l10n.language)
+        switch kind {
+        case .cpu: return explained.cpu
+        case .gpu: return explained.gpu
+        case .memory: return explained.memory
+        default: return nil
+        }
     }
 
     /// Temperature leads when it is shown and read; usage drops under it.
@@ -555,25 +565,26 @@ struct SystemSection: View {
         }
         if sysMemory, memoryAvailable {
             let hud = FeatureStrings.systemHUD(l10n.language)
+            let explained = FeatureStrings.panelHelp(l10n.language)
             let dash = "-"
             items.append(PanelMetaItem(label: hud.compressed,
                                        value: snapshot.memoryCompressed.map(hudFormatMemory) ?? dash,
-                                       help: l10n.s.memoryCompressed))
+                                       helpTitle: l10n.s.memoryCompressed, help: explained.compressed))
             items.append(PanelMetaItem(label: hud.cached,
                                        value: snapshot.memoryCached.map(hudFormatMemory) ?? dash,
-                                       help: l10n.s.memoryCachedFiles))
+                                       helpTitle: l10n.s.memoryCachedFiles, help: explained.cached))
             items.append(PanelMetaItem(label: hud.swap,
                                        value: snapshot.memorySwapUsed.map(hudFormatMemory) ?? dash,
-                                       help: l10n.s.memorySwapUsed))
+                                       helpTitle: l10n.s.memorySwapUsed, help: explained.swap))
             // The column shows one memory figure; the grid carries the other.
             if MonitorMemoryMetric.current == .app {
                 items.append(PanelMetaItem(label: l10n.s.memoryMetricUsed,
                                            value: snapshot.memoryUsed.map(hudFormatMemory) ?? dash,
-                                           help: l10n.s.memoryMetricUsed))
+                                           help: explained.used))
             } else {
                 items.append(PanelMetaItem(label: hud.apps,
                                            value: snapshot.memoryAppUsed.map(hudFormatMemory) ?? dash,
-                                           help: l10n.s.memoryMetricApp))
+                                           helpTitle: l10n.s.memoryMetricApp, help: explained.apps))
             }
             let free: UInt64? = {
                 guard let total = snapshot.memoryTotal, let used = snapshot.memoryUsed else { return nil }
@@ -581,12 +592,14 @@ struct SystemSection: View {
             }()
             items.append(PanelMetaItem(label: hud.free,
                                        value: free.map(hudFormatMemory) ?? dash,
-                                       help: snapshot.memoryTotal.map { "\(hud.free) / \(hudFormatMemory($0))" }))
+                                       helpTitle: snapshot.memoryTotal.map { "\(hud.free) / \(hudFormatMemory($0))" },
+                                       help: explained.free))
         }
         if sysUptime {
             items.append(PanelMetaItem(label: l10n.s.monitorItemUptime,
                                        value: Self.uptimeString(),
-                                       help: "\(l10n.s.systemUptime) \(Self.uptimeString())"))
+                                       helpTitle: l10n.s.systemUptime,
+                                       help: FeatureStrings.panelHelp(l10n.language).uptime))
         }
         return items
     }
@@ -595,7 +608,8 @@ struct SystemSection: View {
         PanelMetaItem(icon: "thermometer.medium",
                       label: label,
                       value: celsius.map { MetricFormat.temperature($0, unit: displayTemperatureUnit) } ?? "-",
-                      valueColor: (celsius ?? 0) >= 78 ? PanelAccent.critical : nil)
+                      valueColor: (celsius ?? 0) >= 78 ? PanelAccent.critical : nil,
+                      help: FeatureStrings.panelHelp(l10n.language).sensor)
     }
 
     @ViewBuilder

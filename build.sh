@@ -422,6 +422,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/KeepAwakeHUDStrings.swift
         Sources/Vorssaint/Core/LowPowerStrings.swift
         Sources/Vorssaint/Core/SystemHUDStrings.swift
+        Sources/Vorssaint/Core/PanelHelpStrings.swift
         Sources/Vorssaint/Core/OnePlusBudsStrings.swift
         Sources/Vorssaint/Core/BluetoothSleepStrings.swift
         Sources/Vorssaint/Core/PermissionGuideStrings.swift

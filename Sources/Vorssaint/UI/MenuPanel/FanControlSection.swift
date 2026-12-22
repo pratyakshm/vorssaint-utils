@@ -986,30 +986,32 @@ struct FanControlCardContent: View {
                                  label: label,
                                  value: MetricFormat.temperature(reading.celsius, unit: temperatureUnit),
                                  valueColor: reading.celsius >= 78 ? PanelAccent.critical : nil,
-                                 help: help)
+                                 helpTitle: help, help: FeatureStrings.panelHelp(L10n.shared.language).sensor)
         }
         if source == .hottestGPU, snapshot.gpuPoweredDown == true {
             return PanelMetaItem(icon: "thermometer.medium", label: label, value: strings.gpuIdle,
-                                 help: help, dimmed: true)
+                                 helpTitle: help, help: FeatureStrings.panelHelp(L10n.shared.language).sensor, dimmed: true)
         }
         return PanelMetaItem(icon: "thermometer.medium", label: label, value: "\u{2014}",
-                             help: help, dimmed: true)
+                             helpTitle: help, help: FeatureStrings.panelHelp(L10n.shared.language).sensor, dimmed: true)
     }
 
     /// The status line above already names the running mode and level, so the
     /// grid carries target, temperatures and per-fan speeds only.
     private var metaItems: [PanelMetaItem] {
         let dash = "\u{2014}"
+        let explained = FeatureStrings.panelHelp(L10n.shared.language)
         var items = [
             PanelMetaItem(icon: "scope", label: strings.hudTarget, value: targetValue,
-                          help: compactTargetHelp, dimmed: targetValue == dash),
+                          helpTitle: compactTargetHelp, help: explained.target, dimmed: targetValue == dash),
             temperatureItem(label: strings.hudCPU, help: strings.hottestCPU, source: .hottestCPU),
             temperatureItem(label: strings.hudGPU, help: strings.hottestGPU, source: .hottestGPU)
         ]
         for (index, reading) in fanReadings.prefix(3).enumerated() {
             items.append(PanelMetaItem(icon: "fanblades",
                                        label: String(format: strings.fanNameFormat, index + 1),
-                                       value: rpmText(reading.rpm)))
+                                       value: rpmText(reading.rpm),
+                                       help: explained.fan))
         }
         return items
     }
