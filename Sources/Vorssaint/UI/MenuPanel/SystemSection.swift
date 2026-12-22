@@ -411,8 +411,8 @@ struct SystemSection: View {
         let isExpanded = expanded == kind
         let isHovered = hoveredHero == kind
         let tint = isHigh ? PanelAccent.critical : hudAccent
-        // A faded accent is too weak for small text on the pale popover.
-        let labelTint = isExpanded || isHovered || colorScheme == .light ? hudAccent : hudAccent.opacity(0.8)
+        let labelTint = isExpanded || isHovered ? hudAccent
+            : (colorScheme == .light ? HUDInk.label(hudAccent, for: .light) : hudAccent.opacity(0.8))
         let accessibilityValue = [primary.unit == "%" ? "\(primary.number)%" : "\(primary.number) \(primary.unit)",
                                   primary.secondary]
             .compactMap { $0 }

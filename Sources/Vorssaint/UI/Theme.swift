@@ -329,6 +329,11 @@ enum HUDInk {
     static let primary = adaptive(dark: 0xFFFFFF, light: 0x12161C)
     /// Units and secondary readings.
     static let secondary = adaptive(dark: 0xFFFFFF, 0.6, light: 0x12161C, 0.68)
+    /// Small labels on the pale popover, where the accent marks only what is
+    /// on or open; on the dark one they wear the accent.
+    static func label(_ accent: Color, for scheme: ColorScheme) -> Color {
+        scheme == .light ? Color(.sRGB, red: 0x59 / 255, green: 0x61 / 255, blue: 0x6B / 255) : accent
+    }
     /// Off, idle and empty states.
     static let idle = adaptive(dark: 0xFFFFFF, 0.4, light: 0x12161C, 0.5)
     /// Unlit ticks, tracks and floors.
@@ -361,7 +366,7 @@ enum PanelAccent: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .lime: return HUDInk.adaptive(dark: 0xA3E635, light: 0x4A7F0A)
+        case .lime: return HUDInk.adaptive(dark: 0xA3E635, light: 0x237A12)
         case .amber: return HUDInk.adaptive(dark: 0xFBBF24, light: 0xB45309)
         case .cyan: return HUDInk.adaptive(dark: 0x22D3EE, light: 0x0E7490)
         case .magenta: return HUDInk.adaptive(dark: 0xF472B6, light: 0xBE185D)
@@ -384,7 +389,7 @@ enum PanelAccent: String, CaseIterable, Identifiable {
 /// red at the top. Shared by the Keep Awake length dial and the fan dial.
 enum PanelGaugeRamp {
     private static let dark = [0xA3E635, 0xFBBF24, 0xF87171]
-    private static let light = [0x4A7F0A, 0xB45309, 0xC81E2E]
+    private static let light = [0x237A12, 0xB45309, 0xC81E2E]
 
     static func color(for fraction: Double) -> Color {
         let position = min(1, max(0, fraction)) * 2

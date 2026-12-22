@@ -13,6 +13,7 @@ struct PanelTag: View {
     /// Lets a long translation shrink slightly instead of truncating.
     var fits: Bool = false
     @Environment(\.panelAccent) private var accent
+    @Environment(\.colorScheme) private var colorScheme
 
     init(_ text: String, color: Color? = nil, lines: Int = 1, fits: Bool = false) {
         self.text = text
@@ -25,7 +26,7 @@ struct PanelTag: View {
         Text(text)
             .font(DS.Font.hudLabel)
             .tracking(0.5)
-            .foregroundStyle(color ?? accent)
+            .foregroundStyle(color ?? HUDInk.label(accent, for: colorScheme))
             .textCase(.uppercase)
             .lineLimit(lines)
             .minimumScaleFactor(fits ? 0.85 : 1)
@@ -136,6 +137,7 @@ private struct PanelMetaCell: View {
     let item: PanelMetaItem
     @Environment(\.panelAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
     private static let dimTint = HUDInk.adaptive(dark: 0xFFFFFF, 0.35, light: 0x12161C, 0.5)
@@ -159,7 +161,8 @@ private struct PanelMetaCell: View {
     private var content: some View {
         let dimmed = item.isOn == false || item.dimmed
         // A toggle under the pointer rises out of the panel, on or off.
-        let tint: Color = dimmed ? (isHovered ? HUDInk.secondary : Self.dimTint) : accent
+        let tint: Color = dimmed ? (isHovered ? HUDInk.secondary : Self.dimTint)
+            : HUDInk.label(accent, for: colorScheme)
         let off: InstrumentInk = isHovered ? .raised : .engraved
         let ink: InstrumentInk = item.valueColor.map { .lit($0) }
             ?? (dimmed ? off : (item.isOn == true ? .lit(accent) : .raised))
@@ -167,7 +170,7 @@ private struct PanelMetaCell: View {
             HStack(spacing: DS.Space.xxSmall) {
                 if let icon = item.icon {
                     PanelIconView(icon: icon)
-                        .instrumentInk(dimmed ? off : .lit(accent))
+                        .instrumentInk(dimmed ? off : (item.isOn == true ? .lit(accent) : .mark(accent)))
                         // One slot for every glyph keeps the labels in line.
                         .fixedSize()
                         .frame(minWidth: 16, minHeight: 14, maxHeight: 14, alignment: .leading)
