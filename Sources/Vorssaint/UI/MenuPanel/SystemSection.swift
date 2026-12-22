@@ -431,7 +431,7 @@ struct SystemSection: View {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.micro) {
                     Text(primary.number)
                         .font(DS.Font.hudHero)
-                        .foregroundStyle(isHigh ? PanelAccent.critical : HUDInk.primary)
+                        .instrumentInk(.reading(isHigh ? PanelAccent.critical : nil))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .contentTransition(.numericText())

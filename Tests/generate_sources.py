@@ -807,7 +807,8 @@ def main():
           + "        set { self[NotchPresentationKey.self] = newValue }\n    }\n}\n"
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "enum PanelHaptics")
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "struct TactilePressStyle:")
-          + "".join((ROOT / fan_panel / name).read_text() for name in ["PanelDisclosure.swift", "PanelTooltip.swift"])
+          + "".join((ROOT / fan_panel / name).read_text() for name in ["PanelDisclosure.swift", "PanelTooltip.swift",
+                                                                          "InstrumentInk.swift"])
           + "".join(declaration(hud, prefix) for prefix in [
                 "struct PanelTag:", "enum PanelIcon:", "struct PanelIconView:", "private struct ClosingLidShape:",
                 "struct PanelMetaItem:", "struct PanelMetaGrid:", "private struct PanelMetaCell:",

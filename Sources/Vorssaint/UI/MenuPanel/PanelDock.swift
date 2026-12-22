@@ -155,7 +155,6 @@ private struct PanelDockGlyph: View {
 
     @Environment(\.panelAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @State private var activations = 0
 
     /// Drawn at its largest size and scaled down, so it is sharp when swollen.
@@ -163,13 +162,19 @@ private struct PanelDockGlyph: View {
 
     var body: some View {
         let grown = reduceMotion ? 0 : swell
-        Image(systemName: symbol)
-            .font(DS.Font.dockIcon)
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(isActive ? accent : HUDInk.primary.opacity(0.44 + 0.5 * swell))
+        ZStack {
+            if isActive {
+                // The chosen glyph is a lamp: it gives off light rather than
+                // sitting on a plate.
+                glyph.instrumentInk(.lit(accent))
+            } else {
+                // The others are cut into the bar and rise toward the pointer.
+                // Both are drawn once; only their opacity follows it.
+                glyph.instrumentInk(.engraved).opacity(1 - swell)
+                glyph.instrumentInk(.raised).opacity(swell)
+            }
+        }
             .symbolEffect(.bounce.down, options: .speed(1.7), value: activations)
-            // The chosen glyph gives off light rather than sitting on a plate.
-            .shadow(color: accent.opacity(isActive ? (colorScheme == .dark ? 0.6 : 0.3) : 0), radius: 6)
             .overlay(alignment: .topTrailing) {
                 if let beacon {
                     TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
@@ -182,6 +187,14 @@ private struct PanelDockGlyph: View {
             .onChange(of: isActive) { _, active in
                 if active, !reduceMotion { activations += 1 }
             }
+    }
+}
+
+private extension PanelDockGlyph {
+    var glyph: some View {
+        Image(systemName: symbol)
+            .font(DS.Font.dockIcon)
+            .symbolRenderingMode(.monochrome)
     }
 }
 

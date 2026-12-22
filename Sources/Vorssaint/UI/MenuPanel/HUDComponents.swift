@@ -158,16 +158,16 @@ private struct PanelMetaCell: View {
 
     private var content: some View {
         let dimmed = item.isOn == false || item.dimmed
-        // A toggle under the pointer lights up a step, on or off.
-        let resting = isHovered ? HUDInk.secondary : Self.dimTint
-        let tint: Color = dimmed ? resting : accent
-        let valueTint: Color = item.valueColor
-            ?? (dimmed ? resting : (item.isOn == true ? accent : HUDInk.primary))
+        // A toggle under the pointer rises out of the panel, on or off.
+        let tint: Color = dimmed ? (isHovered ? HUDInk.secondary : Self.dimTint) : accent
+        let off: InstrumentInk = isHovered ? .raised : .engraved
+        let ink: InstrumentInk = item.valueColor.map { .lit($0) }
+            ?? (dimmed ? off : (item.isOn == true ? .lit(accent) : .raised))
         return VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
             HStack(spacing: DS.Space.xxSmall) {
                 if let icon = item.icon {
                     PanelIconView(icon: icon)
-                        .foregroundStyle(tint)
+                        .instrumentInk(dimmed ? off : .lit(accent))
                         // One slot for every glyph keeps the labels in line.
                         .fixedSize()
                         .frame(minWidth: 16, minHeight: 14, maxHeight: 14, alignment: .leading)
@@ -184,7 +184,7 @@ private struct PanelMetaCell: View {
             Text(item.value)
                 .font(item.value == "∞" ? DS.Font.hudInfinity : DS.Font.hudMetaValue)
                 .frame(height: 27)
-                .foregroundStyle(valueTint)
+                .instrumentInk(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

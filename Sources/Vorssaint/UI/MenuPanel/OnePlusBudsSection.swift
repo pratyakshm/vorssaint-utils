@@ -92,11 +92,11 @@ struct OnePlusBudsSection: View {
     private func charge(_ name: String, _ battery: OnePlusBudsProtocol.Battery?) -> some View {
         let charging = battery?.charging == true
         let low = battery.map { isLow($0.level) } ?? false
-        let ink = battery == nil ? HUDInk.idle : (low ? PanelAccent.critical : HUDInk.primary)
+        let ink: InstrumentInk = battery == nil ? .engraved : .reading(low ? PanelAccent.critical : nil)
         return HStack(alignment: .firstTextBaseline, spacing: 1) {
             Text(battery.map { "\($0.level)" } ?? "\u{2014}")
                 .font(DS.Font.hudMetaValue)
-                .foregroundStyle(ink)
+                .instrumentInk(ink)
                 .contentTransition(.numericText())
             if battery != nil {
                 Text("%")

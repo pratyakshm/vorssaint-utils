@@ -85,7 +85,7 @@ struct PanelDisclosure<Accessory: View, Content: View>: View {
                     if let icon {
                         Image(systemName: icon)
                             .font(DS.Font.hudGlyph)
-                            .foregroundStyle(accent)
+                            .instrumentInk(.lit(accent))
                             .frame(width: 16, alignment: .leading)
                             .accessibilityHidden(true)
                     }

@@ -800,7 +800,7 @@ struct PowerFlowDiagram: View {
 
             Text(value)
                 .font(DS.Font.hudFlowValue)
-                .foregroundStyle(flowing ? HUDInk.primary : HUDInk.idle)
+                .instrumentInk(flowing ? .raised : .engraved)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
