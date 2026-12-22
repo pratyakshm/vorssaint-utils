@@ -83,6 +83,9 @@ final class OnePlusBudsService: NSObject, ObservableObject {
     private var viewers: Set<UUID> = []
     private var visible: Bool { !viewers.isEmpty }
     private var openingDevice = false
+    /// Takes the first charge the buds report after joining this Mac, never
+    /// one kept from an earlier session.
+    private var onFirstCharge: ((Int) -> Void)?
     private var replyTimer: DispatchWorkItem?
     private var connectTimer: DispatchWorkItem?
     private var releaseTimer: DispatchWorkItem?
@@ -133,21 +136,31 @@ final class OnePlusBudsService: NSObject, ObservableObject {
         }
     }
 
-    /// Reads the buds as they join this Mac, for the island's card. Their
-    /// settings service shows up a moment after the audio one, so opening it
-    /// is tried a few times. Never prompts for Bluetooth access.
-    func readOnConnection() {
-        guard !isPreview, CBManager.authorization == .allowedAlways else { return }
+    /// Reads the buds as they join this Mac, for the island's card, and hands
+    /// over the charge of the bud that runs out first. Their settings service
+    /// shows up a moment after the audio one, so this keeps asking for a
+    /// while. False, and no prompt, without Bluetooth access.
+    func readOnConnection(onCharge: @escaping (Int) -> Void) -> Bool {
+        guard !isPreview, CBManager.authorization == .allowedAlways else { return false }
+        onFirstCharge = onCharge
         let viewer = UUID()
         setVisible(true, viewer: viewer)
-        for delay in [0.8, 1.6, 2.6] {
+        for delay in [0.3, 0.7, 1.2, 1.8, 2.5, 3.3, 4.2, 5.2] {
             _ = after(delay) { [weak self] in
-                guard let self, self.visible, self.phase == .notConnected || self.phase == .idle else { return }
-                self.openSession()
+                guard let self, self.visible, self.onFirstCharge != nil else { return }
+                if self.sawHello {
+                    self.refresh()
+                } else if self.phase == .notConnected || self.phase == .idle {
+                    self.openSession()
+                }
             }
         }
         _ = after(8) { [weak self] in self?.setVisible(false, viewer: viewer) }
+        return true
     }
+
+    /// The buds left again before they answered.
+    func stopReadingOnConnection() { onFirstCharge = nil }
 
     private func resume() {
         guard let central else {
@@ -355,7 +368,12 @@ final class OnePlusBudsService: NSObject, ObservableObject {
     private func settle(_ request: Request, body: [UInt8]?) {
         switch request {
         case .battery:
-            if let reading = body.flatMap(Codec.batteries), reading != batteries { batteries = reading }
+            guard let reading = body.flatMap(Codec.batteries) else { return }
+            if reading != batteries { batteries = reading }
+            if let onFirstCharge, let level = [reading.left?.level, reading.right?.level].compactMap({ $0 }).min() {
+                self.onFirstCharge = nil
+                onFirstCharge(level)
+            }
         case .noise:
             if let state = body.flatMap(Codec.noiseState) {
                 confirm(state)

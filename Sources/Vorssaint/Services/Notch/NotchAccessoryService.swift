@@ -19,7 +19,9 @@ final class NotchAccessoryService: NSObject {
     private var generation = UUID()
     private var pending: [(notice: NotchNotice, device: String, expiresAt: Date)] = []
     private var noticeWork: DispatchWorkItem?
-    private var budsReading: AnyCancellable?
+    /// The buds' card waiting for their charge, shown without it when due.
+    private var budsWait: DispatchWorkItem?
+    private static let budsPatience: TimeInterval = 5
     private override init() { super.init() }
 
     func syncWithPreferences() {
@@ -78,7 +80,7 @@ final class NotchAccessoryService: NSObject {
         subscription = nil
         connectionMonitor.stop()
         noticeWork?.cancel(); noticeWork = nil
-        budsReading = nil
+        stopWaitingForBuds()
         pending.removeAll()
         SystemMonitor.shared.setNotchAccessoryMonitoring(false)
     }
@@ -89,9 +91,8 @@ final class NotchAccessoryService: NSObject {
         case let .connected(name, majorClass, minorClass):
             let symbol = NotchAccessorySupport.symbol(name: name, majorClass: majorClass, minorClass: minorClass)
             if OnePlusBudsProtocol.isBuds(name: name) {
-                showBuds(NotchNotice(event: .accessory, title: text.connected, detail: name, symbol: symbol,
-                                     buds: NotchBudsContent(connected: true)), device: name)
-                followBudsReading()
+                showBudsWithCharge(NotchNotice(event: .accessory, title: text.connected, detail: name, symbol: symbol,
+                                               buds: NotchBudsContent(connected: true)), device: name)
                 return
             }
             guard NotchAccessorySupport.isEnabled() else { return }
@@ -103,7 +104,7 @@ final class NotchAccessoryService: NSObject {
             guard let name else { return }
             pending.removeAll { $0.device == name }
             guard OnePlusBudsProtocol.isBuds(name: name) else { return }
-            budsReading = nil
+            stopWaitingForBuds()
             showBuds(NotchNotice(event: .accessory, title: text.disconnected, detail: name, symbol: "earbuds",
                                  buds: NotchBudsContent(connected: false)), device: name)
         }
@@ -118,12 +119,35 @@ final class NotchAccessoryService: NSObject {
         presentNext()
     }
 
-    private func followBudsReading() {
-        budsReading = OnePlusBudsService.shared.$batteries
-            .compactMap { [$0.left?.level, $0.right?.level].compactMap { $0 }.min() }
-            .receive(on: DispatchQueue.main)
-            .sink { NotchService.shared.updateBudsNotice(battery: $0) }
-        OnePlusBudsService.shared.readOnConnection()
+    /// The card waits for the buds' charge, so it opens complete. Buds that do
+    /// not answer in time get it without, and a later answer still joins it.
+    private func showBudsWithCharge(_ notice: NotchNotice, device: String) {
+        stopWaitingForBuds()
+        let wait = DispatchWorkItem { [weak self] in
+            self?.budsWait = nil
+            self?.showBuds(notice, device: device)
+        }
+        let asked = OnePlusBudsService.shared.readOnConnection { [weak self] level in
+            guard let self, self.budsWait != nil else {
+                NotchService.shared.updateBudsNotice(battery: level)
+                return
+            }
+            self.budsWait?.cancel()
+            self.budsWait = nil
+            var complete = notice
+            complete.buds?.battery = level
+            self.showBuds(complete, device: device)
+        }
+        guard asked else { showBuds(notice, device: device); return }
+        budsWait = wait
+        BudsModelView.warmUp()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.budsPatience, execute: wait)
+    }
+
+    private func stopWaitingForBuds() {
+        budsWait?.cancel()
+        budsWait = nil
+        OnePlusBudsService.shared.stopReadingOnConnection()
     }
 
     private func enqueue(_ notice: NotchNotice, device: String) {

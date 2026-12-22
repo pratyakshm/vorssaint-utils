@@ -15,7 +15,11 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
-### 2026-12-22 14:55 — Island buds card shows without the accessory extension
+### 2026-12-22 14:51 — Island buds card waits for the charge
+
+- **`NotchAccessoryService`, `OnePlusBudsService.readOnConnection`:** the buds are read as they connect and the card opens once their charge is in, so the ring is there from the start and sweeps up. After 5 s without an answer it opens without the charge.
+
+### 2026-12-22 14:49 — Island buds card shows without the accessory extension
 
 - **`NotchAccessorySupport.announcesBuds`:** the card follows the OnePlus Buds tab, not the "accessories" island extension, which can be off. A new output's own level no longer raises the volume notice for its first 4 s, so it cannot cover the card.
 

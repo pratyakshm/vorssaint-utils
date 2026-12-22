@@ -2616,8 +2616,8 @@ final class NotchService: ObservableObject {
         return true
     }
 
-    /// The buds answer a moment after they connect. Their charge joins the card
-    /// already on screen, which then stays long enough to be read.
+    /// Buds that answered too late for their card: the charge joins it on
+    /// screen, and it then stays long enough to be read.
     func updateBudsNotice(battery: Int) {
         guard let shown = notice?.buds, shown.connected, shown.battery != battery else { return }
         notice?.buds?.battery = battery

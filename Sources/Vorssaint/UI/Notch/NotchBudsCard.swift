@@ -38,13 +38,14 @@ struct NotchBudsCard: View {
     }
 }
 
-/// The charge as an arc with its number inside. Until the buds report it only
-/// the track shows, and the arc then sweeps up to it.
+/// The charge as an arc with its number inside. On the card the arc sweeps up
+/// to it; without a reading only the track shows.
 struct NotchBudsRing: View {
     let level: Int?
     /// Beside the camera there is room for the arc alone.
     var isSmall = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isFilled = false
 
     var body: some View {
         let isLow = (level ?? 100) < 20
@@ -54,7 +55,7 @@ struct NotchBudsRing: View {
             Circle()
                 .stroke(tint.opacity(0.24), lineWidth: line)
             Circle()
-                .trim(from: 0, to: CGFloat(level ?? 0) / 100)
+                .trim(from: 0, to: isFilled || isSmall ? CGFloat(level ?? 0) / 100 : 0)
                 .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .opacity(level == nil ? 0 : 1)
@@ -68,5 +69,8 @@ struct NotchBudsRing: View {
         }
         .padding(line / 2)
         .animation(reduceMotion ? nil : .spring(duration: 0.8, bounce: 0.1), value: level)
+        // Once the island has opened far enough to show it.
+        .animation(reduceMotion ? nil : .spring(duration: 0.9, bounce: 0.1).delay(0.2), value: isFilled)
+        .onAppear { isFilled = true }
     }
 }
