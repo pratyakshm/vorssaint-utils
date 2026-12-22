@@ -258,14 +258,17 @@ struct HUDSparkline: View {
     /// Newest samples kept on screen.
     var window: Int = 48
 
+    @Environment(\.colorScheme) private var colorScheme
+
     static let minimumSamples = 3
 
     var body: some View {
         let samples = Array(values.suffix(window)).filter(\.isFinite)
+        let onPale = colorScheme == .light
         if samples.count >= Self.minimumSamples {
             Canvas { context, size in
                 Self.draw(samples, color: self.color, maxValue: self.maxValue, minimumSpan: self.minimumSpan,
-                          in: &context, size: size)
+                          onPale: onPale, in: &context, size: size)
             }
             .mask {
                 LinearGradient(stops: [.init(color: .clear, location: 0),
@@ -283,6 +286,7 @@ struct HUDSparkline: View {
                              color: Color,
                              maxValue: Double?,
                              minimumSpan: Double,
+                             onPale: Bool,
                              in context: inout GraphicsContext,
                              size: CGSize) {
         guard let low = samples.min(), let high = samples.max(), size.width > 12 else { return }
@@ -312,28 +316,33 @@ struct HUDSparkline: View {
         area.addLine(to: CGPoint(x: points[last].x, y: bottom))
         area.addLine(to: CGPoint(x: points[0].x, y: bottom))
         area.closeSubpath()
-        context.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.32), color.opacity(0)]),
+        context.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(onPale ? 0.26 : 0.32), color.opacity(0)]),
                                                  startPoint: CGPoint(x: 0, y: top),
                                                  endPoint: CGPoint(x: 0, y: bottom)))
 
         var floorLine = Path()
         floorLine.move(to: CGPoint(x: 0, y: bottom + 0.75))
         floorLine.addLine(to: CGPoint(x: right, y: bottom + 0.75))
-        context.stroke(floorLine, with: .color(Color.white.opacity(0.1)),
+        context.stroke(floorLine, with: .color(floorInk),
                        style: StrokeStyle(lineWidth: 0.75, dash: [1, 3]))
 
         context.stroke(curve, with: .color(color),
-                       style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                       style: StrokeStyle(lineWidth: onPale ? 1.75 : 1.5, lineCap: .round, lineJoin: .round))
 
+        // On a pale panel light cannot glow, so the head is a larger solid dot
+        // in a soft tinted shadow instead of a small spark in a bright halo.
         let head = points[last]
         context.fill(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)),
-                     with: .radialGradient(Gradient(colors: [color.opacity(0.6), color.opacity(0)]),
+                     with: .radialGradient(Gradient(colors: [color.opacity(onPale ? 0.42 : 0.6), color.opacity(0)]),
                                            center: head, startRadius: 0, endRadius: 6))
-        context.fill(Path(ellipseIn: CGRect(x: head.x - 2, y: head.y - 2, width: 4, height: 4)),
+        let dot: CGFloat = onPale ? 2.75 : 2
+        context.fill(Path(ellipseIn: CGRect(x: head.x - dot, y: head.y - dot, width: dot * 2, height: dot * 2)),
                      with: .color(color))
         context.fill(Path(ellipseIn: CGRect(x: head.x - 0.9, y: head.y - 0.9, width: 1.8, height: 1.8)),
                      with: .color(Color.white.opacity(0.9)))
     }
+
+    private static let floorInk = HUDInk.adaptive(dark: 0xFFFFFF, 0.1, light: 0x12161C, 0.22)
 
     /// Catmull-Rom spline through every sample as cubic Béziers, with control
     /// points held inside the plot so the curve never overshoots the floor.

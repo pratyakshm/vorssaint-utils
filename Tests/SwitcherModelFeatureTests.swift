@@ -3099,9 +3099,18 @@ enum SwitcherModelFeatureTests {
             stripCommentLines((panelViewSource.components(separatedBy: header).last ?? "")
                 .components(separatedBy: "\n    }").first ?? "")
         }
-        suite.expect(panelBodyCode("private var navigablePanel: some View {").contains(".panelGlassSurface()")
-                   && panelBodyCode("private var metricPanel: some View {").contains(".panelGlassSurface()"),
-               "both the navigable panel and the metric panel wear that surface")
+        // Tabs and metric pages share one shell. The popover has no other
+        // branch, and both kinds of page are drawn inside that shell.
+        let panelShellCode = panelBodyCode("private var navigablePanel: some View {")
+        let panelPageCode = panelBodyCode("private func pageContent(_ page: PanelPage) -> AnyView {")
+        suite.expect(panelShellCode.contains(".panelGlassSurface()")
+                   && panelShellCode.contains("panelTopBar(metric: selectedMetric)")
+                   && panelShellCode.contains("pageStack")
+                   && panelBodyCode("private var pageStack: some View {").contains("pageView(state)")
+                   && panelPageCode.contains("section(for: id, collapsible: false)")
+                   && panelPageCode.contains("MetricDetailView(kind: kind)")
+                   && panelViewSource.contains("embeddedPanel(size: notchSize)\n            } else {\n                navigablePanel\n            }"),
+               "both the navigable panel and the metric pages wear that surface")
 
         // The popover window is the panel plus 13 pt for the arrow and 13 pt
         // below it. A window taller than the usable height opens beside the

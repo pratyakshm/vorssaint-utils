@@ -31,7 +31,7 @@ struct DiskSection: View {
                 if disks.isEmpty {
                     Text(l10n.s.diskNoDisks)
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                 } else {
                     diskSelector
                     if let selected = selectedDisk {
@@ -143,7 +143,7 @@ struct DiskSection: View {
         VStack(alignment: .leading, spacing: DS.Space.xSmall) {
             Text(l10n.s.diskSelect)
                 .font(DS.Font.panelFloorEmphasis)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.panelTertiary)
             LazyVGrid(columns: diskSelectorColumns, alignment: .leading, spacing: DS.Space.xSmall) {
                 ForEach(disks) { disk in
                     diskSelectorButton(for: disk)
@@ -232,7 +232,7 @@ struct DiskSection: View {
                     }
                     .font(DS.Font.panelFloor)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.panelTertiary)
                 }
             }
         }
@@ -264,7 +264,7 @@ struct DiskSection: View {
                 HStack(spacing: DS.Space.xSmall) {
                     Text(l10n.s.networkThisSession)
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                     Spacer()
                     Text("↓ \(MetricFormat.diskBytes(disk.totalReadBytes ?? 0))  ↑ \(MetricFormat.diskBytes(disk.totalWrittenBytes ?? 0))")
                         .font(DS.Font.panelFloorEmphasis)
@@ -325,7 +325,7 @@ struct DiskSection: View {
                     } else {
                         Text(l10n.s.diskSMARTUnavailable)
                             .font(DS.Font.panelFloor)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.panelTertiary)
                     }
                 }
             }
@@ -497,7 +497,7 @@ struct DiskSection: View {
         HStack(spacing: DS.Space.xSmall) {
             Text(title)
                 .font(DS.Font.panelFloorEmphasis)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.panelTertiary)
             Spacer(minLength: 0)
             if editing {
                 PanelInlineHideButton(isVisible: visible)

@@ -797,6 +797,7 @@ def main():
           + declaration(theme, "enum HUDInk {")
           + declaration(theme, "enum PanelAccent:")
           + declaration(theme, "enum PanelGaugeRamp {")
+          + declaration(theme, "enum PanelSurface {")
           + declaration(theme, "private struct PanelAccentKey:")
           + declaration(theme, "private struct NotchPresentationKey:")
           + "extension EnvironmentValues {\n"
@@ -807,7 +808,7 @@ def main():
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "enum PanelHaptics")
           + declaration("Sources/Vorssaint/UI/MenuPanel/PanelGraphics.swift", "struct TactilePressStyle:")
           + "".join(declaration(hud, prefix) for prefix in [
-                "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:",
+                "struct PanelTag:", "struct PanelMetaItem:", "struct PanelMetaGrid:", "struct PanelDetailCover<",
                 "private struct GaugeArc:", "private struct GaugePointer:", "private struct GaugeBezel:",
                 "private struct GaugeFace:", "private struct GaugeGlass:", "struct HeroGauge:"]))
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
@@ -822,6 +823,8 @@ def main():
           + "extension FanControlResumeContract {\n"
           + declaration("Sources/Vorssaint/Services/FanControl/FanControlXPC.swift", "enum FanControlIPC {")
           + "final class Service: Fixture {\n"
+          + declaration(fan_control, "    private enum PendingApply {").replace("private enum", "enum", 1)
+          + "    var pendingApply: PendingApply?\n"
           + declaration(fan_control, "    func applyConfiguration(_ configuration:")
           .replace("applyConfiguration(configuration, resuming:", "sendConfiguration(configuration, resuming:", 1)
           + declaration(fan_control, "    private func applyConfiguration(_ configuration:")
@@ -853,7 +856,7 @@ def main():
                         "    static func restoreBeforeTerminationIfNeeded()", "    private func restoreBeforeTermination()",
                         "    private func restoreOwnedBeforeExit()",
                         "    private func restoreThenUnregister()", "    private func checkUnregisterStatus(",
-                        "    private func prepareForUnregister(",
+                        "    private func prepareForUnregister(", "    private func drainPendingApply(",
                         "    private func finishUnregisterCheck(",
                         "    private func cancelUnregisterCheck(", "    private func releaseUnregisterConnection(",
                         "    private func finishSystemHandoff()", "    private func startTimerIfNeeded()",
@@ -2790,6 +2793,8 @@ def main():
           + declaration(view, "    private func isActive(_ item: QuickLauncherItem)")
           + "func display(_ item: QuickLauncherItem) -> (String, Bool) { (icon(for: item), isActive(item)) }\n}\n}\n"
           + "extension QuickLauncherContract.State {\n" + declaration(mute_source, "    var controlSymbol:") + "}\n")
+    write("OnePlusBudsProtocol.swift",
+          (ROOT / "Sources/Vorssaint/Services/OnePlusBuds/OnePlusBudsProtocol.swift").read_text())
     # The panel's tabs and the rows they hold, as shipped. PanelOrderItem is
     # declared once, in QuickLauncherBodies.swift above.
     menu_panel = "Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift"

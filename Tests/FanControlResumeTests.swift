@@ -237,6 +237,10 @@ enum FanControlResumeContract {
         }
         var storedResume: String? { defaults.string(forKey: DefaultsKey.fanControlResumeConfiguration) }
 
+        checkChosenSpeed(suite)
+        reset(stored: nil)
+        checkQueuedChoices(suite)
+
         reset(resume: false, recovery: true)
         Service.recoverIfNeeded()
         suite.expect(service.applied.isEmpty && service.proxy.restores == 0 && service.proxy.ownedRestores == 0,
@@ -840,6 +844,82 @@ enum FanControlResumeContract {
         reset()
     }
 
+    /// The gauge shows a choice at once and hands over to live RPM only near it.
+    private static func checkChosenSpeed(_ suite: TestSuite) {
+        typealias Choice = FanControlCardContent.ChosenSpeed
+        func snapshot(rpm: Double, cooling: Bool = true) -> FanControlSnapshot {
+            var snapshot = FanControlSnapshot.empty
+            snapshot.fans = [.init(index: 0, actualRPM: rpm, minimumRPM: 1_000, maximumRPM: 6_000,
+                                   targetRPM: cooling ? 5_000 : 0, isManuallyControlled: cooling)]
+            snapshot.isCooling = cooling
+            snapshot.coolingLevel = cooling ? 80 : nil
+            return snapshot
+        }
+        let idle = snapshot(rpm: 1_500, cooling: false)
+        func choice(_ mode: FanControlMode = .manual) -> Choice {
+            Choice(mode: mode, level: 80, rpm: mode == .system ? nil : 5_000, now: 0)
+        }
+        let reached = choice()
+        suite.expect(reached.isShown(over: idle, isWorking: false, failed: false, now: 0)
+                        && reached.isShown(over: idle, isWorking: true, failed: false, now: 5)
+                        && reached.isShown(over: snapshot(rpm: 1_500), isWorking: false, failed: false, now: 6)
+                        && reached.isShown(over: snapshot(rpm: 4_600), isWorking: false, failed: false, now: 12),
+                     "a chosen speed stays on the gauge through the apply and the spin-up")
+        suite.expect(!reached.isShown(over: snapshot(rpm: 4_750), isWorking: false, failed: false, now: 13)
+                        && !reached.isShown(over: snapshot(rpm: 4_000), isWorking: false, failed: false, now: 14),
+                     "live RPM takes over near the target and the old choice never returns")
+        let slow = choice()
+        _ = slow.isShown(over: idle, isWorking: true, failed: false, now: 1)
+        suite.expect(slow.isShown(over: snapshot(rpm: 1_500), isWorking: false, failed: false, now: 5)
+                        && slow.isShown(over: snapshot(rpm: 1_500), isWorking: false, failed: false, now: 19)
+                        && !slow.isShown(over: snapshot(rpm: 1_500), isWorking: false, failed: false, now: 20),
+                     "fans that never get close hand over after the spin-up limit")
+        let failed = choice(), refused = choice(), system = choice(.system)
+        for one in [failed, refused, system] { _ = one.isShown(over: idle, isWorking: true, failed: false, now: 1) }
+        suite.expect(!failed.isShown(over: idle, isWorking: true, failed: true, now: 2)
+                        && !refused.isShown(over: idle, isWorking: false, failed: false, now: 2)
+                        && !system.isShown(over: idle, isWorking: false, failed: false, now: 2),
+                     "a failure, a refusal or a finished return to System shows the true state")
+    }
+
+    /// Choices made while the helper is busy: the last one wins.
+    private static func checkQueuedChoices(_ suite: TestSuite) {
+        let service = Service()
+        service.connection = Invalidating()
+        var cooling = FanControlSnapshot.empty
+        cooling.isCooling = true
+        service.statusResponse = .success(cooling, supportsOwnedRestore: true)
+        service.proxy.holdNextApply = true
+        service.applyConfiguration(.manual(level: 20))
+        service.returnToSystem()
+        service.applyConfiguration(.manual(level: 40))
+        service.applyConfiguration(.manual(level: 60))
+        let applied = service.proxy.heldApply
+        service.proxy.heldApply = nil
+        applied?()
+        suite.expect(service.proxy.writes == [.manual(level: 20), .manual(level: 60)]
+                        && service.proxy.restores == 0 && service.pendingApply == nil && !service.isWorking,
+                     "only the latest speed chosen during an apply follows it")
+
+        service.statusResponse = .success(.empty)
+        service.proxy.holdRestore = true
+        service.returnToSystem()
+        service.applyConfiguration(.manual(level: 80))
+        service.returnToSystem()
+        let restored = service.proxy.heldRestore
+        service.proxy.heldRestore = nil
+        restored?()
+        suite.expect(service.proxy.writes.count == 2 && service.proxy.restores == 1 && service.pendingApply == nil,
+                     "choosing System again drops a speed queued behind the restore")
+
+        service.statusResponse = .success(cooling, supportsOwnedRestore: true)
+        service.proxy.holdNextApply = true
+        service.applyConfiguration(.manual(level: 20))
+        service.applyConfiguration(.manual(level: 40))
+        service.observeFailedHandoff(nil)
+        suite.expect(service.pendingApply == nil, "a failed handoff never runs a queued speed on its own")
+    }
+
     private enum Confirmation { case missingReason, unobservedSession, knownReason }
     private enum FirstObservation { case heartbeat, sleep, otherOwnerActive }
     private enum CardScenario {
@@ -876,7 +956,9 @@ enum FanControlResumeContract {
                 set: { defaults.set($0, forKey: DefaultsKey.fanControlMode) }
             )).modeBinding
         }
-        func renderCard(apply: ((FanControlConfiguration) -> Void)? = nil) -> NSHostingView<FanControlCardContent> {
+        // The popover sets speeds from its gauge; the island card keeps the
+        // Apply buttons, so availability is checked there.
+        func renderCard(inNotch: Bool = false, apply: ((FanControlConfiguration) -> Void)? = nil) -> NSView {
             let card = FanControlCardContent(
                 strings: strings, betaLabel: "Beta", snapshot: service.snapshot, fallbackFanSpeeds: [],
                 accessState: service.accessState, error: service.error, isWorking: service.isWorking,
@@ -887,12 +969,13 @@ enum FanControlResumeContract {
                 temperatureUnit: .celsius, authorize: {}, applyConfiguration: apply ?? service.applyConfiguration,
                 stopCooling: service.returnToSystem
             )
-            let host: NSHostingView<FanControlCardContent>
-            if let mounted = window.contentView as? NSHostingView<FanControlCardContent> {
+            let root = AnyView(card.environment(\.notchPresentation, inNotch))
+            let host: NSHostingView<AnyView>
+            if let mounted = window.contentView as? NSHostingView<AnyView> {
                 host = mounted
-                host.rootView = card
+                host.rootView = root
             } else {
-                host = NSHostingView(rootView: card)
+                host = NSHostingView(rootView: root)
                 window.contentView = host
             }
             host.layoutSubtreeIfNeeded()
@@ -937,7 +1020,7 @@ enum FanControlResumeContract {
             let configuration = manual ? FanControlConfiguration.manual(level: 65) : .curve([FanControlConfiguration.defaultCurve])
             func expectApply(enabled: Bool, _ context: String) {
                 var applications: [FanControlConfiguration] = []
-                let host = renderCard { applications.append($0) }
+                let host = renderCard(inNotch: true) { applications.append($0) }
                 guard let apply = button(labeled: label, in: host) else {
                     suite.expect(false, "\(label) is missing \(context)")
                     return
@@ -1122,7 +1205,7 @@ enum FanControlResumeContract {
         manuallyControlled.coolingLevel = 65
         service.statusResponse = .success(manuallyControlled)
         let previousWrites = service.proxy.writes
-        let pressed = button(labeled: strings.applyManual, in: renderCard())?.accessibilityPerformPress?() ?? false
+        let pressed = button(labeled: strings.applyManual, in: renderCard(inNotch: true))?.accessibilityPerformPress?() ?? false
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         suite.expect(pressed && service.proxy.writes == previousWrites + [manual] && service.interruptedStop == nil
                         && defaults.string(forKey: DefaultsKey.fanControlResumeConfiguration) == nil,

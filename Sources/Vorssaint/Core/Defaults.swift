@@ -410,6 +410,10 @@ enum DefaultsKey {
     static let panelShowControls = "panelShowControls"
     static let panelShowToggles = "panelShowToggles"
     static let panelShowWallpaper = "panelShowWallpaper"
+    // Not registered: absence means no OnePlus buds were found yet.
+    static let panelShowBuds = "panelShowBuds"
+    /// Not registered: equalizer presets the connected buds have reported.
+    static let budsSeenPresets = "budsSeenPresets"
     // Quick toggles tab: per-action visibility (the order lives in panelToggleOrder).
     static let panelToggleDarkMode = "panelToggleDarkMode"
     static let panelToggleKeyboardLight = "panelToggleKeyboardLight"

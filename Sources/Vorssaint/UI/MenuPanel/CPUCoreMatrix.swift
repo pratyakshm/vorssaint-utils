@@ -59,7 +59,7 @@ struct CPUCoreMatrix: View {
     private func groupColor(for rawName: String) -> Color {
         if !notchPresentation {
             // One accent; efficiency cores sit at a lower opacity.
-            return rawName.lowercased() == "efficiency" ? hudAccent.opacity(0.55) : hudAccent
+            return rawName.lowercased() == "efficiency" ? hudAccent.opacity(colorScheme == .light ? 0.65 : 0.55) : hudAccent
         }
         switch rawName.lowercased() {
         case "super": return Color.purple
@@ -104,7 +104,7 @@ struct CPUCoreMatrix: View {
         let slotShape = RoundedRectangle(cornerRadius: 3, style: .continuous)
         return GeometryReader { proxy in
             ZStack(alignment: .bottom) {
-                Rectangle().fill(Color.primary.opacity(0.045))
+                Rectangle().fill(Color.primary.opacity(colorScheme == .light ? 0.09 : 0.045))
                 if let value {
                     let clamped = min(1, max(0, value))
                     ZStack(alignment: .top) {

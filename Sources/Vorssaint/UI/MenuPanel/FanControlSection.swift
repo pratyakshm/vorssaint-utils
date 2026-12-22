@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import QuartzCore
 import SwiftUI
 
 struct FanControlSection: View {
@@ -136,6 +137,8 @@ struct FanControlCardContent: View {
     @SwiftUI.Environment(\.panelAccent) private var accent
     /// The cooling level under the dragged gauge pointer, until release.
     @State private var dragLevel: Int?
+    /// The choice the gauge shows while the helper and the fans catch up.
+    @State private var chosen: ChosenSpeed? = ChosenSpeed.latest
     /// The curve editor is a cover over the card, not an inline section.
     @State private var showCurveCover = false
 
@@ -628,25 +631,29 @@ struct FanControlCardContent: View {
 
     /// The gauge is the whole control. Drag it to set a manual speed, tap it
     /// to hand the fans back to the system; the curve editor opens from the
-    /// button under the grid. The gauge always reads live RPM.
+    /// button under the grid. The gauge reads live RPM, except right after a
+    /// choice, when it shows the chosen speed until the fans are near it.
     private var hudBody: some View {
-        VStack(alignment: .leading, spacing: DS.Space.large) {
-            hero
+        VStack(alignment: .leading, spacing: DS.Space.heroGap) {
+            VStack(alignment: .leading, spacing: DS.Space.large) {
+                hero
 
-            if let message = stateMessage {
-                hudStateMessage(message)
+                // An earlier failure is stale once a new choice is on its way.
+                if shownChoice == nil, let message = stateMessage {
+                    hudStateMessage(message)
+                }
             }
 
-            if !metaItems.isEmpty {
+            VStack(alignment: .leading, spacing: DS.Space.large) {
                 PanelMetaGrid(items: metaItems)
-            }
 
-            hudAction
+                hudAction
 
-            if canConfigure {
-                flatActionButton(strings.customCurveButton, filled: false, enabled: true) {
-                    PanelHaptics.tap()
-                    showCurveCover = true
+                if canConfigure {
+                    flatActionButton(strings.customCurveButton, filled: false, enabled: true) {
+                        PanelHaptics.tap()
+                        showCurveCover = true
+                    }
                 }
             }
         }
@@ -678,7 +685,7 @@ struct FanControlCardContent: View {
                                   curves: $curves,
                                   snapshot: snapshot,
                                   temperatureUnit: temperatureUnit,
-                                  disabled: isWorking)
+                                  disabled: false)
             if !curveCanRun {
                 Text(strings.curveUnavailable)
                     .font(DS.Font.hudLabel)
@@ -686,14 +693,15 @@ struct FanControlCardContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             flatActionButton(strings.applyCurve, filled: true,
-                             enabled: !(isWorking || systemControlUnconfirmed || !curveCanRun)) {
+                             enabled: !systemControlUnconfirmed && curveCanRun) {
                 PanelHaptics.align()
-                mode = .curve
+                if mode != .curve { mode = .curve }
                 applyConfiguration(.curve(curves))
+                show(.curve, level: curveLevel)
                 showCurveCover = false
             }
             HStack(spacing: DS.Space.small) {
-                PanelTag(strings.resumeAfterRestart, color: Color.white.opacity(0.55), lines: 2)
+                PanelTag(strings.resumeAfterRestart, color: HUDInk.secondary, lines: 2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: DS.Space.small)
                 Toggle(strings.resumeAfterRestart, isOn: $resume)
@@ -745,6 +753,10 @@ struct FanControlCardContent: View {
     /// curve) runs the Keep Awake ramp from green through amber to red.
     private var fanTint: Color {
         if let level = dragLevel { return PanelGaugeRamp.color(for: Double(level) / 100) }
+        if let choice = shownChoice {
+            guard choice.mode != .system else { return FanTelemetryTheme.fan(for: colorScheme) }
+            return PanelGaugeRamp.color(for: Double(choice.level) / 100)
+        }
         if isAppControlling {
             let level = snapshot.coolingLevel ?? FanControlPolicy.defaultCoolingLevel
             return PanelGaugeRamp.color(for: Double(level) / 100)
@@ -752,70 +764,33 @@ struct FanControlCardContent: View {
         return FanTelemetryTheme.fan(for: colorScheme)
     }
 
-    /// The target fan speed for a dragged cooling level.
-    private func draggedRPM(_ level: Int) -> Double? {
+    /// The target fan speed for a cooling level.
+    private func targetRPM(_ level: Int) -> Double? {
         guard let range = fanRange else { return nil }
         return range.minimum + (range.maximum - range.minimum) * Double(level) / 100
     }
 
-    /// True while the helper is being asked to apply a change; the gauge
-    /// sweeps low to high to low in place of a spinner.
-    private var isApplying: Bool {
-        isWorking && canConfigure
+    /// The speed on the gauge instead of the live one: under the dragged
+    /// pointer, or just chosen. Nil shows live RPM.
+    private var pickedRPM: Double? {
+        if let level = dragLevel { return targetRPM(level) }
+        return shownChoice?.rpm
     }
 
     private var hero: some View {
-        let dragging = dragLevel
-        let draggedReadout = dragging.flatMap { level in
-            draggedRPM(level).map { rpmText($0) }
-        }
-        if isApplying, dragging == nil {
-            return AnyView(
-                TimelineView(.animation) { context in
-                    let period = 1.15
-                    let raw = context.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: period) / period
-                    let triangle = raw < 0.5 ? raw * 2 : (1 - raw) * 2
-                    let eased = triangle * triangle * (3 - 2 * triangle)
-                    let sweepTint = mode == .system
-                        ? FanTelemetryTheme.fan(for: colorScheme)
-                        : PanelGaugeRamp.color(for: eased)
-                    gaugeView(value: 0.04 + 0.92 * eased,
-                              isOn: true,
-                              readout: heroReadout,
-                              unit: heroReadout != nil ? rpmUnitLabel : nil,
-                              caption: strings.manualControl,
-                              tint: sweepTint)
-                }
-            )
-        }
-        return AnyView(
-            gaugeView(value: dragging.map(pointerFraction) ?? heroValue,
-                      isOn: dragging != nil || isAppControlling || averageRPM != nil,
-                      readout: draggedReadout ?? heroReadout,
-                      unit: (dragging != nil || heroReadout != nil) ? rpmUnitLabel : nil,
-                      caption: dragging != nil ? strings.manualControl : nil,
-                      tint: fanTint)
-        )
-    }
-
-    private func gaugeView(value: Double?,
-                           isOn: Bool,
-                           readout: String?,
-                           unit: String?,
-                           caption: String?,
-                           tint: Color) -> some View {
-        HeroGauge(value: value,
-                  isOn: isOn,
-                  readout: readout,
-                  unit: unit,
-                  caption: caption,
-                  scale: heroScale,
-                  tint: tint,
-                  accessibilityLabel: strings.title,
-                  accessibilityValue: readout.map { "\($0) \(rpmUnitLabel)" },
-                  action: heroAction,
-                  drag: canDragSpeed ? HeroGauge.Drag(changed: dragSpeed, ended: commitDraggedSpeed) : nil)
+        let picked = pickedRPM
+        let readout = picked.map { rpmText($0) } ?? heroReadout
+        return HeroGauge(value: picked.map(dialFraction) ?? heroValue,
+                         isOn: picked != nil || isAppControlling || averageRPM != nil,
+                         readout: readout,
+                         unit: readout != nil ? rpmUnitLabel : nil,
+                         caption: dragLevel != nil ? strings.manualControl : nil,
+                         scale: heroScale,
+                         tint: fanTint,
+                         accessibilityLabel: strings.title,
+                         accessibilityValue: readout.map { "\($0) \(rpmUnitLabel)" },
+                         action: heroAction,
+                         drag: canDragSpeed ? HeroGauge.Drag(changed: dragSpeed, ended: commitDraggedSpeed) : nil)
             .disabled(systemControlUnconfirmed && accessState == .enabled && !snapshot.isCooling)
             .frame(maxWidth: .infinity)
     }
@@ -832,7 +807,9 @@ struct FanControlCardContent: View {
         return {
             let wasSystem = mode == .system && !snapshot.isCooling
             if mode != .system { mode = .system }
-            if !wasSystem { stopCooling() }
+            guard !wasSystem else { return }
+            stopCooling()
+            show(.system, level: 0)
         }
     }
 
@@ -850,11 +827,10 @@ struct FanControlCardContent: View {
         return (minimum, maximum)
     }
 
-    /// Where a level's target RPM sits on the dial (the needle lands on the
-    /// speed the fans will reach).
-    private func pointerFraction(_ level: Int) -> Double {
-        guard let range = fanRange else { return Double(level) / 100 }
-        let rpm = range.minimum + (range.maximum - range.minimum) * Double(level) / 100
+    /// Where a target RPM sits on the dial, so the needle lands on the speed
+    /// the fans will reach.
+    private func dialFraction(_ rpm: Double) -> Double {
+        guard let range = fanRange else { return 0 }
         return min(1, max(0, rpm / range.maximum))
     }
 
@@ -883,6 +859,91 @@ struct FanControlCardContent: View {
         if mode != .manual { mode = .manual }
         coolingLevel = level
         applyConfiguration(.manual(level: level))
+        show(.manual, level: level)
+    }
+
+    /// The level the chosen curves ask for at the current temperatures.
+    private var curveLevel: Int {
+        FanControlPolicy.curveCoolingLevel(curves: curves,
+                                           temperatures: snapshot.temperatures ?? [],
+                                           gpuPoweredDown: snapshot.gpuPoweredDown == true)
+            ?? snapshot.coolingLevel
+            ?? selectedCoolingLevel
+    }
+
+    /// Puts a choice on the gauge at once; the helper and the fans follow.
+    private func show(_ mode: FanControlMode, level: Int) {
+        let choice = ChosenSpeed(mode: mode, level: level,
+                                 rpm: mode == .system ? nil : targetRPM(level))
+        ChosenSpeed.latest = choice
+        chosen = choice
+    }
+
+    /// The choice still on the gauge, or nil once live readings take over.
+    private var shownChoice: ChosenSpeed? {
+        guard let chosen else { return nil }
+        let failed = error != nil || systemControlUnconfirmed
+        return chosen.isShown(over: snapshot, isWorking: isWorking, failed: failed) ? chosen : nil
+    }
+
+    /// The last speed the user picked. It stands in for live readings while
+    /// the helper applies it and the fans spin up, and is judged only when the
+    /// card redraws for a new snapshot, so it needs no timer. Once dropped it
+    /// never comes back, so the needle cannot flip between the two.
+    final class ChosenSpeed {
+        /// From the helper's reply to giving up on the fans getting close.
+        static let spinUpLimit: TimeInterval = 15
+        /// From the choice itself, whatever the helper does.
+        static let totalLimit: TimeInterval = 40
+        /// Share of the fan range that counts as arrived.
+        static let arrival = 0.06
+        /// Outlives the card, so a tab switch during an apply shows no old value.
+        static var latest: ChosenSpeed?
+
+        let mode: FanControlMode
+        private(set) var level: Int
+        private(set) var rpm: Double?
+        private let chosenAt: TimeInterval
+        private var wasSent = false
+        private var acceptedAt: TimeInterval?
+        private var isDropped = false
+
+        init(mode: FanControlMode, level: Int, rpm: Double?, now: TimeInterval = CACurrentMediaTime()) {
+            self.mode = mode
+            self.level = level
+            self.rpm = rpm
+            chosenAt = now
+        }
+
+        func isShown(over snapshot: FanControlSnapshot, isWorking: Bool, failed: Bool,
+                     now: TimeInterval = CACurrentMediaTime()) -> Bool {
+            guard !isDropped else { return false }
+            if isWorking { wasSent = true }
+            // Until the request shows up, the readings predate the choice.
+            guard wasSent || now - chosenAt >= 1 else { return true }
+            if failed || now - chosenAt >= Self.totalLimit {
+                isDropped = true
+            } else if !isWorking {
+                isDropped = hasArrived(snapshot, now: now)
+            }
+            return !isDropped
+        }
+
+        /// The helper has answered, so the snapshot now describes this choice.
+        private func hasArrived(_ snapshot: FanControlSnapshot, now: TimeInterval) -> Bool {
+            guard mode != .system, snapshot.isCooling, !snapshot.fans.isEmpty else { return true }
+            let accepted = acceptedAt ?? now
+            acceptedAt = accepted
+            // The helper's own target wins: a curve may have moved meanwhile.
+            level = snapshot.coolingLevel ?? level
+            let targets = snapshot.fans.filter { $0.isManuallyControlled }.map { $0.targetRPM }
+            if !targets.isEmpty { rpm = targets.reduce(0, +) / Double(targets.count) }
+            guard let rpm, now - accepted < Self.spinUpLimit else { return true }
+            let count = Double(snapshot.fans.count)
+            let live = snapshot.fans.map { $0.actualRPM }.reduce(0, +) / count
+            let range = snapshot.fans.map { $0.maximumRPM - $0.minimumRPM }.reduce(0, +) / count
+            return abs(live - rpm) <= range * Self.arrival
+        }
     }
 
     private func hudStateMessage(_ message: String) -> some View {
@@ -895,7 +956,7 @@ struct FanControlCardContent: View {
             }
             return "info.circle.fill"
         }()
-        let tint: Color = messageIsError ? PanelAccent.critical : Color.white.opacity(0.6)
+        let tint: Color = messageIsError ? PanelAccent.critical : HUDInk.secondary
 
         return HStack(alignment: .top, spacing: DS.Space.xSmall) {
             Image(systemName: iconName)
@@ -915,6 +976,9 @@ struct FanControlCardContent: View {
     }
 
     private var targetValue: String {
+        if let choice = shownChoice {
+            return choice.rpm.map { rpmText($0) } ?? "\u{2014}"
+        }
         guard isAppControlling else { return "\u{2014}" }
         let targets = snapshot.fans.filter { $0.isManuallyControlled }.map { $0.targetRPM }
         guard !targets.isEmpty else { return "\u{2014}" }
@@ -1010,7 +1074,7 @@ struct FanControlCardContent: View {
                 .font(DS.Font.hudLabel)
                 .tracking(0.5)
                 .textCase(.uppercase)
-                .foregroundStyle(filled ? Color.black : accent)
+                .foregroundStyle(filled ? HUDInk.onAccent : accent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, DS.Space.xSmall)
                 .background(

@@ -408,7 +408,7 @@ struct MediaWorkspaceView: View {
                     .disabled(isRunning)
             }
         }
-        .panelCard()
+        .panelCard(plated: true)
     }
 
     @ViewBuilder
@@ -425,7 +425,7 @@ struct MediaWorkspaceView: View {
                     targetSizeRow(value: $videoTargetMegabytes)
                 }
             }
-            .panelCard()
+            .panelCard(plated: true)
         case .gifMaker:
             VStack(alignment: .leading, spacing: 10) {
                 timeRangeRow(start: $workspace.trimStart, end: $workspace.trimEnd)
@@ -441,7 +441,7 @@ struct MediaWorkspaceView: View {
                 Toggle(l10n.s.mediaLoopGIF, isOn: $gifLoops)
                     .toggleStyle(.checkbox)
             }
-            .panelCard()
+            .panelCard(plated: true)
         case .imageCompressor:
             VStack(alignment: .leading, spacing: 10) {
                 imageQuickPresetsRow
@@ -478,7 +478,7 @@ struct MediaWorkspaceView: View {
                     .disclosureIndent()
                 }
             }
-            .panelCard()
+            .panelCard(plated: true)
         case .textExtractor:
             VStack(alignment: .leading, spacing: 10) {
                 Picker(l10n.s.mediaOCRMode, selection: $textAccurate) {
@@ -487,7 +487,7 @@ struct MediaWorkspaceView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            .panelCard()
+            .panelCard(plated: true)
         }
     }
 
@@ -546,7 +546,7 @@ struct MediaWorkspaceView: View {
                 }
                 ProgressView(value: progress)
             }
-            .panelCard()
+            .panelCard(plated: true)
         case let .completed(result):
             if workspace.matches(result) { resultCard(result) }
         case let .failed(failure):
@@ -631,7 +631,7 @@ struct MediaWorkspaceView: View {
             }
             .controlSize(.small)
         }
-        .panelCard()
+        .panelCard(plated: true)
     }
 
     private func batchSummary(_ result: MediaResult) -> String {
@@ -673,7 +673,7 @@ struct MediaWorkspaceView: View {
             .font(.system(size: compact ? 10.5 : 11.5, weight: .medium))
             .foregroundStyle(color)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .panelCard()
+            .panelCard(plated: true)
     }
 
     private var imageProfileRow: some View {

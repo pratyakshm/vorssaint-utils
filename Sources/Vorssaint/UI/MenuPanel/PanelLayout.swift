@@ -63,7 +63,7 @@ protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue
 /// renaming a case would orphan a user's stored layout — keep them stable.
 enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     case keepAwake, brightness, mixer, system, network, disk, power, fanControl, utilities, controls,
-         toggles, wallpaper
+         toggles, wallpaper, buds
 
     var id: String { rawValue }
 
@@ -82,6 +82,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return s.quickControlsSection
         case .toggles: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).pageTitle
+        // A product name, the same in every language.
+        case .buds: return "OnePlus Buds"
         }
     }
 
@@ -99,6 +101,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return "switch.2"
         case .toggles: return "togglepower"
         case .wallpaper: return "photo.on.rectangle"
+        case .buds: return "earbuds"
         }
     }
 
@@ -119,11 +122,17 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return DefaultsKey.panelShowControls
         case .toggles: return DefaultsKey.panelShowToggles
         case .wallpaper: return DefaultsKey.panelShowWallpaper
+        case .buds: return DefaultsKey.panelShowBuds
         }
     }
 
     /// Installed sections show by default and remain individually hideable.
-    var shownByDefault: Bool { true }
+    /// The buds tab waits for its hardware: `OnePlusBudsPresence` switches it
+    /// on once it finds paired buds, and Settings can do the same by hand.
+    var shownByDefault: Bool { self != .buds }
+
+    /// The island has no room for the buds tab; it lives in the popover only.
+    var showsInIsland: Bool { self != .buds }
 
     /// Hub features that keep this section alive: with all of them off, the
     /// section leaves the panel, the section navigation and the layout
@@ -150,10 +159,13 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
                                 .middleClick, .textSnippets, .superKey, .radialMenu, .mouseClickDebounce, .notch]
         case .toggles: return [.quickToggles, .micMute, .quitApps]
         case .wallpaper: return [.wallpaper]
+        case .buds: return []
         }
     }
 
-    var isAvailable: Bool { featureGate.contains(where: \.isAvailable) }
+    /// A section with no gate belongs to no hub feature, so its visibility key
+    /// alone decides.
+    var isAvailable: Bool { featureGate.isEmpty || featureGate.contains(where: \.isAvailable) }
 }
 
 /// Persisted panel layout: the order the sections appear in and which ones are

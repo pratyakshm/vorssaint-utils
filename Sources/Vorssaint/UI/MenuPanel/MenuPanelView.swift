@@ -59,7 +59,17 @@ final class MenuPanelFocus: ObservableObject {
 
     func setPopoverVisible(_ visible: Bool) {
         guard popoverIsVisible != visible else { return }
+        if visible { shownAt = ProcessInfo.processInfo.systemUptime }
         popoverIsVisible = visible
+    }
+
+    private var shownAt: TimeInterval = 0
+
+    /// True while the popover is still opening. Page and height changes in
+    /// that time apply at once, so it never opens at one size and slides to
+    /// another.
+    var popoverIsOpening: Bool {
+        ProcessInfo.processInfo.systemUptime - shownAt < 0.25
     }
 }
 
@@ -92,18 +102,32 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowControls) private var showControls = true
     @AppStorage(DefaultsKey.panelShowToggles) private var showToggles = true
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
+    @AppStorage(DefaultsKey.panelShowBuds) private var showBuds = false
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
+    /// The height the popover sizes itself to. Set together with the page that
+    /// needs it, so a switch changes the popover's height once.
     @State private var navigableContentHeight: CGFloat = 0
-    @State private var metricContentHeight: CGFloat = 0
+    /// The page showing, plus any page still fading out.
+    @State private var pages: [PanelPageState] = []
+    @State private var pager = PanelPager()
+    @State private var dockIsVisible = true
     @State private var updateBannerHeight: CGFloat = 0
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
-    @State private var sectionSwipeOffset: CGFloat = 0
     @FocusState private var focusedSection: PanelSectionID?
 
     private static let panelWidth: CGFloat = 356
     private static let panelPadding: CGFloat = 14
     private static let innerWidth: CGFloat = 328
+    private static let topBarHeight: CGFloat = 30
+    private static let dockHeight: CGFloat = 34
+    /// How far a page slides while it fades in or out.
+    private static let pageTravel: CGFloat = 32
+    private static let pageSpring = Animation.spring(duration: 0.3, bounce: 0)
+    /// The page that leaves clears faster than the next one lands, so the two
+    /// are never both readable.
+    private static let pageFadeOut = Animation.easeOut(duration: 0.15)
+    private static let pageCrossfade = Animation.easeInOut(duration: 0.2)
 
     /// Cap the panel to the usable screen height so it never overflows the menu
     /// bar; taller content scrolls inside. Measured against the display the
@@ -122,8 +146,6 @@ struct MenuPanelView: View {
         Group {
             if let notchSize {
                 embeddedPanel(size: notchSize)
-            } else if selectedMetric != nil {
-                metricPanel
             } else {
                 navigablePanel
             }
@@ -133,10 +155,16 @@ struct MenuPanelView: View {
         .environment(\.panelAccent, PanelAccent.sanitized(panelAccentRaw).color)
         .onAppear {
             applyFocus(panelFocus.request)
+            settlePages()
             KeepAwakeManager.shared.refreshPasswordlessStatus()
+            OnePlusBudsPresence.check()
             syncMonitorSampling()
         }
         .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
+            // Moving an open popover to another anchor posts this too; only a
+            // real opening starts from a settled page.
+            if panelFocus.popoverIsOpening { settlePages() }
+            OnePlusBudsPresence.check()
             syncMonitorSampling()
         }
         .onDisappear {
@@ -170,9 +198,14 @@ struct MenuPanelView: View {
             }
         }
         .onChange(of: canSwipeSections) { _, enabled in
-            if !enabled {
-                sectionSwipeOffset = 0
-            }
+            if !enabled { swipeCancelled() }
+        }
+        .onChange(of: panelFocus.popoverIsVisible) { _, visible in
+            if visible { settlePages() }
+        }
+        // Click, keyboard, swipe, focus requests and hidden tabs all end up here.
+        .onChange(of: currentPage) { old, page in
+            showPage(page, replacing: old)
         }
     }
 
@@ -235,67 +268,269 @@ struct MenuPanelView: View {
         .frame(width: size.width, height: size.height, alignment: .top)
     }
 
+    /// The popover: tabs and metric pages share this one shell, so moving
+    /// between any two of them keeps the top bar and runs the same transition.
     private var navigablePanel: some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
             if updates.state.showsMenuPanelBanner {
                 UpdateBanner()
                     .reportHeight($updateBannerHeight)
             }
-            panelTopBar(metric: nil)
-            sectionNavigation
-
-            ZStack {
-                OverlayScrollView(measuredHeight: $navigableContentHeight) {
-                    VStack(alignment: .leading, spacing: DS.Space.medium) {
-                        section(for: activeSection, collapsible: false)
-                    }
-                    .frame(width: Self.innerWidth)
-                    .environment(\.panelChromeHostsHeader, true)
-                }
-                .frame(width: Self.innerWidth, height: navigableScrollHeight)
-                .offset(x: canSwipeSections && !reduceMotion ? sectionSwipeOffset : 0)
-                .opacity(canSwipeSections && !reduceMotion
-                    ? 1 - min(0.25, abs(sectionSwipeOffset) / max(1, Self.innerWidth) * 0.6)
-                    : 1)
+            // The title swaps in place; only the page and the dock move.
+            panelTopBar(metric: selectedMetric)
+                .transaction { $0.animation = nil }
+            if dockIsVisible {
+                sectionNavigation
+                    .allowsHitTesting(selectedMetric == nil)
+                    .transition(.opacity)
             }
-            .frame(width: Self.innerWidth, height: navigableScrollHeight)
-            .clipped()
-            .overlay {
-                NotchSectionSwipeCatcher(
-                    enabled: canSwipeSections,
-                    takesOnlyScrolls: true,
-                    onChanged: { swipeChanged($0) },
-                    onCommit: { swipeCommitted($0) },
-                    onCancelled: { swipeCancelled() }
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            pageStack
         }
         .padding(Self.panelPadding)
-        .frame(width: Self.panelWidth, height: navigablePanelHeight)
+        .modifier(PanelHeightFrame(width: Self.panelWidth, height: navigablePanelHeight))
+        // The popover window can trail the content by a frame while it
+        // resizes. Holding the top keeps the chrome still in that frame.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(sectionShortcutButtons)
         .panelGlassSurface()
     }
 
-    private var metricPanel: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            if updates.state.showsMenuPanelBanner {
-                UpdateBanner()
-                    .reportHeight($updateBannerHeight)
-            }
-
-            if let selectedMetric {
-                panelTopBar(metric: selectedMetric)
-                OverlayScrollView(measuredHeight: $metricContentHeight) {
-                    MetricDetailView(kind: selectedMetric)
-                        .frame(width: Self.innerWidth)
-                }
-                .frame(width: Self.innerWidth, height: metricScrollHeight)
+    /// Every page keeps its own full height, pinned to the top, while the
+    /// popover's edge moves over it: content is clipped, never squashed.
+    private var pageStack: some View {
+        ZStack(alignment: .top) {
+            ForEach(shownPages) { state in
+                pageView(state)
             }
         }
-        .padding(Self.panelPadding)
-        .frame(width: Self.panelWidth, height: metricPanelHeight)
-        .panelGlassSurface()
+        .frame(width: Self.innerWidth)
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .overlay {
+            NotchSectionSwipeCatcher(
+                enabled: canSwipeSections,
+                takesOnlyScrolls: true,
+                onChanged: { swipeChanged($0) },
+                onCommit: { swipeCommitted($0) },
+                onCancelled: { swipeCancelled() }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func pageView(_ state: PanelPageState) -> some View {
+        let isCurrent = state.page == currentPage && !state.host.isLeaving
+        let viewport = min(state.height, max(80, maxHeight - navigableChromeHeight))
+        let host = state.host
+        return PanelPageView(host: host,
+                             content: pageContent(state.page),
+                             onHeightChange: { pageHeightChanged(host, to: $0) })
+            .frame(width: Self.innerWidth, height: viewport)
+            // Travel dims a page a little, on top of its own fade.
+            .opacity(1 - min(0.25, abs(state.offset) / Self.innerWidth * 0.6))
+            .opacity(state.opacity)
+            .offset(x: state.offset)
+            .allowsHitTesting(isCurrent)
+            .accessibilityHidden(!isCurrent)
+            .zIndex(isCurrent ? 1 : 0)
+            .onAppear { pageAppeared(state.page) }
+    }
+
+    // MARK: Pages
+
+    private var currentPage: PanelPage {
+        if let selectedMetric { return .metric(selectedMetric) }
+        return .section(activeSection)
+    }
+
+    /// Before the panel first appears there is no page state yet. The first
+    /// layout already needs the real height, so it gets a measured page.
+    private var shownPages: [PanelPageState] {
+        pages.isEmpty ? [firstPage] : pages
+    }
+
+    private var firstPage: PanelPageState {
+        let page = currentPage
+        if let first = pager.first, first.page == page { return first }
+        let first = makePage(page)
+        pager.first = first
+        return first
+    }
+
+    private func makePage(_ page: PanelPage, offset: CGFloat = 0, opacity: Double = 1) -> PanelPageState {
+        let host = PanelPageHost(content: pageContent(page), width: Self.innerWidth)
+        return PanelPageState(page: page, host: host, offset: offset, opacity: opacity,
+                              height: measuredHeight(of: host, orElse: estimatedHeight(of: page)))
+    }
+
+    /// A page with nothing to measure keeps its last height, or its usual one.
+    private func measuredHeight(of host: PanelPageHost, orElse last: CGFloat) -> CGFloat {
+        let height = host.measuredHeight()
+        return height > 1 ? height : last
+    }
+
+    /// The page lives in its own hosting view, which inherits none of this
+    /// view's environment.
+    private func pageContent(_ page: PanelPage) -> AnyView {
+        let accent = PanelAccent.sanitized(panelAccentRaw).color
+        switch page {
+        case .section(let id):
+            return AnyView(
+                VStack(alignment: .leading, spacing: DS.Space.medium) {
+                    section(for: id, collapsible: false)
+                }
+                .frame(width: Self.innerWidth)
+                .environment(\.panelChromeHostsHeader, true)
+                .environment(\.panelAccent, accent)
+            )
+        case .metric(let kind):
+            return AnyView(
+                MetricDetailView(kind: kind)
+                    .frame(width: Self.innerWidth)
+                    .environment(\.panelAccent, accent)
+            )
+        }
+    }
+
+    private var pagesMayAnimate: Bool {
+        panelFocus.popoverIsVisible && !panelFocus.popoverIsOpening
+    }
+
+    /// Which side the next page comes from: 1 is the right.
+    private func travelDirection(from old: PanelPage, to new: PanelPage) -> CGFloat {
+        switch (old, new) {
+        case (_, .metric): return 1
+        case (.metric, .section): return -1
+        case (.section(let from), .section(let to)):
+            let order = orderedSections
+            return (order.firstIndex(of: to) ?? 0) >= (order.firstIndex(of: from) ?? 0) ? 1 : -1
+        }
+    }
+
+    /// Brings `page` in. A new page is measured and mounted unseen first; the
+    /// motion starts from `pageAppeared`, once SwiftUI has its start position.
+    private func showPage(_ page: PanelPage, replacing old: PanelPage) {
+        let swipe = pager.swipeDirection
+        pager.swipeDirection = nil
+        guard notchSize == nil, !pages.isEmpty else { return }
+        guard pagesMayAnimate else {
+            settlePages()
+            return
+        }
+        pager.direction = swipe ?? travelDirection(from: old, to: page)
+        if pages.contains(where: { $0.page == page && !$0.host.isRetired }) {
+            // Back to a page that was still leaving: turn it around.
+            enterPage(page)
+        } else {
+            pages.append(makePage(page,
+                                  offset: reduceMotion ? 0 : pager.direction * Self.pageTravel,
+                                  opacity: 0))
+        }
+    }
+
+    private func pageAppeared(_ page: PanelPage) {
+        guard notchSize == nil, page == currentPage, pager.settledPage != page else { return }
+        enterPage(page)
+    }
+
+    /// The one place a switch moves anything: the incoming page, the outgoing
+    /// pages, the dock and the popover height start together from wherever
+    /// they are now, so a switch can interrupt another at any point.
+    private func enterPage(_ page: PanelPage) {
+        guard let index = pages.firstIndex(where: { $0.page == page && !$0.host.isRetired }) else { return }
+        let host = pages[index].host
+        host.stay()
+        pager.settledPage = page
+        let height = measuredHeight(of: host, orElse: pages[index].height)
+        pages[index].height = height
+
+        let leaving = pages.map(\.host).filter { $0 !== host && !$0.isLeaving }
+        leaving.forEach(retireAfterFade)
+
+        let travel = reduceMotion ? 0 : pager.direction * Self.pageTravel
+        withAnimation(reduceMotion ? Self.pageCrossfade : Self.pageFadeOut) {
+            for i in pages.indices where pages[i].host !== host {
+                pages[i].opacity = 0
+            }
+        }
+        withAnimation(reduceMotion ? Self.pageCrossfade : Self.pageSpring) {
+            for i in pages.indices {
+                if pages[i].host === host {
+                    pages[i].offset = 0
+                    pages[i].opacity = 1
+                } else if leaving.contains(where: { $0 === pages[i].host }) {
+                    pages[i].offset -= travel
+                }
+            }
+        }
+        pager.movingUntil = ProcessInfo.processInfo.systemUptime + 0.35
+        withAnimation(reduceMotion ? nil : Self.pageSpring) {
+            navigableContentHeight = height
+            dockIsVisible = selectedMetric == nil
+        }
+    }
+
+    /// Ends a page once it can no longer be seen. Its content is torn down
+    /// while still in the window, so every section's onDisappear runs, and the
+    /// empty view goes a moment later.
+    private func retireAfterFade(_ host: PanelPageHost) {
+        let serial = host.leave()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            guard host.isLeaving, host.leaveSerial == serial else { return }
+            host.retire()
+            DispatchQueue.main.async {
+                pages.removeAll { $0.host === host }
+            }
+        }
+    }
+
+    /// Shows the current page at its own height with nothing in motion: the
+    /// first appearance, every opening, and changes made while closed.
+    private func settlePages() {
+        guard notchSize == nil else { return }
+        let page = currentPage
+        var state = pages.first { $0.page == page && !$0.host.isRetired } ?? firstPage
+        pager.first = nil
+        pager.settledPage = page
+        pager.movingUntil = 0
+        state.host.stay()
+        state.offset = 0
+        state.opacity = 1
+        state.height = measuredHeight(of: state.host, orElse: state.height)
+        let stale = pages.map(\.host).filter { $0 !== state.host }
+        withTransaction(Transaction(animation: nil)) {
+            pages = [state]
+            navigableContentHeight = state.height
+            dockIsVisible = selectedMetric == nil
+        }
+        stale.forEach { $0.retire() }
+        // Held one more turn so their teardown can finish.
+        if !stale.isEmpty { DispatchQueue.main.async { _ = stale } }
+    }
+
+    private func pageHeightChanged(_ host: PanelPageHost, to height: CGFloat) {
+        guard !host.isLeaving,
+              let index = pages.firstIndex(where: { $0.host === host }),
+              abs(pages[index].height - height) > 0.5 else { return }
+        pages[index].height = height
+        // A page still waiting to enter sets the popover's height as it enters.
+        guard pages[index].page == currentPage, pager.settledPage == currentPage else { return }
+        resizeContent(to: height)
+    }
+
+    /// Content that animates its own size reports every frame and is followed
+    /// directly. One big step, or a change while the popover is still moving,
+    /// goes through the spring instead.
+    private func resizeContent(to height: CGFloat) {
+        let step = abs(height - navigableContentHeight)
+        guard step > 0.5 else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard pagesMayAnimate, !reduceMotion, step > 8 || now < pager.movingUntil else {
+            navigableContentHeight = height
+            return
+        }
+        pager.movingUntil = now + 0.35
+        withAnimation(Self.pageSpring) { navigableContentHeight = height }
     }
 
     /// The major sections in the user's saved order. Reading `sectionOrderRaw`
@@ -321,35 +556,34 @@ struct MenuPanelView: View {
     }
 
     private var navigablePanelHeight: CGFloat {
-        min(maxHeight, max(220, navigableScrollHeight + navigableChromeHeight))
+        min(maxHeight, max(220, (navigableScrollHeight + navigableChromeHeight).rounded(.up)))
     }
 
-    private var metricScrollHeight: CGFloat {
-        let measured = metricContentHeight == 0 ? estimatedMetricContentHeight : metricContentHeight
-        return min(measured, max(80, maxHeight - metricChromeHeight))
-    }
-
-    private var metricPanelHeight: CGFloat {
-        min(maxHeight, max(220, metricScrollHeight + metricChromeHeight))
-    }
-
+    /// Everything around the page, to the point. The dock is as tall with
+    /// four tabs as with any other number.
     private var navigableChromeHeight: CGFloat {
         let bannerHeight = updates.state.showsMenuPanelBanner
             ? (max(updateBannerHeight, 48) + DS.Space.small)
             : 0
-        let dockHeight: CGFloat = (notchSize == nil && visibleSections.count <= 4) ? 40 : 36
-        return 74 + dockHeight + bannerHeight
+        let dockHeight = dockIsVisible ? Self.dockHeight + DS.Space.small : 0
+        return Self.panelPadding * 2 + Self.topBarHeight + DS.Space.small + dockHeight + bannerHeight
     }
 
-    private var metricChromeHeight: CGFloat {
-        let bannerHeight = updates.state.showsMenuPanelBanner
-            ? (max(updateBannerHeight, 48) + DS.Space.small)
-            : 0
-        return 66 + bannerHeight
-    }
-
+    /// Only the first layout asks for this, and by then the first page has
+    /// been measured.
     private var estimatedNavigableContentHeight: CGFloat {
-        switch activeSection {
+        firstPage.height
+    }
+
+    private func estimatedHeight(of page: PanelPage) -> CGFloat {
+        switch page {
+        case .section(let id): return Self.estimatedSectionHeight(id)
+        case .metric(let kind): return Self.estimatedMetricHeight(kind)
+        }
+    }
+
+    private static func estimatedSectionHeight(_ id: PanelSectionID) -> CGFloat {
+        switch id {
         case .keepAwake: return 276
         case .brightness: return 140
         case .mixer: return 250
@@ -362,12 +596,12 @@ struct MenuPanelView: View {
         case .controls: return 360
         case .toggles: return 420
         case .wallpaper: return 480
+        case .buds: return 500
         }
     }
 
-    private var estimatedMetricContentHeight: CGFloat {
-        guard let selectedMetric else { return 320 }
-        switch selectedMetric {
+    private static func estimatedMetricHeight(_ kind: MetricDetailKind) -> CGFloat {
+        switch kind {
         case .cpu, .gpu, .memory: return 430
         case .network: return 330
         case .disk: return 360
@@ -405,6 +639,7 @@ struct MenuPanelView: View {
         case .controls: QuickControlsSection(collapsible: collapsible)
         case .toggles: QuickTogglesSection(collapsible: collapsible)
         case .wallpaper: if showWallpaper { WallpaperSection(collapsible: collapsible) }
+        case .buds: OnePlusBudsSection(collapsible: collapsible)
         }
     }
 
@@ -422,21 +657,21 @@ struct MenuPanelView: View {
     /// what keeps the tabs refreshing when Settings flips one of them.
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
         _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork,
-             showDisk, showPower, showFanControl, showUtilities, showControls, showToggles, showWallpaper)
+             showDisk, showPower, showFanControl, showUtilities, showControls, showToggles, showWallpaper, showBuds)
+        if notchSize != nil, !id.showsInIsland { return false }
         return PanelLayout.isVisibleInPanel(id)
     }
 
     private var sectionNavigation: some View {
         let dockScheme: ColorScheme = notchSize != nil ? .dark : colorScheme
         let accent = PanelAccent.sanitized(panelAccentRaw).color
-        let dockHeight: CGFloat = 34
+        let dockHeight = Self.dockHeight
+        let idleTint = notchSize == nil ? HUDInk.idle : Color.white.opacity(0.4)
 
         return HStack(spacing: DS.Space.micro) {
             ForEach(visibleSections) { id in
                 let isActive = activeSection == id
                 let beacon = tabStatusBeacon(for: id, scheme: dockScheme)
-                // The dot follows the swipe a few points, so the dock leans with the page.
-                let lean = reduceMotion ? 0 : -max(-1, min(1, sectionSwipeOffset / Self.innerWidth)) * 10
 
                 Button {
                     toolbarBridge.isEditing = false
@@ -453,10 +688,13 @@ struct MenuPanelView: View {
                                         .offset(x: 6, y: -3)
                                 }
                             }
+                            // One height for every symbol keeps the row of glyphs level
+                            // and the dot under them on one line.
+                            .frame(height: notchSize == nil ? 20 : nil)
+                        // The popover draws one dot for the whole dock instead.
                         Circle()
-                            .fill(isActive ? accent : Color.clear)
+                            .fill(isActive && notchSize != nil ? accent : Color.clear)
                             .frame(width: 4, height: 4)
-                            .offset(x: lean)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: dockHeight)
@@ -471,7 +709,7 @@ struct MenuPanelView: View {
                 }
                 .buttonStyle(TactilePressStyle(scale: 0.96))
                 .focused($focusedSection, equals: id)
-                .foregroundStyle(isActive ? accent : Color.white.opacity(0.4))
+                .foregroundStyle(isActive ? accent : idleTint)
                 .help(id.title(l10n.s))
                 // VoiceOver reads the section name, not the symbol's, and
                 // hears which one is showing.
@@ -479,8 +717,29 @@ struct MenuPanelView: View {
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: activeSection)
+        .animation(reduceMotion ? nil : Self.pageSpring, value: activeSection)
         .frame(height: dockHeight)
+        .overlay(alignment: .bottomLeading) {
+            if notchSize == nil { dockDot(accent: accent) }
+        }
+    }
+
+    /// The selection dot. It slides from tab to tab with the page, and leans a
+    /// few points the way a swipe is about to go.
+    private func dockDot(accent: Color) -> some View {
+        let count = CGFloat(max(1, visibleSections.count))
+        let cell = (Self.innerWidth - DS.Space.micro * (count - 1)) / count
+        let index = CGFloat(visibleSections.firstIndex(of: activeSection) ?? 0)
+        let center = index * (cell + DS.Space.micro) + cell / 2
+        let lean = -max(-1, min(1, swipeOffset / Self.innerWidth)) * 10
+        return Circle()
+            .fill(accent)
+            .frame(width: 4, height: 4)
+            .offset(x: center - 2, y: -3.5)
+            .animation(reduceMotion ? nil : Self.pageSpring, value: center)
+            .offset(x: lean)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private func tabStatusBeacon(for id: PanelSectionID, scheme: ColorScheme) -> (color: Color, pulsing: Bool)? {
@@ -523,18 +782,25 @@ struct MenuPanelView: View {
         return visibleSections[(index + offset) % visibleSections.count]
     }
 
+    /// The settled page's own offset is the swipe: there is no second value to
+    /// fall out of step, and a committed swipe leaves from under the fingers.
+    private var settledPageIndex: Int? {
+        guard pager.settledPage == currentPage else { return nil }
+        return pages.firstIndex { $0.page == currentPage && !$0.host.isLeaving }
+    }
+
+    private var swipeOffset: CGFloat {
+        settledPageIndex.map { pages[$0].offset } ?? 0
+    }
+
     private func swipeChanged(_ offset: CGFloat) {
-        guard canSwipeSections else { return }
-        sectionSwipeOffset = reduceMotion ? 0 : offset
+        guard canSwipeSections, !reduceMotion, let index = settledPageIndex else { return }
+        pages[index].offset = offset
     }
 
     private func swipeCancelled() {
-        guard sectionSwipeOffset != 0 else { return }
-        if reduceMotion {
-            sectionSwipeOffset = 0
-        } else {
-            withAnimation(.spring(duration: 0.5, bounce: 0.2)) { sectionSwipeOffset = 0 }
-        }
+        guard let index = settledPageIndex, pages[index].offset != 0 else { return }
+        withAnimation(reduceMotion ? nil : Self.pageSpring) { pages[index].offset = 0 }
     }
 
     private func swipeCommitted(_ direction: NotchSectionSwipeDirection) {
@@ -548,16 +814,11 @@ struct MenuPanelView: View {
         }
         toolbarBridge.isEditing = false
         PanelHaptics.align()
-        if reduceMotion {
-            sectionSwipeOffset = 0
-            selectedSection = target
-            focusedSection = target
-            return
-        }
+        // Past the last tab a swipe wraps around; the page still follows the
+        // fingers rather than the dock.
+        pager.swipeDirection = direction == .next ? 1 : -1
         selectedSection = target
         focusedSection = target
-        sectionSwipeOffset = direction == .next ? Self.innerWidth : -Self.innerWidth
-        withAnimation(.spring(duration: 0.5, bounce: 0.2)) { sectionSwipeOffset = 0 }
     }
 
     private var sectionShortcutButtons: some View {
@@ -581,7 +842,6 @@ struct MenuPanelView: View {
     }
 
     private func panelTopBar(metric: MetricDetailKind?) -> some View {
-        let markTint: Color = colorScheme == .light ? Color(white: 0.03) : .white
         let showBetaPill = AppInfo.isBeta || (metric == nil && activeSection == .fanControl) || metric == .fan
         let titleText = metric?.title(l10n.s) ?? activeSection.title(l10n.s)
 
@@ -595,7 +855,7 @@ struct MenuPanelView: View {
                 }
             }
 
-            BrandMark(width: 22, tint: markTint)
+            BrandMark(width: 22, tint: HUDInk.primary)
                 .accessibilityHidden(true)
 
             Text(titleText)
@@ -663,7 +923,7 @@ struct MenuPanelView: View {
             }
             .layoutPriority(1)
         }
-        .frame(height: 30)
+        .frame(height: Self.topBarHeight)
     }
 
     private var settingsDestinationPage: SettingsPage {
@@ -2693,16 +2953,15 @@ extension View {
 }
 
 /// A small "Beta" pill, used to flag a control as still experimental. The
-/// dark popover draws it in the panel accent with no outline; the island
-/// keeps the orange pill.
+/// popover draws it in the panel accent with no outline; the island keeps
+/// the orange pill.
 struct PanelBetaBadge: View {
     let text: String
     @Environment(\.notchPresentation) private var notchPresentation
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.panelAccent) private var accent
 
     var body: some View {
-        let hud = !notchPresentation && colorScheme == .dark
+        let hud = !notchPresentation
         let tint = hud ? accent : Color.orange
         Text(text.uppercased())
             .font(DS.Font.panelFloorEmphasis)
@@ -2810,6 +3069,148 @@ private final class HeightReportingHostingView<Content: View>: NSHostingView<Con
     override func layout() {
         super.layout()
         onLayout?()
+    }
+}
+
+// MARK: - Popover pages
+
+/// One full page of the popover: a tab, or the detail of one reading.
+private enum PanelPage: Hashable {
+    case section(PanelSectionID)
+    case metric(MetricDetailKind)
+}
+
+private struct PanelPageState: Identifiable {
+    let page: PanelPage
+    let host: PanelPageHost
+    var offset: CGFloat
+    var opacity: Double
+    var height: CGFloat
+
+    /// By host: a tab that returns after its old page was torn down is a new
+    /// page, never the emptied one.
+    var id: ObjectIdentifier { ObjectIdentifier(host) }
+}
+
+/// Transition bookkeeping that never needs to redraw anything by itself.
+private final class PanelPager {
+    /// The measured page of the first layout, until the panel appears.
+    var first: PanelPageState?
+    /// The page the popover's height was last set for.
+    var settledPage: PanelPage?
+    var direction: CGFloat = 1
+    /// Set by a committed swipe, used by the switch it causes.
+    var swipeDirection: CGFloat?
+    /// Until when the popover's height is still springing.
+    var movingUntil: TimeInterval = 0
+}
+
+/// A page's scroll view and hosting view, built before SwiftUI mounts them so
+/// the page's height is known at the moment of the switch.
+@MainActor
+private final class PanelPageHost {
+    let scroll = NSScrollView()
+    private let host: HeightReportingHostingView<AnyView>
+    private(set) var isLeaving = false
+    private(set) var isRetired = false
+    private(set) var leaveSerial = 0
+
+    init(content: AnyView, width: CGFloat) {
+        host = HeightReportingHostingView(rootView: content)
+        scroll.frame = CGRect(x: 0, y: 0, width: width, height: 400)
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+
+        host.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = host
+        let clip = scroll.contentView
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: clip.topAnchor),
+            host.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+            host.widthAnchor.constraint(equalTo: clip.widthAnchor),
+        ])
+    }
+
+    func measuredHeight() -> CGFloat {
+        isRetired ? 0 : host.fittingSize.height
+    }
+
+    /// Takes the page's latest content and reports its natural height after
+    /// this and every later layout pass. The panel compares it with the height
+    /// it holds, so an unchanged report changes nothing.
+    func update(_ content: AnyView, onHeightChange: @escaping (CGFloat) -> Void) {
+        guard !isRetired else { return }
+        scroll.scrollerStyle = .overlay
+        host.rootView = content
+        let report: () -> Void = { [weak self] in
+            guard let height = self?.measuredHeight(), height > 1 else { return }
+            DispatchQueue.main.async { onHeightChange(height) }
+        }
+        host.onLayout = report
+        report()
+    }
+
+    /// Marks the page as on its way out; the serial tells a later return apart.
+    func leave() -> Int {
+        isLeaving = true
+        leaveSerial += 1
+        return leaveSerial
+    }
+
+    func stay() {
+        isLeaving = false
+        leaveSerial += 1
+    }
+
+    /// Empties the page, so its sections disappear and stop their work now
+    /// rather than whenever the views happen to be released.
+    func retire() {
+        guard !isRetired else { return }
+        isLeaving = true
+        isRetired = true
+        host.onLayout = nil
+        host.rootView = AnyView(EmptyView())
+        host.layoutSubtreeIfNeeded()
+    }
+}
+
+private struct PanelPageView: NSViewRepresentable {
+    let host: PanelPageHost
+    let content: AnyView
+    let onHeightChange: (CGFloat) -> Void
+
+    func makeCoordinator() -> PanelPageHost { host }
+
+    func makeNSView(context: Context) -> NSScrollView { host.scroll }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        host.update(content, onHeightChange: onHeightChange)
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: PanelPageHost) {
+        coordinator.retire()
+    }
+}
+
+/// The popover's height, laid out afresh at every step of its animation and
+/// always on a whole point, so the window follows it without its fixed top
+/// edge ever landing between two pixels.
+private struct PanelHeightFrame: ViewModifier, Animatable {
+    let width: CGFloat
+    var height: CGFloat
+
+    var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(width: width, height: height.rounded(), alignment: .top)
     }
 }
 
@@ -2973,8 +3374,7 @@ struct KeepAwakeCard: View {
     /// An edit not started yet; only starting saves it, so the switch keeps
     /// restarting the session that actually ran.
     @State private var untilDraft: Date?
-    /// The detent under the dragged gauge pointer (0 off, then the timed
-    /// lengths, then ∞), until release.
+    /// The `KeepAwakeDial` stop under the dragged gauge pointer, until release.
     @State private var dialDrag: Int?
 
     /// Only the hour and minute matter; `resolvedUntilDate` picks the next one.
@@ -3103,7 +3503,7 @@ struct KeepAwakeCard: View {
     // MARK: Popover hero
 
     private var popoverHero: some View {
-        VStack(spacing: DS.Space.large) {
+        VStack(spacing: DS.Space.heroGap) {
             heroGauge
                 .onHover { inside in
                     countdownHovering = inside
@@ -3135,76 +3535,91 @@ struct KeepAwakeCard: View {
 
     private var dialReading: (value: Double?, isOn: Bool, readout: String?, tint: Color?) {
         if let index = dialDrag {
-            let fraction = Double(index) / Double(Self.dialSteps)
+            let fraction = KeepAwakeDial.stops[index].fraction
             return (fraction, index > 0, dialLabel(index), PanelGaugeRamp.color(for: fraction))
         }
         guard awake.isActive else { return (nil, false, nil, nil) }
-        guard let end = awake.endDate else { return (1, true, "∞", nil) }
-        return (dialPosition(until: end), true, Self.countdownText(until: end), nil)
+        guard let end = awake.endDate else { return (1, true, "∞", PanelGaugeRamp.color(for: 1)) }
+        let fraction = KeepAwakeDial.fraction(minutes: end.timeIntervalSinceNow / 60)
+        return (fraction, true, Self.countdownText(until: end), PanelGaugeRamp.color(for: fraction))
     }
 
     /// A tap toggles the session; dragging the pointer picks its length, and
     /// the longer the pick the hotter the dial runs (green to amber to red).
+    /// A running session keeps that color at the same needle position.
     private func gaugeView(value: Double?, isOn: Bool, readout: String?, tint: Color?) -> some View {
         HeroGauge(value: value,
                   isOn: isOn,
                   readout: readout,
-                  caption: dialDrag == nil ? popoverHeroCaption : nil,
+                  caption: dialDrag.map(dialCaption) ?? popoverHeroCaption,
                   scale: ("0", "∞"),
                   tint: tint,
                   readoutTint: tint,
-                  majorTicks: Self.dialSteps,
+                  marks: KeepAwakeDial.marks,
                   accessibilityLabel: l10n.s.keepAwakeTitle,
+                  accessibilityValue: readout ?? hudStrings.off,
                   action: { activeBinding.wrappedValue.toggle() },
-                  drag: HeroGauge.Drag(changed: dragDial, ended: commitDial))
-    }
-
-    /// Detents from the lower left: off, each timed length, then ∞ at the end.
-    private static var dialSteps: Int { DurationPicker.choices.count }
-
-    private func dialMinutes(_ index: Int) -> Int? {
-        index > 0 ? DurationPicker.choices[index - 1] : nil
+                  drag: HeroGauge.Drag(changed: dragDial, ended: commitDial),
+                  adjust: adjustDial)
     }
 
     private func dialLabel(_ index: Int) -> String {
-        guard let minutes = dialMinutes(index) else { return hudStrings.off.uppercased() }
+        guard let minutes = KeepAwakeDial.stops[index].minutes else { return hudStrings.off.uppercased() }
         return DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language).uppercased()
     }
 
-    /// The time left, placed between the detents around it, so the needle
-    /// settles toward off as the session runs down.
-    private func dialPosition(until end: Date) -> Double {
-        let minutes = max(0, end.timeIntervalSinceNow / 60)
-        let timed = DurationPicker.choices.filter { $0 > 0 }
-        let steps = Double(Self.dialSteps)
-        var lower = 0.0
-        for (index, stop) in timed.enumerated() {
-            let upper = Double(stop)
-            if minutes <= upper {
-                return (Double(index) + (minutes - lower) / (upper - lower)) / steps
-            }
-            lower = upper
-        }
-        // Past the longest length (an end time far ahead): short of ∞.
-        return (Double(timed.count) + 0.5 * min(1, (minutes - lower) / max(lower, 1))) / steps
+    /// The end time the dragged length gives. Off and ∞ keep a blank line, so
+    /// the number does not jump at the ends of the scale.
+    private func dialCaption(_ index: Int) -> String {
+        guard let minutes = KeepAwakeDial.stops[index].minutes, minutes > 0 else { return "\u{00A0}" }
+        let end = Date().addingTimeInterval(TimeInterval(minutes) * 60)
+        return "\(hudStrings.ends) \(end.formatted(date: .omitted, time: .shortened))"
     }
 
     private func dragDial(_ fraction: Double) {
-        let index = min(Self.dialSteps, max(0, Int((fraction * Double(Self.dialSteps)).rounded())))
+        let index = KeepAwakeDial.stop(at: fraction, current: dialDrag)
         guard index != dialDrag else { return }
-        PanelHaptics.detent()
+        if KeepAwakeDial.stops[index].major {
+            PanelHaptics.align()
+        } else {
+            PanelHaptics.detent()
+        }
         dialDrag = index
     }
 
-    /// Starts or restarts the session at the released length; off stops it.
     private func commitDial() {
         guard let index = dialDrag else { return }
         dialDrag = nil
         PanelHaptics.tap()
-        if let minutes = dialMinutes(index) {
+        startDial(index)
+    }
+
+    /// Moves the session one dial stop up or down (VoiceOver).
+    private func adjustDial(_ direction: Int) {
+        let stops = KeepAwakeDial.stops
+        var index = 0
+        if awake.isActive {
+            let position = awake.endDate.map { KeepAwakeDial.fraction(minutes: $0.timeIntervalSinceNow / 60) } ?? 1
+            index = KeepAwakeDial.nearestStop(to: position)
+        }
+        let next = min(stops.count - 1, max(0, index + direction))
+        guard next != index else { return }
+        startDial(next)
+    }
+
+    /// Starts or restarts the session at a stop's length; off stops it.
+    private func startDial(_ index: Int) {
+        guard let minutes = KeepAwakeDial.stops[index].minutes else {
+            if awake.isActive { awake.toggle() }
+            return
+        }
+        if DurationPicker.choices.contains(minutes) {
             awake.activate(minutes: minutes)
-        } else if awake.isActive {
-            awake.toggle()
+        } else {
+            // `activate(minutes:)` takes only the preset lengths and turns any
+            // other into an open-ended session, so a length between them
+            // starts as an end time.
+            awake.activate(until: Date().addingTimeInterval(TimeInterval(minutes) * 60))
         }
     }
 
@@ -3370,7 +3785,7 @@ struct KeepAwakeCard: View {
             countdownScrollAccum += event.scrollingDeltaY
             while abs(countdownScrollAccum) >= threshold {
                 // Scrolling up adds time, down removes it.
-                adjustSession(minutes: countdownScrollAccum > 0 ? 15 : -15)
+                adjustSession(minutes: countdownScrollAccum > 0 ? 5 : -5)
                 countdownScrollAccum += countdownScrollAccum > 0 ? -threshold : threshold
             }
             return nil
@@ -4000,6 +4415,91 @@ private struct KeepAwakeBehaviorTileStyle: ToggleStyle {
     }
 }
 
+/// The Keep Awake dial's scale: off, the preset lengths and ∞ as evenly spaced
+/// major stops, with finer minor stops between them.
+private enum KeepAwakeDial {
+    struct Stop {
+        /// nil is off, 0 is ∞.
+        let minutes: Int?
+        let fraction: Double
+        let major: Bool
+    }
+
+    private static let timed = DurationPicker.choices.filter { $0 > 0 }
+    /// Major intervals: one per timed length, then the jump to ∞.
+    private static let intervals = Double(timed.count + 1)
+    /// How far a major reaches for the needle, as a fraction of the sweep.
+    private static let magnet = 0.0225
+    /// Extra travel needed to leave the current stop. A major holds on longer,
+    /// but always lets go inside its neighbor's window, so no stop is skipped.
+    private static let hysteresis = 0.0025
+    private static let majorHysteresis = 0.008
+
+    static let stops: [Stop] = {
+        var result = [Stop(minutes: nil, fraction: 0, major: true)]
+        var lower = 0
+        for upper in timed {
+            let step = upper <= 60 ? 5 : upper <= 120 ? 10 : upper <= 240 ? 15 : 30
+            for minutes in stride(from: lower + step, through: upper, by: step) {
+                result.append(Stop(minutes: minutes, fraction: fraction(minutes: Double(minutes)),
+                                   major: minutes == upper))
+            }
+            lower = upper
+        }
+        result.append(Stop(minutes: 0, fraction: 1, major: true))
+        return result
+    }()
+
+    static let marks: [HeroGauge.Mark] = stops.map { stop in
+        var label: String?
+        if stop.major, let minutes = stop.minutes, minutes > 0 {
+            label = minutes < 60 ? "\(minutes)" : "\(minutes / 60)H"
+        }
+        return HeroGauge.Mark(fraction: stop.fraction, major: stop.major, label: label)
+    }
+
+    /// `edges[i]` parts stop i from stop i + 1. A major pulls its edge out by
+    /// the magnet, but never past 70 percent of the way to a minor neighbor,
+    /// so every minor keeps a window that is easy to hit.
+    private static let edges: [Double] = zip(stops, stops.dropFirst()).map { low, high in
+        let gap = high.fraction - low.fraction
+        guard low.major != high.major else { return low.fraction + gap / 2 }
+        let reach = max(gap / 2, min(magnet, gap * 0.7))
+        return low.major ? low.fraction + reach : high.fraction - reach
+    }
+
+    /// The stop the needle locks to, holding `current` until it is clearly left.
+    static func stop(at fraction: Double, current: Int?) -> Int {
+        if let current {
+            let hold = stops[current].major ? majorHysteresis : hysteresis
+            let floor = current > 0 ? edges[current - 1] - hold : -Double.infinity
+            let ceiling = current < edges.count ? edges[current] + hold : Double.infinity
+            if fraction >= floor, fraction <= ceiling { return current }
+        }
+        return edges.firstIndex { fraction < $0 } ?? edges.count
+    }
+
+    static func nearestStop(to fraction: Double) -> Int {
+        stops.indices.min { abs(stops[$0].fraction - fraction) < abs(stops[$1].fraction - fraction) } ?? 0
+    }
+
+    /// Where a length sits on the sweep, linear between the majors around it,
+    /// so the needle settles toward off as a session runs down.
+    static func fraction(minutes: Double) -> Double {
+        let minutes = max(0, minutes)
+        var lower = 0.0
+        for (index, major) in timed.enumerated() {
+            let upper = Double(major)
+            if minutes <= upper {
+                return (Double(index) + (minutes - lower) / (upper - lower)) / intervals
+            }
+            lower = upper
+        }
+        // Past the longest length (an end time far ahead): short of ∞.
+        return (Double(timed.count) + 0.5 * min(1, (minutes - lower) / max(lower, 1))) / intervals
+    }
+}
+
 /// Session durations shared by the panel chips and Settings.
 enum DurationPicker {
     /// The offered durations in minutes; 0 keeps the session open until it
@@ -4049,15 +4549,15 @@ struct KeepAwakeChipStyle: ButtonStyle {
         }
     }
 
-    /// Popover chip: a machined key. Resting keys are a dark tile lit faintly
+    /// Popover chip: a machined key. Resting keys are a quiet tile shaded
     /// from above (a gradient, no stroke); the selected key is solid accent
-    /// with dark text. Labels use the uniform HUD label size.
+    /// with contrasting text. Labels use the uniform HUD label size.
     private func flatBody(_ configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
         let pressed = configuration.isPressed
-        let rest = LinearGradient(colors: [Color.white.opacity(pressed ? 0.06 : 0.085),
-                                           Color.white.opacity(pressed ? 0.06 : 0.035)],
-                                  startPoint: .top, endPoint: .bottom)
+        let restTop = HUDInk.adaptive(dark: 0xFFFFFF, pressed ? 0.06 : 0.085, light: 0x12161C, pressed ? 0.12 : 0.05)
+        let restBottom = HUDInk.adaptive(dark: 0xFFFFFF, pressed ? 0.06 : 0.035, light: 0x12161C, pressed ? 0.12 : 0.09)
+        let rest = LinearGradient(colors: [restTop, restBottom], startPoint: .top, endPoint: .bottom)
         let lit = LinearGradient(colors: [accent.opacity(pressed ? 0.85 : 1),
                                           accent.opacity(pressed ? 0.75 : 0.86)],
                                  startPoint: .top, endPoint: .bottom)
@@ -4068,7 +4568,8 @@ struct KeepAwakeChipStyle: ButtonStyle {
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .foregroundStyle(isSelected ? Color.black.opacity(0.85) : Color.white.opacity(0.82))
+            .foregroundStyle(isSelected ? HUDInk.onAccent
+                : HUDInk.adaptive(dark: 0xFFFFFF, 0.82, light: 0x12161C, 0.85))
             .padding(.horizontal, compact ? DS.Space.small : DS.Space.xSmall)
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 24 : 30)

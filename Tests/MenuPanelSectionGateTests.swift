@@ -29,5 +29,12 @@ enum MenuPanelSectionGateContract {
         expectGate(.utilities, keeps: UtilityPanelItem.allCases.map(\.feature), "utility")
         expectGate(.toggles, keeps: QuickToggleAction.allCases.map(\.feature), "quick toggle")
         expectGate(.system, keeps: [.connectedDevices], "connected devices")
+        suite.expect(PanelSectionID.allCases.filter { !$0.showsInIsland } == [.buds],
+                     "only the OnePlus Buds tab stays out of the Dynamic Island")
+        suite.expect(PanelSectionID.buds.isAvailable && !PanelSectionID.buds.shownByDefault,
+                     "the OnePlus Buds tab needs no hub feature and waits for its hardware")
+        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.panelShowBuds)
+                        && Defaults.registeredDefaults[DefaultsKey.panelShowBuds] == nil,
+                     "the OnePlus Buds choice travels with backups and stays unset until made")
     }
 }

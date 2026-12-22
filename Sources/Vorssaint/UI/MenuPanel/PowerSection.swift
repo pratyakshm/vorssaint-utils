@@ -127,23 +127,25 @@ struct PowerSection: View {
             .compactMap { $0 }
             .joined(separator: ", ")
 
-        return VStack(spacing: DS.Space.large) {
-            HeroGauge(value: charge.map { Double($0) / 100 },
-                      isOn: true,
-                      readout: charge.map { "\($0)" } ?? power?.systemWatts.map(MetricFormat.watts),
-                      unit: charge != nil ? "%" : nil,
-                      caption: nil,
-                      scale: charge != nil ? ("0", "100") : nil,
-                      tint: tint,
-                      glows: true,
-                      accessibilityLabel: strings.title,
-                      accessibilityValue: stateValue.isEmpty ? nil : stateValue,
-                      action: toggle)
-                .help(strings.title)
-                .frame(maxWidth: .infinity)
+        return VStack(spacing: DS.Space.heroGap) {
+            VStack(spacing: DS.Space.large) {
+                HeroGauge(value: charge.map { Double($0) / 100 },
+                          isOn: true,
+                          readout: charge.map { "\($0)" } ?? power?.systemWatts.map(MetricFormat.watts),
+                          unit: charge != nil ? "%" : nil,
+                          caption: nil,
+                          scale: charge != nil ? ("0", "100") : nil,
+                          tint: tint,
+                          glows: true,
+                          accessibilityLabel: strings.title,
+                          accessibilityValue: stateValue.isEmpty ? nil : stateValue,
+                          action: toggle)
+                    .help(strings.title)
+                    .frame(maxWidth: .infinity)
 
-            if lowPower.failed, charge != nil {
-                PanelTag(strings.failed, color: PanelAccent.critical)
+                if lowPower.failed, charge != nil {
+                    PanelTag(strings.failed, color: PanelAccent.critical)
+                }
             }
 
             PanelMetaGrid(items: popoverMetaItems(power: power, strings: strings))
@@ -389,6 +391,7 @@ struct PowerSection: View {
                 batteryLabel: l10n.s.powerBattery,
                 batteryCharging: power?.isCharging ?? false,
                 onBattery: (power?.hasBattery ?? false) && !(power?.externalConnected ?? true),
+                adapterKnown: pwrAdapter && power != nil,
                 isSystemExpanded: energyAppsExpanded,
                 // The popover's energy-apps row below is the one toggle for the list.
                 onSystemTap: notchPresentation ? {
@@ -444,17 +447,17 @@ struct PowerSection: View {
                 HStack(spacing: DS.Space.rowTitleGap) {
                     Image(systemName: peripheralIcon(for: device.kind))
                         .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(Color.white.opacity(0.4))
+                        .foregroundStyle(HUDInk.idle)
                         .frame(width: 14)
                     Text(device.name)
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(Color.white.opacity(0.7))
+                        .foregroundStyle(HUDInk.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: DS.Space.xxSmall)
                     Text("\(device.percent)%")
                         .font(DS.Font.hudValue)
-                        .foregroundStyle(device.percent < 20 ? PanelAccent.critical : Color.white)
+                        .foregroundStyle(device.percent < 20 ? PanelAccent.critical : HUDInk.primary)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(device.name), \(device.percent)%")
@@ -462,7 +465,7 @@ struct PowerSection: View {
             if extra > 0 {
                 Text("+\(extra)")
                     .font(DS.Font.panelFloor)
-                    .foregroundStyle(Color.white.opacity(0.4))
+                    .foregroundStyle(HUDInk.idle)
             }
         }
     }
@@ -959,7 +962,7 @@ private struct EnergyAppsBreakdown: View {
             Spacer(minLength: DS.Space.small)
             Image(systemName: "chevron.right")
                 .font(DS.Font.hudIcon)
-                .foregroundStyle(Color.white.opacity(0.4))
+                .foregroundStyle(HUDInk.idle)
                 .rotationEffect(.degrees(expanded ? 90 : 0))
         }
         .padding(.vertical, DS.Space.xxSmall)

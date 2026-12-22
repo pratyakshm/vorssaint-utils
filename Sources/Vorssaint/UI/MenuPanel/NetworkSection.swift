@@ -144,7 +144,7 @@ struct NetworkSection: View {
                 HStack(spacing: DS.Space.xSmall) {
                     Text(l10n.s.networkApps)
                         .font(DS.Font.panelFloorEmphasis)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                     Spacer(minLength: 0)
                     if editing {
                         PanelInlineHideButton(isVisible: $netApps)
@@ -153,7 +153,7 @@ struct NetworkSection: View {
                 if appRows.isEmpty {
                     Text(appRowsLoading ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                 } else {
                     ForEach(appRows) { row in
                         ProcessUsageRow(row: row,
@@ -272,7 +272,7 @@ struct NetworkSection: View {
             HStack(spacing: DS.Space.xSmall) {
                 Text(l10n.s.networkThisSession)
                     .font(DS.Font.panelFloor)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.panelTertiary)
                 Spacer()
                 if let down = monitor.snapshot.netTotalDown, let up = monitor.snapshot.netTotalUp {
                     Text("↓\(MetricFormat.bytes(down))  ↑\(MetricFormat.bytes(up))")
@@ -331,7 +331,7 @@ struct NetworkSection: View {
                 } else if let latency = speed.latencyMs {
                     Text("\(l10n.s.speedTestLatency): \(Int(latency.rounded())) ms")
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                 }
             }
         }
@@ -417,7 +417,7 @@ private struct NetworkAddressBlock: View {
             HStack(alignment: .top, spacing: DS.Space.xSmall) {
                 Text(l10n.s.networkLocalIP)
                     .font(DS.Font.panelFloor)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.panelTertiary)
                 Spacer()
                 // Nothing connected: the value is left out, like the totals block.
                 if !service.localAddresses.isEmpty {

@@ -108,6 +108,8 @@ enum DS {
         static let rowTitleGap: CGFloat = 8
         /// An icon and the one-line title beside it.
         static let rowIconGap: CGFloat = 10
+        /// Hero (gauge or big readings) to the meta grid under it.
+        static let heroGap: CGFloat = 30
     }
 
     enum Radius {
@@ -496,8 +498,9 @@ extension View {
     /// The rounded card background used by every panel section. A card
     /// holding a list of rows is not padded: each row brings its own insets,
     /// so hover highlights and separators can reach the card's edges.
-    func panelCard(interactive: Bool = true, padded: Bool = true) -> some View {
-        modifier(PanelCardModifier(interactive: interactive, padded: padded))
+    /// The popover draws no plate behind it; `plated` is for ordinary windows.
+    func panelCard(interactive: Bool = true, padded: Bool = true, plated: Bool = false) -> some View {
+        modifier(PanelCardModifier(interactive: interactive, padded: padded, plated: plated))
     }
 
     /// A restrained glass base where the popover hosts full-size content.
@@ -510,6 +513,7 @@ extension View {
 private struct PanelCardModifier: ViewModifier {
     var interactive: Bool
     var padded = true
+    var plated = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.notchPresentation) private var notchPresentation
 
@@ -518,13 +522,14 @@ private struct PanelCardModifier: ViewModifier {
             content.padding(padded ? DS.Space.card : 0).modifier(NotchControlSurface(cornerRadius: 18, interactive: interactive))
         } else {
             let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-            // The dark HUD popover has no card plates: spacing alone groups
-            // a section, so only the light popover keeps a fill.
+            // The HUD popover has no card plates: spacing alone groups a
+            // section. A light window keeps the fill and rim.
+            let shows = plated && colorScheme == .light
             content
                 .padding(padded ? DS.Space.medium : 0)
-                .background(shape.fill(colorScheme == .light ? PanelSurface.cardFill(for: colorScheme) : Color.clear))
+                .background(shape.fill(shows ? PanelSurface.cardFill(for: colorScheme) : Color.clear))
                 .overlay {
-                    if colorScheme == .light {
+                    if shows {
                         shape
                             .strokeBorder(PanelSurface.rimHighlight(for: colorScheme), lineWidth: 0.7)
                             .opacity(0.65)

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Self-contained Orbital Telemetry palette and surfaces for Fan Control.
 /// Kept local to `FanControlCurveEditor.swift` so both the app target and
-/// the `FanControlCard.swift` test extraction build without `Theme.swift`.
+/// the `FanControlCard.swift` test extraction build without all of `Theme.swift`.
 enum FanTelemetryTheme {
     static func fan(for scheme: ColorScheme) -> Color {
         scheme == .light
@@ -1072,7 +1072,7 @@ private struct FanControlCurveGraph: View {
                         path.move(to: CGPoint(x: paddingInset, y: y))
                         path.addLine(to: CGPoint(x: size.width - paddingInset, y: y))
                     }
-                    .stroke(notchPresentation ? Color.secondary.opacity(0.14) : Color.white.opacity(0.07),
+                    .stroke(notchPresentation ? Color.secondary.opacity(0.14) : HUDInk.hairline,
                             lineWidth: 0.5)
                 }
 

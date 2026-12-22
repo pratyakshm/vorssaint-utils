@@ -541,7 +541,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // user works in our own Settings window and sees changes live. Click
         // monitors below dismiss it when it would block that same Settings window.
         popover.behavior = .applicationDefined
-        popover.animates = true
+        // On only while showPopover presents it. An open popover must not
+        // animate: the panel already steps its own height every frame, and
+        // AppKit's resize animation would restart on each step and trail it.
+        popover.animates = false
         // On macOS 26 and later the panel paints across the balloon, including
         // the arrow, while its controls stay inside the safe area. Older AppKit
         // versions misplace full-size content, so keep the inset layout and let
@@ -597,10 +600,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let anchorRect = statusController?.mainItemAnchorRect() ?? button.bounds
         popoverIsSwitchingAnchor = true
         PanelInteractionState.shared.anchorScreen = statusScreen(for: button)
-        popover.animates = false
         popover.show(relativeTo: anchorRect, of: button, preferredEdge: .minY)
         MenuPanelFocus.shared.setPopoverVisible(popover.isShown)
-        popover.animates = true
         if popover.isShown, !popoverIsFadingOut {
             popoverIsClosing = false
             popoverCloseIsAppRequested = false
@@ -686,10 +687,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // The panel measures itself against this while the popover lays out,
         // so it has to be right before the content is asked for its size.
         PanelInteractionState.shared.anchorScreen = statusScreen(for: button)
-        popover.animates = false
         popover.show(relativeTo: anchorRect, of: button, preferredEdge: .minY)
         MenuPanelFocus.shared.setPopoverVisible(popover.isShown)
-        popover.animates = true
         if popover.isShown, !popoverIsFadingOut {
             popoverIsClosing = false
             popoverCloseIsAppRequested = false
@@ -1058,12 +1057,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let preservedAnchor = anchor
         popoverIsSwitchingAnchor = true
         MenuPanelFocus.shared.setSwitchingMetricAnchor(true)
-        popover.animates = false
         popover.show(relativeTo: positioningView.bounds,
                      of: positioningView,
                      preferredEdge: .minY)
         MenuPanelFocus.shared.setPopoverVisible(popover.isShown)
-        popover.animates = true
         guard popover.isShown,
               let popoverWindow = popover.contentViewController?.view.window else {
             endPopoverDriftCorrection()
@@ -1137,9 +1134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         removePopoverDismissMonitor()
         popoverCloseIsAppRequested = true
         popoverIsClosing = true
-        popover.animates = false
         popover.close()
-        popover.animates = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self, weak button] in
             guard let self else {
                 MenuPanelFocus.shared.setSwitchingMetricAnchor(false)
@@ -1195,18 +1190,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // it has to be known before the content is asked for its size.
         PanelInteractionState.shared.anchorScreen = savedAnchor?.screen ?? statusScreen(for: button)
         statusController.setMicBadgeHeld(true)
-        if !animate {
-            popover.animates = false
-        }
         MenuPanelFocus.shared.setPopoverVisible(true)
         let showStartedAt = ProcessInfo.processInfo.systemUptime
         let relativeRect = anchorRect ?? button.bounds
+        // Lets the requested tab lay out before AppKit reads the panel's size,
+        // so the popover opens at the right height.
+        popover.contentViewController?.view.layoutSubtreeIfNeeded()
+        popover.animates = animate
         popover.show(relativeTo: relativeRect, of: button, preferredEdge: .minY)
+        popover.animates = false
         let showDuration = ProcessInfo.processInfo.systemUptime - showStartedAt
         MenuPanelFocus.shared.setPopoverVisible(popover.isShown)
-        if !animate {
-            popover.animates = true
-        }
         if popover.isShown, let window = popover.contentViewController?.view.window {
             configurePopoverWindow(window)
             window.contentView?.layoutSubtreeIfNeeded()
@@ -1548,7 +1542,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func closePopoverWithoutAnimation() {
         popover.animates = false
         popover.close()
-        popover.animates = true
     }
 
     private func runPopoverCloseCompletions() {

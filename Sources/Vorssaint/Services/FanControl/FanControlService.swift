@@ -85,8 +85,14 @@ final class FanControlService: ObservableObject {
             ?? AppInfo.version
     }
 
+    /// Development builds read their own code signature to build this, which
+    /// takes several milliseconds. Warmed off the main thread at launch, then
+    /// reused by every connection.
+    private static let helperRequirement = FanControlIdentifiers.helperCodeRequirement
+
     private init() {
         refreshAccessState()
+        xpcQueue.async { _ = Self.helperRequirement }
     }
 
     deinit {
@@ -203,21 +209,24 @@ final class FanControlService: ObservableObject {
         cancelResumeRetry(keepingInterruption: interruptedStop != nil)
         if isWorking {
             pendingApply = configuration.mode == .system ? .system : .configuration(configuration)
+            // The new choice replaces the one that may just have failed.
+            error = nil
             return
         }
+        pendingApply = nil
         applyConfiguration(configuration, resuming: false)
     }
 
     /// Runs the latest choice queued while another apply or restore was in
     /// flight, so the panel stays interactive during a slow helper reply.
     private func drainPendingApply() {
-        guard !isWorking, !awaitingSystemControl, let pending = pendingApply else { return }
+        guard !isWorking, !awaitingSystemControl, !workspaceIsSleeping, let pending = pendingApply else { return }
         pendingApply = nil
         switch pending {
         case .configuration(let configuration):
-            applyConfiguration(configuration, resuming: false)
+            applyConfiguration(configuration)
         case .system:
-            restoreAutomatic(supersedingCurrentRequest: false, explicit: true)
+            returnToSystem()
         }
     }
 
@@ -306,6 +315,8 @@ final class FanControlService: ObservableObject {
 
     func returnToSystem() {
         forgetResume()
+        // A speed queued behind a restore must not run after this choice.
+        pendingApply = nil
         if isWorking, requestInFlight == .apply {
             pendingApply = .system
             return
@@ -686,6 +697,8 @@ final class FanControlService: ObservableObject {
             } else if checkRegistration {
                 self.replaceRegistrationIfNeeded(after: response)
             }
+            // A choice made while the helper was being replaced runs here.
+            self.drainPendingApply()
         }
     }
 
@@ -723,7 +736,7 @@ final class FanControlService: ObservableObject {
             let connection = NSXPCConnection(machServiceName: FanControlIdentifiers.helperID,
                                              options: .privileged)
             connection.remoteObjectInterface = NSXPCInterface(with: FanControlXPCProtocol.self)
-            connection.setCodeSigningRequirement(FanControlIdentifiers.helperCodeRequirement)
+            connection.setCodeSigningRequirement(Self.helperRequirement)
             connection.interruptionHandler = { [weak self, weak connection] in
                 DispatchQueue.main.async {
                     guard let connection, self?.connection === connection else { return }
@@ -807,6 +820,8 @@ final class FanControlService: ObservableObject {
 
     private func observeFailedHandoff(_ reason: FanControlStopReason?, applyFailed: Bool = false) {
         recordInterruption(reason, applyFailed: applyFailed)
+        // Regaining control after a failed handoff takes a new explicit choice.
+        pendingApply = nil
         awaitingSystemControl = true
         UserDefaults.standard.set(true, forKey: DefaultsKey.fanControlRecoveryNeeded)
         tickCount = 0
@@ -961,6 +976,7 @@ final class FanControlService: ObservableObject {
     }
 
     private func restoreThenUnregister() {
+        pendingApply = nil
         UserDefaults.standard.set(true, forKey: DefaultsKey.fanControlUnregisterPending)
         guard requestInFlight != .replaceRegistration else { return }
         refreshAccessState()
@@ -1169,6 +1185,7 @@ final class FanControlService: ObservableObject {
         // A retry must not re-apply control on the way into sleep; the wake
         // starts a fresh resume.
         cancelResumeAttempt()
+        pendingApply = nil
         workspaceIsSleeping = true
         if UserDefaults.standard.bool(forKey: DefaultsKey.fanControlRecoveryNeeded) {
             restoreAutomatic(supersedingCurrentRequest: true, resumeAfterRelease: true)

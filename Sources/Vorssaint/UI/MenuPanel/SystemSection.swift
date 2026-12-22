@@ -80,7 +80,7 @@ struct SystemSection: View {
                     if !currentBlocks.isEmpty { Divider() }
                     bottomUtilityStrip
                 }
-                if !editing, !notchPresentation {
+                if !editing, !notchPresentation, hudShowsConnectedDevices {
                     hudUtilityStrip
                 }
             }
@@ -125,6 +125,12 @@ struct SystemSection: View {
 
     private var showsBottomUtilityStrip: Bool {
         sysUptime || (sysConnectedDevices && AppFeature.connectedDevices.isAvailable) || usageVisible || sysMemory
+    }
+
+    /// The popover footer exists only for this button; without it the card
+    /// ends at the meta grid.
+    private var hudShowsConnectedDevices: Bool {
+        sysConnectedDevices && AppFeature.connectedDevices.isAvailable
     }
 
     private var visibleBlocks: [Block] {
@@ -319,9 +325,18 @@ struct SystemSection: View {
 
     // MARK: HUD (popover)
 
+    /// Two groups: the big readings with their traces, then the meta grid,
+    /// a full hero gap below the traces.
     private var hudBlock: some View {
+        VStack(alignment: .leading, spacing: DS.Space.heroGap) {
+            hudHeroes
+            hudMetaGrid
+        }
+    }
+
+    private var hudHeroes: some View {
         let snapshot = monitor.snapshot
-        return VStack(alignment: .leading, spacing: DS.Space.large) {
+        return VStack(alignment: .leading, spacing: DS.Space.small) {
             HStack(alignment: .top, spacing: DS.Space.small) {
                 if sysCPU, cpuAvailable {
                     hudColumn(kind: .cpu,
@@ -349,7 +364,6 @@ struct SystemSection: View {
             if let pressure = hudPressureText {
                 PanelTag(pressure, color: PanelAccent.critical)
             }
-            hudMetaGrid
         }
     }
 
@@ -381,6 +395,8 @@ struct SystemSection: View {
         var help: String?
     }
 
+    private static let hudUnitInk = HUDInk.adaptive(dark: 0xFFFFFF, 0.5, light: 0x12161C, 0.62)
+
     /// Name above the hero number, then the secondary reading over its live
     /// trace. The whole column opens the per-app breakdown for `kind`. The
     /// number sits in a fixed-height box, so a shrunken figure keeps the
@@ -393,6 +409,8 @@ struct SystemSection: View {
                            historySpan: Double = 0.08) -> some View {
         let isExpanded = expanded == kind
         let tint = isHigh ? PanelAccent.critical : hudAccent
+        // A faded accent is too weak for small text on the pale popover.
+        let labelTint = isExpanded || colorScheme == .light ? hudAccent : hudAccent.opacity(0.8)
         let accessibilityValue = [primary.unit == "%" ? "\(primary.number)%" : "\(primary.number) \(primary.unit)",
                                   primary.secondary]
             .compactMap { $0 }
@@ -401,11 +419,11 @@ struct SystemSection: View {
             toggleBreakdown(kind)
         } label: {
             VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-                PanelTag(label, color: isExpanded ? hudAccent : hudAccent.opacity(0.8), fits: true)
+                PanelTag(label, color: labelTint, fits: true)
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.micro) {
                     Text(primary.number)
                         .font(DS.Font.hudHero)
-                        .foregroundStyle(isHigh ? PanelAccent.critical : Color.white)
+                        .foregroundStyle(isHigh ? PanelAccent.critical : HUDInk.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
@@ -414,7 +432,7 @@ struct SystemSection: View {
                         Text(primary.unit)
                             .font(DS.Font.hudLabel)
                             .tracking(1)
-                            .foregroundStyle(Color.white.opacity(0.5))
+                            .foregroundStyle(Self.hudUnitInk)
                             .lineLimit(1)
                             .fixedSize()
                     }
@@ -423,7 +441,7 @@ struct SystemSection: View {
                 VStack(alignment: .leading, spacing: DS.Space.micro) {
                     Text(primary.secondary ?? " ")
                         .font(DS.Font.hudSecondary)
-                        .foregroundStyle(Color.white.opacity(0.6))
+                        .foregroundStyle(HUDInk.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HUDSparkline(values: history, color: tint, minimumSpan: historySpan)
@@ -593,36 +611,29 @@ struct SystemSection: View {
         }
     }
 
-    /// Connected devices (plain accent icon and count) and the Activity
-    /// Monitor shortcut, trailing.
+    /// Connected devices: a plain accent icon and count.
     private var hudUtilityStrip: some View {
-        HStack(spacing: DS.Space.small) {
-            if sysConnectedDevices, AppFeature.connectedDevices.isAvailable {
-                let strings = FeatureStrings.connectedDevices(l10n.language)
-                let count = monitor.snapshot.connectedDevices.count
-                Button {
-                    PanelHaptics.tap()
-                    showConnectedDevices()
-                } label: {
-                    HStack(spacing: DS.Space.xxSmall) {
-                        Image(systemName: "cable.connector")
-                            .font(DS.Font.hudIcon)
-                            .foregroundStyle(hudAccent)
-                        Text("\(count)")
-                            .font(DS.Font.hudLabel)
-                            .monospacedDigit()
-                            .foregroundStyle(Color.white)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(TactilePressStyle())
-                .help(strings.title)
-                .accessibilityLabel(strings.title)
-                .accessibilityValue(strings.formattedCount(count))
+        let strings = FeatureStrings.connectedDevices(l10n.language)
+        let count = monitor.snapshot.connectedDevices.count
+        return Button {
+            PanelHaptics.tap()
+            showConnectedDevices()
+        } label: {
+            HStack(spacing: DS.Space.xxSmall) {
+                Image(systemName: "cable.connector")
+                    .font(DS.Font.hudIcon)
+                    .foregroundStyle(hudAccent)
+                Text("\(count)")
+                    .font(DS.Font.hudLabel)
+                    .monospacedDigit()
+                    .foregroundStyle(HUDInk.primary)
             }
-            Spacer(minLength: 0)
-            ActivityMonitorButton()
+            .contentShape(Rectangle())
         }
+        .buttonStyle(TactilePressStyle())
+        .help(strings.title)
+        .accessibilityLabel(strings.title)
+        .accessibilityValue(strings.formattedCount(count))
     }
 
     // MARK: Per-app breakdown
@@ -684,7 +695,7 @@ struct SystemSection: View {
                 if breakdownRows.isEmpty {
                     Text(breakdownIsLoading ? l10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                         .padding(.horizontal, DS.Space.xSmall)
                         .padding(.vertical, DS.Space.xxSmall)
                 } else {
@@ -743,7 +754,7 @@ struct SystemSection: View {
                    monitor.snapshot.gpuTemperature == nil {
                     Text(l10n.s.monitorUnavailable)
                         .font(DS.Font.panelFloor)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.panelTertiary)
                 }
             }
         }

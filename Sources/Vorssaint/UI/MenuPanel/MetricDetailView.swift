@@ -118,6 +118,20 @@ extension MenuBarMetric {
     }
 }
 
+/// Quiet text: the system tertiary ink, which is too faint on the pale
+/// popover, so light mode takes the panel's secondary ink instead.
+struct PanelTertiaryInk: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        environment.colorScheme == .light
+            ? AnyShapeStyle(HUDInk.secondary)
+            : AnyShapeStyle(HierarchicalShapeStyle.tertiary)
+    }
+}
+
+extension ShapeStyle where Self == PanelTertiaryInk {
+    static var panelTertiary: PanelTertiaryInk { PanelTertiaryInk() }
+}
+
 struct ActivityMonitorButton: View {
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -392,6 +406,11 @@ struct MetricDetailView: View {
         }
     }
 
+    /// The quieter of two traces sharing one popover graph.
+    private var secondTraceColor: Color {
+        hudAccent.opacity(colorScheme == .light ? 0.7 : 0.55)
+    }
+
     @ViewBuilder
     private var networkGraph: some View {
         let down = monitor.snapshot.netDownHistory
@@ -407,7 +426,7 @@ struct MetricDetailView: View {
                           showsZeroBaseline: true,
                           formatValue: { MetricFormat.networkRate($0, inBits: inBits) })
                 Sparkline(values: up,
-                          color: notchPresentation ? PanelPalette.memory(for: colorScheme) : hudAccent.opacity(0.55),
+                          color: notchPresentation ? PanelPalette.memory(for: colorScheme) : secondTraceColor,
                           maxValue: peak,
                           fillOpacity: 0.08)
             }
@@ -429,7 +448,7 @@ struct MetricDetailView: View {
                           showsZeroBaseline: true,
                           formatValue: { MetricFormat.bytesPerSec($0) })
                 Sparkline(values: write,
-                          color: notchPresentation ? PanelPalette.powerHealth(for: colorScheme) : hudAccent.opacity(0.55),
+                          color: notchPresentation ? PanelPalette.powerHealth(for: colorScheme) : secondTraceColor,
                           maxValue: peak,
                           fillOpacity: 0.08)
             }
@@ -518,7 +537,7 @@ struct MetricDetailView: View {
             } else if let latency = speed.latencyMs {
                 Text("\(l10n.s.speedTestLatency): \(Int(latency.rounded())) ms")
                     .font(DS.Font.panelFloor)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.panelTertiary)
             }
         }
         .panelCard()
@@ -529,14 +548,14 @@ struct MetricDetailView: View {
             HStack(spacing: DS.Space.xSmall) {
                 Text(processTitle)
                     .font(DS.Font.panelFloorEmphasis)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.panelTertiary)
                 Spacer(minLength: 0)
                 ActivityMonitorButton()
             }
             if processRows.isEmpty {
                 Text(processRowsLoading ? l10n.s.breakdownMeasuring : emptyProcessText)
                     .font(DS.Font.panelFloor)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.panelTertiary)
             } else {
                 ForEach(processRows) { row in
                     ProcessUsageRow(row: row, value: processValue(row))
