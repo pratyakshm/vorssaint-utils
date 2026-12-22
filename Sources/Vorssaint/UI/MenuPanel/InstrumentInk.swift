@@ -8,9 +8,9 @@ import SwiftUI
 /// both read as smudges, so there depth is only a fine sheen and a hard white
 /// lower edge, like type pressed into paper.
 ///
-/// It is a fill with fixed shadows: drawn when a value changes, free while
-/// nothing does. Fills are always gradients, because `Text` drops the color
-/// of a plain one once it carries a shadow.
+/// It is a gradient fill and up to two layer shadows. A shadow inside the
+/// fill (`ShapeStyle.shadow`) looks the same, but each redraw of it then holds
+/// the main thread until the GPU has room, some 50 ms per tab switch.
 enum InstrumentInk {
     /// A reading: a raised, polished figure.
     case raised
@@ -24,47 +24,52 @@ enum InstrumentInk {
     /// A reading in its usual ink, or in a warning color.
     static func reading(_ warning: Color?) -> InstrumentInk { warning.map { .lit($0) } ?? .raised }
 
-    func style(_ scheme: ColorScheme) -> AnyShapeStyle {
-        scheme == .dark ? dark : light
+    fileprivate struct Shadow {
+        var color = Color.clear
+        var radius: CGFloat = 0
+        var y: CGFloat = 0
     }
 
-    private var dark: AnyShapeStyle {
+    fileprivate func fill(_ scheme: ColorScheme) -> LinearGradient {
+        let isDark = scheme == .dark
         switch self {
         case .raised:
-            return AnyShapeStyle(Self.fill(0xFFFFFF, 0xF0F0F0, 0xA8A8A8)
-                .shadow(.drop(color: .black.opacity(0.7), radius: 1.2, y: 1.4)))
-        case .lit(let tint), .mark(let tint):
-            return AnyShapeStyle(tint.gradient.shadow(.drop(color: tint.opacity(0.5), radius: 5)))
-        case .engraved:
-            // The upper lip shades the cut and the lower one catches the light.
-            return AnyShapeStyle(Self.fill(0x595959, 0x828282)
-                .shadow(.drop(color: .black.opacity(0.75), radius: 0, y: -0.7))
-                .shadow(.drop(color: .white.opacity(0.17), radius: 0, y: 0.8)))
-        }
-    }
-
-    private var light: AnyShapeStyle {
-        let edge = ShadowStyle.drop(color: .white, radius: 0, y: 1)
-        switch self {
-        case .raised:
-            return AnyShapeStyle(Self.fill(0x3A424D, 0x12161C, 0x0A0D11).shadow(edge))
+            return isDark ? Self.fill(0xFFFFFF, 0xF0F0F0, 0xA8A8A8) : Self.fill(0x3A424D, 0x12161C, 0x0A0D11)
         case .lit(let tint):
-            return AnyShapeStyle(LinearGradient(colors: [tint.opacity(0.8), tint], startPoint: .top, endPoint: .bottom)
-                .shadow(edge))
+            return isDark ? Self.lamp(tint) : Self.fill([tint.opacity(0.8), tint])
         case .engraved:
-            return AnyShapeStyle(Self.fill(0x8C929B, 0x9BA1A9)
-                .shadow(.drop(color: .black.opacity(0.16), radius: 0, y: -0.6))
-                .shadow(edge))
-        case .mark:
-            return AnyShapeStyle(Self.fill(0x6A727C, 0x545C66).shadow(edge))
+            return isDark ? Self.fill(0x595959, 0x828282) : Self.fill(0x8C929B, 0x9BA1A9)
+        case .mark(let tint):
+            return isDark ? Self.lamp(tint) : Self.fill(0x6A727C, 0x545C66)
         }
     }
+
+    fileprivate func shadows(_ scheme: ColorScheme) -> (Shadow, Shadow) {
+        guard scheme == .dark else {
+            let edge = Shadow(color: .white, y: 1)
+            guard case .engraved = self else { return (edge, Shadow()) }
+            return (Shadow(color: .black.opacity(0.16), y: -0.6), edge)
+        }
+        switch self {
+        case .raised: return (Shadow(color: .black.opacity(0.7), radius: 1.2, y: 1.4), Shadow())
+        case .lit(let tint), .mark(let tint): return (Shadow(color: tint.opacity(0.5), radius: 5), Shadow())
+        // The upper lip shades the cut and the lower one catches the light.
+        case .engraved: return (Shadow(color: .black.opacity(0.75), y: -0.7), Shadow(color: .white.opacity(0.17), y: 0.8))
+        }
+    }
+
+    /// Brightest at the top, like the gauge's own lamps.
+    private static func lamp(_ tint: Color) -> LinearGradient { fill([tint, tint.opacity(0.86)]) }
 
     private static func fill(_ stops: Int...) -> LinearGradient {
-        LinearGradient(colors: stops.map { hex in
+        fill(stops.map { hex in
             Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255)
-        }, startPoint: .top, endPoint: .bottom)
+        })
+    }
+
+    private static func fill(_ colors: [Color]) -> LinearGradient {
+        LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -73,7 +78,11 @@ private struct InstrumentInkModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(ink.style(colorScheme))
+        let (near, far) = ink.shadows(colorScheme)
+        content
+            .foregroundStyle(ink.fill(colorScheme))
+            .shadow(color: near.color, radius: near.radius, y: near.y)
+            .shadow(color: far.color, radius: far.radius, y: far.y)
     }
 }
 

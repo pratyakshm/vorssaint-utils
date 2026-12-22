@@ -155,7 +155,8 @@ private struct PanelDockGlyph: View {
 
     @Environment(\.panelAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var activations = 0
+    /// A chosen glyph gives and springs back.
+    @State private var bounce: CGFloat = 1
 
     /// Drawn at its largest size and scaled down, so it is sharp when swollen.
     private static let restScale: CGFloat = 0.78
@@ -174,18 +175,22 @@ private struct PanelDockGlyph: View {
                 glyph.instrumentInk(.raised).opacity(swell)
             }
         }
-            .symbolEffect(.bounce.down, options: .speed(1.7), value: activations)
             .overlay(alignment: .topTrailing) {
                 if let beacon {
                     TacticalStatusDot(color: beacon.color, size: 5, pulsing: beacon.pulsing)
                         .offset(x: 6, y: -3)
                 }
             }
-            .scaleEffect(Self.restScale + (1 - Self.restScale) * grown, anchor: .center)
+            // `symbolEffect` would redraw a glyph of several parts, such as the
+            // moon, on every frame, and hold the main thread for it.
+            .scaleEffect((Self.restScale + (1 - Self.restScale) * grown) * bounce, anchor: .center)
             .offset(y: -1.5 * grown)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isActive)
             .onChange(of: isActive) { _, active in
-                if active, !reduceMotion { activations += 1 }
+                guard active, !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.08)) { bounce = 0.8 } completion: {
+                    withAnimation(.spring(duration: 0.32, bounce: 0.5)) { bounce = 1 }
+                }
             }
     }
 }

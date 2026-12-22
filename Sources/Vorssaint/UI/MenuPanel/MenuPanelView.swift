@@ -23,8 +23,13 @@ enum MenuPanelFocusTarget: Equatable {
 final class MenuPanelFocus: ObservableObject {
     static let shared = MenuPanelFocus()
 
-    @Published private(set) var request: MenuPanelFocusRequest?
-    @Published private(set) var activeMetric: MetricDetailKind?
+    /// Not published: most of the panel observes this object for
+    /// `popoverIsVisible`, and none of that should redraw for a tab switch.
+    private(set) var request: MenuPanelFocusRequest? {
+        didSet { if let request { requests.send(request) } }
+    }
+    let requests = PassthroughSubject<MenuPanelFocusRequest, Never>()
+    private(set) var activeMetric: MetricDetailKind?
     @Published private(set) var isSwitchingMetricAnchor = false
     @Published private(set) var popoverIsVisible = false
     private var serial = 0
@@ -104,12 +109,14 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
     @AppStorage(DefaultsKey.panelShowBuds) private var showBuds = false
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
-    /// The height the popover sizes itself to. Set together with the page that
-    /// needs it, so a switch changes the popover's height once.
-    @State private var navigableContentHeight: CGFloat = 0
-    /// The page showing, plus any page still fading out.
-    @State private var pages: [PanelPageState] = []
+    /// The section's height in the island, whose own size never follows it.
+    @State private var embeddedContentHeight: CGFloat = 0
+    /// The pages and the popover's height live outside this view's state: a
+    /// switch moves them every frame, and none of those frames runs this body.
     @State private var pager = PanelPager()
+    @State private var popoverHeight = PanelHeight()
+    /// How far a swipe has dragged the page, for the dock's dot.
+    @State private var swipeOffset: CGFloat = 0
     @State private var dockIsVisible = true
     @State private var updateBannerHeight: CGFloat = 0
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
@@ -122,11 +129,7 @@ struct MenuPanelView: View {
     private static let topBarHeight: CGFloat = 30
     /// How far a page slides while it fades in or out.
     private static let pageTravel: CGFloat = 32
-    private static let pageSpring = Animation.spring(duration: 0.3, bounce: 0)
-    /// The page that leaves clears faster than the next one lands, so the two
-    /// are never both readable.
-    private static let pageFadeOut = Animation.easeOut(duration: 0.15)
-    private static let pageCrossfade = Animation.easeInOut(duration: 0.2)
+    private static let pageSpring = Animation.spring(duration: PanelHeight.duration, bounce: 0)
 
     /// Cap the panel to the usable screen height so it never overflows the menu
     /// bar; taller content scrolls inside. Measured against the display the
@@ -167,33 +170,46 @@ struct MenuPanelView: View {
             syncMonitorSampling()
         }
         .onDisappear {
+            pager.sampling?.cancel()
             if !panelFocus.isSwitchingMetricAnchor {
                 SystemMonitor.shared.setMenuPanelNeeds(.none)
             }
         }
         .onChange(of: monitorNeeds) { _, _ in
-            syncMonitorSampling()
+            // A switch starts other samplers, in a pass after the page's own.
+            // Their first readings can add a line to it, so they still come
+            // while the popover is moving and join that move.
+            pager.sampling?.cancel()
+            guard pagesMayAnimate else {
+                syncMonitorSampling()
+                return
+            }
+            let sampling = DispatchWorkItem { syncMonitorSampling() }
+            pager.sampling = sampling
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: sampling)
         }
         .onChange(of: updates.state) { _, state in
             if !state.showsMenuPanelBanner {
                 updateBannerHeight = 0
             }
         }
-        .onChange(of: panelFocus.request) { _, request in
+        .onReceive(panelFocus.requests) { request in
             applyFocus(request)
         }
-        .onChange(of: focusedSection) { _, section in
-            if let section { selectedSection = section }
-        }
+        .modifier(PanelFocusFollower(focus: $focusedSection) { section in
+            // A focus that moved by itself outranks one still on its way.
+            pager.focusing?.cancel()
+            selectedSection = section
+        })
         .onChange(of: selectedSection) { _, _ in
-            toolbarBridge.isEditing = false
+            toolbarBridge.stopEditing()
         }
         .onChange(of: activeSection) { _, _ in
-            toolbarBridge.isEditing = false
+            toolbarBridge.stopEditing()
         }
         .onChange(of: selectedMetric) { _, metric in
             if metric != nil {
-                toolbarBridge.isEditing = false
+                toolbarBridge.stopEditing()
             }
         }
         .onChange(of: canSwipeSections) { _, enabled in
@@ -205,6 +221,10 @@ struct MenuPanelView: View {
         // Click, keyboard, swipe, focus requests and hidden tabs all end up here.
         .onChange(of: currentPage) { old, page in
             showPage(page, replacing: old)
+        }
+        .onChange(of: pageInputs(for: currentPage)) { _, _ in
+            guard notchSize == nil else { return }
+            _ = host(for: currentPage)
         }
     }
 
@@ -233,8 +253,7 @@ struct MenuPanelView: View {
         case .section(let section):
             guard isSectionVisible(section) else { return }
             selectedMetric = nil
-            selectedSection = section
-            focusedSection = section
+            openTab(section)
         case .metric(let metric):
             focusedSection = nil
             selectedMetric = metric
@@ -252,7 +271,7 @@ struct MenuPanelView: View {
                 else { sectionNavigation }
             }
             .frame(height: PanelDock.height)
-            OverlayScrollView(measuredHeight: $navigableContentHeight) {
+            OverlayScrollView(measuredHeight: $embeddedContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
                     else { section(for: activeSection, collapsible: false) }
@@ -286,7 +305,7 @@ struct MenuPanelView: View {
             pageStack
         }
         .padding(Self.panelPadding)
-        .modifier(PanelHeightFrame(width: Self.panelWidth, height: navigablePanelHeight))
+        .modifier(PanelHeightFrame(width: Self.panelWidth, popover: popoverHeight, resting: { navigablePanelHeight }))
         // The popover window can trail the content by a frame while it
         // resizes. Holding the top keeps the chrome still in that frame.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
@@ -297,14 +316,11 @@ struct MenuPanelView: View {
     /// Every page keeps its own full height, pinned to the top, while the
     /// popover's edge moves over it: content is clipped, never squashed.
     private var pageStack: some View {
-        ZStack(alignment: .top) {
-            ForEach(shownPages) { state in
-                pageView(state)
-            }
-        }
+        PanelPageStack(stack: pager.stack,
+                       tallest: max(80, maxHeight - navigableChromeHeight),
+                       first: { host(for: currentPage) })
         .frame(width: Self.innerWidth)
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .clipped()
         .overlay {
             NotchSectionSwipeCatcher(
                 enabled: canSwipeSections,
@@ -317,24 +333,6 @@ struct MenuPanelView: View {
         }
     }
 
-    private func pageView(_ state: PanelPageState) -> some View {
-        let isCurrent = state.page == currentPage && !state.host.isLeaving
-        let viewport = min(state.height, max(80, maxHeight - navigableChromeHeight))
-        let host = state.host
-        return PanelPageView(host: host,
-                             content: pageContent(state.page),
-                             onHeightChange: { pageHeightChanged(host, to: $0) })
-            .frame(width: Self.innerWidth, height: viewport)
-            // Travel dims a page a little, on top of its own fade.
-            .opacity(1 - min(0.25, abs(state.offset) / Self.innerWidth * 0.6))
-            .opacity(state.opacity)
-            .offset(x: state.offset)
-            .allowsHitTesting(isCurrent)
-            .accessibilityHidden(!isCurrent)
-            .zIndex(isCurrent ? 1 : 0)
-            .onAppear { pageAppeared(state.page) }
-    }
-
     // MARK: Pages
 
     private var currentPage: PanelPage {
@@ -342,34 +340,34 @@ struct MenuPanelView: View {
         return .section(activeSection)
     }
 
-    /// Before the panel first appears there is no page state yet. The first
-    /// layout already needs the real height, so it gets a measured page.
-    private var shownPages: [PanelPageState] {
-        pages.isEmpty ? [firstPage] : pages
+    /// The page's host, built once and kept: a tab that was shown before comes
+    /// back as it was, with nothing to build. While its host is out of the
+    /// window a page is paused, its sections having disappeared.
+    private func host(for page: PanelPage) -> PanelPageHost {
+        let inputs = pageInputs(for: page)
+        if let known = pager.hosts[page] {
+            if known.inputs != inputs { known.update(pageContent(page), inputs: inputs) }
+            return known
+        }
+        let host = PanelPageHost(page: page, content: pageContent(page), inputs: inputs,
+                                 width: Self.innerWidth, estimate: estimatedHeight(of: page))
+        host.onHeightChange = { [weak host] in
+            if let host { pageHeightChanged(host) }
+        }
+        pager.hosts[page] = host
+        return host
     }
 
-    private var firstPage: PanelPageState {
-        let page = currentPage
-        if let first = pager.first, first.page == page { return first }
-        let first = makePage(page)
-        pager.first = first
-        return first
-    }
-
-    private func makePage(_ page: PanelPage, offset: CGFloat = 0, opacity: Double = 1) -> PanelPageState {
-        let host = PanelPageHost(content: pageContent(page), width: Self.innerWidth)
-        return PanelPageState(page: page, host: host, offset: offset, opacity: opacity,
-                              height: measuredHeight(of: host, orElse: estimatedHeight(of: page)))
-    }
-
-    /// A page with nothing to measure keeps its last height, or its usual one.
-    private func measuredHeight(of host: PanelPageHost, orElse last: CGFloat) -> CGFloat {
-        let height = host.measuredHeight()
-        return height > 1 ? height : last
+    /// Everything `pageContent` reads from this view.
+    private func pageInputs(for page: PanelPage) -> PanelPageInputs {
+        PanelPageInputs(accent: panelAccentRaw,
+                        shown: shownSections + [AppFeature.mixer.isAvailable],
+                        popoverIsVisible: page != .section(.fanControl) || panelFocus.popoverIsVisible)
     }
 
     /// The page lives in its own hosting view, which inherits none of this
-    /// view's environment.
+    /// view's environment. What it reads from this view belongs in
+    /// `pageInputs`, or the page will not follow it.
     private func pageContent(_ page: PanelPage) -> AnyView {
         let accent = PanelAccent.sanitized(panelAccentRaw).color
         switch page {
@@ -391,6 +389,24 @@ struct MenuPanelView: View {
         }
     }
 
+    /// Every way of choosing a tab. The keyboard focus follows once the page
+    /// has landed: moving it makes SwiftUI search the whole panel for what can
+    /// take it, which costs a frame of the switch.
+    private func openTab(_ id: PanelSectionID) {
+        toolbarBridge.stopEditing()
+        selectedSection = id
+        pager.focusing?.cancel()
+        guard pagesMayAnimate, notchSize == nil else {
+            focusedSection = id
+            return
+        }
+        let focusing = DispatchWorkItem {
+            if selectedMetric == nil, selectedSection == id { focusedSection = id }
+        }
+        pager.focusing = focusing
+        DispatchQueue.main.asyncAfter(deadline: .now() + PanelPageHost.transition + 0.2, execute: focusing)
+    }
+
     private var pagesMayAnimate: Bool {
         panelFocus.popoverIsVisible && !panelFocus.popoverIsOpening
     }
@@ -406,80 +422,57 @@ struct MenuPanelView: View {
         }
     }
 
-    /// Brings `page` in. A new page is measured and mounted unseen first; the
-    /// motion starts from `pageAppeared`, once SwiftUI has its start position.
+    /// The one place a switch moves anything: the incoming page, the outgoing
+    /// pages, the dock and the popover height start together from wherever
+    /// they are now, so a switch can interrupt another at any point.
     private func showPage(_ page: PanelPage, replacing old: PanelPage) {
         let swipe = pager.swipeDirection
         pager.swipeDirection = nil
-        guard notchSize == nil, !pages.isEmpty else { return }
+        endSwipe()
+        guard notchSize == nil else { return }
         guard pagesMayAnimate else {
             settlePages()
             return
         }
         pager.direction = swipe ?? travelDirection(from: old, to: page)
-        if pages.contains(where: { $0.page == page && !$0.host.isRetired }) {
-            // Back to a page that was still leaving: turn it around.
-            enterPage(page)
-        } else {
-            pages.append(makePage(page,
-                                  offset: reduceMotion ? 0 : pager.direction * Self.pageTravel,
-                                  opacity: 0))
+        // In a pass of its own, after the dock has moved.
+        DispatchQueue.main.async {
+            if page == currentPage, pager.settledPage != page { bringIn(page) }
         }
     }
 
-    private func pageAppeared(_ page: PanelPage) {
-        guard notchSize == nil, page == currentPage, pager.settledPage != page else { return }
-        enterPage(page)
-    }
-
-    /// The one place a switch moves anything: the incoming page, the outgoing
-    /// pages, the dock and the popover height start together from wherever
-    /// they are now, so a switch can interrupt another at any point.
-    private func enterPage(_ page: PanelPage) {
-        guard let index = pages.firstIndex(where: { $0.page == page && !$0.host.isRetired }) else { return }
-        let host = pages[index].host
-        host.stay()
+    private func bringIn(_ page: PanelPage) {
+        guard pagesMayAnimate else {
+            settlePages()
+            return
+        }
+        let travel = pager.direction * Self.pageTravel
+        let host = host(for: page)
+        let wasShowing = pager.stack.attach(host)
+        host.measure()
+        host.enter(from: travel, interrupting: wasShowing, reduceMotion: reduceMotion)
+        for other in pager.stack.pages where other !== host && !other.isLeaving {
+            other.leave(by: travel, reduceMotion: reduceMotion)
+            detachAfterFade(other)
+        }
         pager.settledPage = page
-        let height = measuredHeight(of: host, orElse: pages[index].height)
-        pages[index].height = height
+        pager.movingUntil = ProcessInfo.processInfo.systemUptime + PanelPageHost.transition
 
-        let leaving = pages.map(\.host).filter { $0 !== host && !$0.isLeaving }
-        leaving.forEach(retireAfterFade)
-
-        let travel = reduceMotion ? 0 : pager.direction * Self.pageTravel
-        withAnimation(reduceMotion ? Self.pageCrossfade : Self.pageFadeOut) {
-            for i in pages.indices where pages[i].host !== host {
-                pages[i].opacity = 0
-            }
+        let height = popoverHeight.moving ?? navigablePanelHeight
+        popoverHeight.content = host.height
+        if dockIsVisible != (selectedMetric == nil) {
+            withAnimation(reduceMotion ? nil : Self.pageSpring) { dockIsVisible = selectedMetric == nil }
         }
-        withAnimation(reduceMotion ? Self.pageCrossfade : Self.pageSpring) {
-            for i in pages.indices {
-                if pages[i].host === host {
-                    pages[i].offset = 0
-                    pages[i].opacity = 1
-                } else if leaving.contains(where: { $0 === pages[i].host }) {
-                    pages[i].offset -= travel
-                }
-            }
-        }
-        pager.movingUntil = ProcessInfo.processInfo.systemUptime + 0.35
-        withAnimation(reduceMotion ? nil : Self.pageSpring) {
-            navigableContentHeight = height
-            dockIsVisible = selectedMetric == nil
-        }
+        movePopover(from: height)
     }
 
-    /// Ends a page once it can no longer be seen. Its content is torn down
-    /// while still in the window, so every section's onDisappear runs, and the
-    /// empty view goes a moment later.
-    private func retireAfterFade(_ host: PanelPageHost) {
-        let serial = host.leave()
+    /// Takes a page out of the window once it can no longer be seen, which
+    /// makes its sections disappear and stop their work.
+    private func detachAfterFade(_ host: PanelPageHost) {
+        let serial = host.leaveSerial
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
             guard host.isLeaving, host.leaveSerial == serial else { return }
-            host.retire()
-            DispatchQueue.main.async {
-                pages.removeAll { $0.host === host }
-            }
+            pager.stack.detach(host)
         }
     }
 
@@ -488,48 +481,73 @@ struct MenuPanelView: View {
     private func settlePages() {
         guard notchSize == nil else { return }
         let page = currentPage
-        var state = pages.first { $0.page == page && !$0.host.isRetired } ?? firstPage
-        pager.first = nil
+        let host = host(for: page)
+        pager.stack.attach(host)
+        pager.stack.pages.filter { $0 !== host }.forEach(pager.stack.detach)
+        host.rest()
+        host.measure()
+        // Hidden tabs and readings go for good; the other tabs are kept.
+        let kept = Set(visibleSections.map(PanelPage.section) + [page])
+        pager.hosts = pager.hosts.filter { kept.contains($0.key) }
         pager.settledPage = page
         pager.movingUntil = 0
-        state.host.stay()
-        state.offset = 0
-        state.opacity = 1
-        state.height = measuredHeight(of: state.host, orElse: state.height)
-        let stale = pages.map(\.host).filter { $0 !== state.host }
-        withTransaction(Transaction(animation: nil)) {
-            pages = [state]
-            navigableContentHeight = state.height
-            dockIsVisible = selectedMetric == nil
-        }
-        stale.forEach { $0.retire() }
-        // Held one more turn so their teardown can finish.
-        if !stale.isEmpty { DispatchQueue.main.async { _ = stale } }
+        withTransaction(Transaction(animation: nil)) { dockIsVisible = selectedMetric == nil }
+        popoverHeight.content = host.height
+        popoverHeight.rest()
+        warmPages()
     }
 
-    private func pageHeightChanged(_ host: PanelPageHost, to height: CGFloat) {
-        guard !host.isLeaving,
-              let index = pages.firstIndex(where: { $0.host === host }),
-              abs(pages[index].height - height) > 0.5 else { return }
-        pages[index].height = height
-        // A page still waiting to enter sets the popover's height as it enters.
-        guard pages[index].page == currentPage, pager.settledPage == currentPage else { return }
-        resizeContent(to: height)
+    /// Builds the tabs not shown yet, one at a time and while nothing moves,
+    /// so even a tab's first visit finds its page ready.
+    private func warmPages() {
+        #if VORSSAINT_DEVELOPMENT
+        if PanelSnapshotPreview.skipsWarmPages { return }
+        #endif
+        pager.warming?.cancel()
+        let warming = DispatchWorkItem {
+            // Opening the popover starts over.
+            guard panelFocus.popoverIsVisible else { return }
+            guard ProcessInfo.processInfo.systemUptime > pager.movingUntil + 0.2 else {
+                warmPages()
+                return
+            }
+            guard let next = visibleSections.first(where: { pager.hosts[.section($0)] == nil }) else { return }
+            host(for: .section(next)).warm()
+            warmPages()
+        }
+        pager.warming = warming
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: warming)
+    }
+
+    private func pageHeightChanged(_ host: PanelPageHost) {
+        guard host.page == currentPage, pager.settledPage == currentPage, !host.isLeaving else { return }
+        resizeContent(to: host.height)
     }
 
     /// Content that animates its own size reports every frame and is followed
     /// directly. One big step, or a change while the popover is still moving,
     /// goes through the spring instead.
     private func resizeContent(to height: CGFloat) {
-        let step = abs(height - navigableContentHeight)
+        let step = abs(height - popoverHeight.content)
         guard step > 0.5 else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        let shown = popoverHeight.moving ?? navigablePanelHeight
+        popoverHeight.content = height
         guard pagesMayAnimate, !reduceMotion, step > 8 || now < pager.movingUntil else {
-            navigableContentHeight = height
+            popoverHeight.rest()
             return
         }
-        pager.movingUntil = now + 0.35
-        withAnimation(Self.pageSpring) { navigableContentHeight = height }
+        pager.movingUntil = now + PanelPageHost.transition
+        movePopover(from: shown)
+    }
+
+    /// Springs the popover from `height` to where its content now puts it.
+    private func movePopover(from height: CGFloat) {
+        guard !reduceMotion else {
+            popoverHeight.rest()
+            return
+        }
+        popoverHeight.spring(from: height, to: navigablePanelHeight, on: pager.stack.window?.screen)
     }
 
     /// The major sections in the user's saved order. Reading `sectionOrderRaw`
@@ -541,13 +559,33 @@ struct MenuPanelView: View {
         return PanelLayout.order
     }
 
+    /// Asked for many times in one layout pass, so the answer is kept until
+    /// something it depends on changes.
     private var visibleSections: [PanelSectionID] {
-        orderedSections.filter(isSectionVisible)
+        #if VORSSAINT_DEVELOPMENT
+        let forced = PanelLayout.snapshotForcedSection
+        #else
+        let forced: PanelSectionID? = nil
+        #endif
+        let key = PanelTabsKey(order: sectionOrderRaw, shown: shownSections, features: features.revision, forced: forced)
+        if let known = pager.tabs, known.key == key { return known.sections }
+        let sections = orderedSections.filter(isSectionVisible)
+        pager.tabs = (key, sections)
+        return sections
+    }
+
+    /// The "show in panel" switches. Reading them is what makes the tabs and
+    /// the pages follow Settings.
+    private var shownSections: [Bool] {
+        [showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork, showDisk,
+         showPower, showFanControl, showUtilities, showControls, showToggles, showWallpaper, showBuds]
     }
 
     private var activeSection: PanelSectionID {
         visibleSections.contains(selectedSection) ? selectedSection : (visibleSections.first ?? .keepAwake)
     }
+
+    private var navigableContentHeight: CGFloat { popoverHeight.content }
 
     private var navigableScrollHeight: CGFloat {
         let measured = navigableContentHeight == 0 ? estimatedNavigableContentHeight : navigableContentHeight
@@ -571,7 +609,7 @@ struct MenuPanelView: View {
     /// Only the first layout asks for this, and by then the first page has
     /// been measured.
     private var estimatedNavigableContentHeight: CGFloat {
-        firstPage.height
+        host(for: currentPage).height
     }
 
     private func estimatedHeight(of page: PanelPage) -> CGFloat {
@@ -655,8 +693,7 @@ struct MenuPanelView: View {
     /// The rule lives in PanelLayout; reading the @AppStorage values here is
     /// what keeps the tabs refreshing when Settings flips one of them.
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
-        _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork,
-             showDisk, showPower, showFanControl, showUtilities, showControls, showToggles, showWallpaper, showBuds)
+        _ = shownSections
         if notchSize != nil, !id.showsInIsland { return false }
         return PanelLayout.isVisibleInPanel(id)
     }
@@ -669,9 +706,7 @@ struct MenuPanelView: View {
                   width: notchSize?.width ?? Self.innerWidth,
                   lean: swipeOffset / Self.innerWidth,
                   focus: $focusedSection) { id in
-            toolbarBridge.isEditing = false
-            selectedSection = id
-            focusedSection = id
+            openTab(id)
         }
     }
 
@@ -715,25 +750,28 @@ struct MenuPanelView: View {
         return visibleSections[(index + offset) % visibleSections.count]
     }
 
-    /// The settled page's own offset is the swipe: there is no second value to
-    /// fall out of step, and a committed swipe leaves from under the fingers.
-    private var settledPageIndex: Int? {
-        guard pager.settledPage == currentPage else { return nil }
-        return pages.firstIndex { $0.page == currentPage && !$0.host.isLeaving }
-    }
-
-    private var swipeOffset: CGFloat {
-        settledPageIndex.map { pages[$0].offset } ?? 0
+    /// The settled page itself carries the swipe, so a committed one leaves
+    /// from under the fingers.
+    private var swipedPage: PanelPageHost? {
+        guard pager.settledPage == currentPage, let host = pager.hosts[currentPage],
+              !host.isLeaving else { return nil }
+        return host
     }
 
     private func swipeChanged(_ offset: CGFloat) {
-        guard canSwipeSections, !reduceMotion, let index = settledPageIndex else { return }
-        pages[index].offset = offset
+        guard canSwipeSections, !reduceMotion, let page = swipedPage else { return }
+        page.drag(to: offset)
+        swipeOffset = offset
     }
 
     private func swipeCancelled() {
-        guard let index = settledPageIndex, pages[index].offset != 0 else { return }
-        withAnimation(reduceMotion ? nil : Self.pageSpring) { pages[index].offset = 0 }
+        swipedPage?.release(reduceMotion: reduceMotion)
+        endSwipe()
+    }
+
+    private func endSwipe() {
+        guard swipeOffset != 0 else { return }
+        withAnimation(reduceMotion ? nil : Self.pageSpring) { swipeOffset = 0 }
     }
 
     private func swipeCommitted(_ direction: NotchSectionSwipeDirection) {
@@ -745,13 +783,11 @@ struct MenuPanelView: View {
             swipeCancelled()
             return
         }
-        toolbarBridge.isEditing = false
         PanelHaptics.align()
         // Past the last tab a swipe wraps around; the page still follows the
         // fingers rather than the dock.
         pager.swipeDirection = direction == .next ? 1 : -1
-        selectedSection = target
-        focusedSection = target
+        openTab(target)
     }
 
     private var sectionShortcutButtons: some View {
@@ -761,9 +797,7 @@ struct MenuPanelView: View {
                     guard selectedMetric == nil,
                           visibleSections.indices.contains(index) else { return }
                     let target = visibleSections[index]
-                    toolbarBridge.isEditing = false
-                    selectedSection = target
-                    focusedSection = target
+                    openTab(target)
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
@@ -2984,7 +3018,7 @@ private struct OverlayScrollView<Content: View>: NSViewRepresentable {
 }
 
 /// An `NSHostingView` that fires `onLayout` after each AppKit layout pass. The
-/// menu panel uses it because collapsing or expanding a section flips state inside
+/// island uses it because collapsing or expanding a section flips state inside
 /// this view's own SwiftUI graph and never re-runs the surrounding `updateNSView`
 /// — so the height has to be read from here, where the change actually lands.
 private final class HeightReportingHostingView<Content: View>: NSHostingView<Content> {
@@ -3013,22 +3047,30 @@ private enum PanelPage: Hashable {
     case metric(MetricDetailKind)
 }
 
-private struct PanelPageState: Identifiable {
-    let page: PanelPage
-    let host: PanelPageHost
-    var offset: CGFloat
-    var opacity: Double
-    var height: CGFloat
+/// What a page's content takes from the panel. The content is handed to its
+/// host again only when one of these changes.
+private struct PanelPageInputs: Equatable {
+    var accent: String
+    /// The "show in panel" toggles and other switches the content branches on.
+    var shown: [Bool]
+    var popoverIsVisible: Bool
+}
 
-    /// By host: a tab that returns after its old page was torn down is a new
-    /// page, never the emptied one.
-    var id: ObjectIdentifier { ObjectIdentifier(host) }
+/// What the list of tabs depends on.
+private struct PanelTabsKey: Equatable {
+    var order: String
+    var shown: [Bool]
+    var features: Int
+    var forced: PanelSectionID?
 }
 
 /// Transition bookkeeping that never needs to redraw anything by itself.
+@MainActor
 private final class PanelPager {
-    /// The measured page of the first layout, until the panel appears.
-    var first: PanelPageState?
+    let stack = PanelPageStackView()
+    var tabs: (key: PanelTabsKey, sections: [PanelSectionID])?
+    /// Every page built so far, showing or not.
+    var hosts: [PanelPage: PanelPageHost] = [:]
     /// The page the popover's height was last set for.
     var settledPage: PanelPage?
     var direction: CGFloat = 1
@@ -3036,114 +3078,398 @@ private final class PanelPager {
     var swipeDirection: CGFloat?
     /// Until when the popover's height is still springing.
     var movingUntil: TimeInterval = 0
+    var warming: DispatchWorkItem?
+    var sampling: DispatchWorkItem?
+    var focusing: DispatchWorkItem?
 }
 
-/// A page's scroll view and hosting view, built before SwiftUI mounts them so
-/// the page's height is known at the moment of the switch.
+/// The popover's height while it moves. SwiftUI must not animate it: AppKit
+/// lays the popover out until its size stops changing, and an animated height
+/// is a new one on every pass, so a growing popover held the main thread for
+/// the rest of the animation. A display link sets one height per frame, and
+/// only the frame around the panel observes it.
+@MainActor
+private final class PanelHeight: NSObject, ObservableObject {
+    static let duration = 0.3
+
+    /// The page height the popover is sized for.
+    var content: CGFloat = 0
+    /// The panel's height on its way to its resting one; nil at rest.
+    private(set) var moving: CGFloat?
+    private var target: CGFloat = 0
+    /// Distance to the target and its rate, in points and seconds.
+    private var distance: Double = 0
+    private var velocity: Double = 0
+    private var link: CADisplayLink?
+    private var lastTime: CFTimeInterval = 0
+
+    /// Shows the resting height now.
+    func rest() {
+        stop()
+        objectWillChange.send()
+    }
+
+    /// Springs to `target`, keeping the speed of a move under way.
+    func spring(from height: CGFloat, to target: CGFloat, on screen: NSScreen?) {
+        guard abs(target - height) >= 1, let screen = screen ?? NSScreen.main else {
+            rest()
+            return
+        }
+        self.target = target
+        distance = Double(height - target)
+        objectWillChange.send()
+        moving = height
+        guard link == nil else { return }
+        velocity = 0
+        lastTime = 0
+        // The first step waits until the new page has been laid out, so the
+        // two never share one pass.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.moving != nil, self.link == nil else { return }
+            self.start(on: screen)
+        }
+    }
+
+    private func start(on screen: NSScreen) {
+        let link = screen.displayLink(target: self, selector: #selector(step))
+        // Resizing a popover costs AppKit most of a 120 Hz frame. At 60 every
+        // step is on time, and the pages, which are layers, still run at 120.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    private func stop() {
+        link?.invalidate()
+        link = nil
+        moving = nil
+    }
+
+    /// Critically damped, solved exactly, so a late frame lands where it
+    /// should.
+    @objc private func step(_ link: CADisplayLink) {
+        let time = lastTime == 0 ? link.targetTimestamp - link.timestamp : link.targetTimestamp - lastTime
+        lastTime = link.targetTimestamp
+        let rate = 2 * Double.pi / Self.duration
+        let push = velocity + rate * distance
+        let decay = exp(-rate * max(0, time))
+        distance = (distance + push * time) * decay
+        velocity = push * decay - rate * distance
+        guard abs(distance) >= 0.5 || abs(velocity) >= 20 else {
+            rest()
+            return
+        }
+        let height = target + CGFloat(distance)
+        // The panel sits on whole points; between two there is nothing to do.
+        guard height.rounded() != moving?.rounded() else { return }
+        objectWillChange.send()
+        moving = height
+    }
+}
+
+/// Opens the tab that takes the keyboard focus. The focus is read in here so
+/// that moving it does not run the whole panel's body a second time.
+private struct PanelFocusFollower: ViewModifier {
+    let focus: FocusState<PanelSectionID?>.Binding
+    let open: (PanelSectionID) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: focus.wrappedValue) { _, section in
+            if let section { open(section) }
+        }
+    }
+}
+
+/// A page's content at its natural height, reported as it changes.
+private struct PanelPageRoot: View {
+    let content: AnyView
+    let onHeightChange: (CGFloat) -> Void
+
+    var body: some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
+            // Holds the content to the top in a frame that trails its height.
+            .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A page's scroll view and hosting view, kept for as long as the tab exists.
+/// Pages slide and fade as layers, so a switch redraws neither of them.
 @MainActor
 private final class PanelPageHost {
-    let scroll = NSScrollView()
-    private let host: HeightReportingHostingView<AnyView>
-    private(set) var isLeaving = false
-    private(set) var isRetired = false
-    private(set) var leaveSerial = 0
+    /// Until everything a switch moves has come to rest.
+    static let transition: TimeInterval = 0.35
 
-    init(content: AnyView, width: CGFloat) {
-        host = HeightReportingHostingView(rootView: content)
-        scroll.frame = CGRect(x: 0, y: 0, width: width, height: 400)
+    let page: PanelPage
+    let scroll = PanelPageScrollView()
+    var onHeightChange: (() -> Void)?
+    private(set) var inputs: PanelPageInputs
+    /// The content's natural height; an empty page keeps its last one, or its
+    /// usual one.
+    private(set) var height: CGFloat
+    /// How much of the page the screen has room for; the rest scrolls.
+    var tallest: CGFloat = .infinity {
+        didSet { if tallest != oldValue { layOut() } }
+    }
+    private(set) var leaveSerial = 0
+    private let controller: NSHostingController<PanelPageRoot>
+    private let report: (CGFloat) -> Void
+    private let width: CGFloat
+
+    var isLeaving: Bool { scroll.isLeaving }
+
+    init(page: PanelPage, content: AnyView, inputs: PanelPageInputs, width: CGFloat, estimate: CGFloat) {
+        final class Relay { weak var host: PanelPageHost? }
+        let relay = Relay()
+        self.page = page
+        self.inputs = inputs
+        self.width = width
+        height = estimate
+        report = { height in
+            // After this layout pass, never inside it.
+            DispatchQueue.main.async { relay.host?.heightReported(height) }
+        }
+        controller = NSHostingController(rootView: PanelPageRoot(content: content, onHeightChange: report))
+        // The panel sets the size itself; constraints would measure the page
+        // several times over in every layout pass.
+        controller.sizingOptions = []
+        controller.safeAreaRegions = []
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
-
-        host.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = host
-        let clip = scroll.contentView
-        NSLayoutConstraint.activate([
-            host.topAnchor.constraint(equalTo: clip.topAnchor),
-            host.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            host.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
-            host.widthAnchor.constraint(equalTo: clip.widthAnchor),
-        ])
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.wantsLayer = true
+        scroll.documentView = controller.view
+        layOut()
+        relay.host = self
+        measure()
     }
 
-    func measuredHeight() -> CGFloat {
-        isRetired ? 0 : host.fittingSize.height
+    func update(_ content: AnyView, inputs: PanelPageInputs) {
+        self.inputs = inputs
+        controller.rootView = PanelPageRoot(content: content, onHeightChange: report)
     }
 
-    /// Takes the page's latest content and reports its natural height after
-    /// this and every later layout pass. The panel compares it with the height
-    /// it holds, so an unchanged report changes nothing.
-    func update(_ content: AnyView, onHeightChange: @escaping (CGFloat) -> Void) {
-        guard !isRetired else { return }
-        scroll.scrollerStyle = .overlay
-        host.rootView = content
-        let report: () -> Void = { [weak self] in
-            guard let height = self?.measuredHeight(), height > 1 else { return }
-            DispatchQueue.main.async { onHeightChange(height) }
+    /// Reads the content's height now instead of after the next layout pass.
+    func measure() {
+        let natural = controller.sizeThatFits(in: CGSize(width: width, height: 0)).height
+        if natural > 1 { height = natural }
+        layOut()
+    }
+
+    /// Lays the page out ahead of its first visit.
+    func warm() {
+        controller.view.layoutSubtreeIfNeeded()
+    }
+
+    private func heightReported(_ natural: CGFloat) {
+        guard natural > 1, abs(natural - height) > 0.5 else { return }
+        let isShrinking = natural < height
+        height = natural
+        if isShrinking {
+            // The popover's edge closes over what is leaving, so the page
+            // keeps its room until that has passed.
+            scrollBackIntoRange()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.transition) { [weak self] in self?.layOut() }
+        } else {
+            layOut()
         }
-        host.onLayout = report
-        report()
+        onHeightChange?()
     }
 
-    /// Marks the page as on its way out; the serial tells a later return apart.
-    func leave() -> Int {
-        isLeaving = true
+    /// A page scrolled further than its new height allows glides back along
+    /// with the closing detail instead of jumping after it.
+    private func scrollBackIntoRange() {
+        let clip = scroll.contentView
+        let furthest = max(0, height - min(height, tallest))
+        guard clip.bounds.minY > furthest else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = PanelHeight.duration
+            clip.animator().setBoundsOrigin(NSPoint(x: 0, y: furthest))
+        }
+    }
+
+    private func layOut() {
+        // The user's scroll bar setting can put the legacy style back.
+        if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
+        let viewport = CGSize(width: width, height: min(height, tallest))
+        if scroll.frame.size != viewport { scroll.setFrameSize(viewport) }
+        let content = CGRect(x: 0, y: 0, width: width, height: height)
+        if controller.view.frame != content { controller.view.frame = content }
+    }
+
+    // MARK: Motion
+
+    /// Slides in from `offset`. A page still on its way out turns around from
+    /// where it is.
+    func enter(from offset: CGFloat, interrupting: Bool, reduceMotion: Bool) {
+        let start = interrupting ? shownOffset : (reduceMotion ? 0 : offset)
+        let opacity = interrupting ? shownOpacity : 0
+        rest()
+        animate("transform.translation.x", from: start, to: 0)
+        if reduceMotion {
+            fade(from: opacity, to: 1, duration: 0.2, timing: .easeInEaseOut)
+        } else {
+            animate("opacity", from: opacity, to: 1)
+        }
+    }
+
+    /// Slides out and fades, faster than the next page lands, so the two are
+    /// never both readable. The page stays unseen until it is detached.
+    func leave(by travel: CGFloat, reduceMotion: Bool) {
+        scroll.isLeaving = true
         leaveSerial += 1
-        return leaveSerial
+        let start = shownOffset - scroll.frame.minX
+        animate("transform.translation.x", from: start, to: reduceMotion ? start : start - travel, holds: true)
+        fade(from: shownOpacity, to: 0, duration: reduceMotion ? 0.2 : 0.15,
+             timing: reduceMotion ? .easeInEaseOut : .easeOut)
     }
 
-    func stay() {
-        isLeaving = false
+    /// In place, with nothing in motion.
+    func rest() {
+        scroll.isLeaving = false
         leaveSerial += 1
+        scroll.layer?.removeAllAnimations()
+        scroll.setFrameOrigin(.zero)
+        scroll.alphaValue = 1
     }
 
-    /// Empties the page, so its sections disappear and stop their work now
-    /// rather than whenever the views happen to be released.
-    func retire() {
-        guard !isRetired else { return }
-        isLeaving = true
-        isRetired = true
-        host.onLayout = nil
-        host.rootView = AnyView(EmptyView())
-        host.layoutSubtreeIfNeeded()
+    /// Follows the fingers during a swipe, dimming a little on the way.
+    func drag(to offset: CGFloat) {
+        scroll.layer?.removeAnimation(forKey: "transform.translation.x")
+        scroll.setFrameOrigin(CGPoint(x: offset, y: 0))
+        scroll.alphaValue = 1 - min(0.25, abs(offset) / width * 0.6)
+    }
+
+    func release(reduceMotion: Bool) {
+        let start = scroll.frame.minX, opacity = scroll.alphaValue
+        guard start != 0 else { return }
+        rest()
+        guard !reduceMotion else { return }
+        animate("transform.translation.x", from: start, to: 0)
+        animate("opacity", from: opacity, to: 1)
+    }
+
+    private var shownOffset: CGFloat {
+        let moved = scroll.layer?.presentation()?.value(forKeyPath: "transform.translation.x") as? CGFloat
+        return scroll.frame.minX + (moved ?? 0)
+    }
+
+    private var shownOpacity: CGFloat {
+        CGFloat(scroll.layer?.presentation()?.opacity ?? Float(scroll.alphaValue))
+    }
+
+    private func animate(_ keyPath: String, from start: CGFloat, to end: CGFloat, holds: Bool = false) {
+        let spring = CASpringAnimation(perceptualDuration: PanelHeight.duration, bounce: 0)
+        spring.keyPath = keyPath
+        spring.fromValue = start
+        spring.toValue = end
+        spring.duration = spring.settlingDuration
+        add(spring, holds: holds)
+    }
+
+    private func fade(from start: CGFloat, to end: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunctionName) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = start
+        fade.toValue = end
+        fade.duration = duration
+        fade.timingFunction = CAMediaTimingFunction(name: timing)
+        add(fade, holds: end == 0)
+    }
+
+    private func add(_ animation: CABasicAnimation, holds: Bool) {
+        if holds {
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
+        }
+        scroll.layer?.add(animation, forKey: animation.keyPath)
     }
 }
 
-private struct PanelPageView: NSViewRepresentable {
-    let host: PanelPageHost
-    let content: AnyView
-    let onHeightChange: (CGFloat) -> Void
-
-    func makeCoordinator() -> PanelPageHost { host }
-
-    func makeNSView(context: Context) -> NSScrollView { host.scroll }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        host.update(content, onHeightChange: onHeightChange)
+private final class PanelPageScrollView: NSScrollView {
+    /// On its way out: seen for a moment longer, but no longer there to click
+    /// or to be read out.
+    var isLeaving = false {
+        didSet { if isLeaving != oldValue { setAccessibilityHidden(isLeaving) } }
     }
 
-    static func dismantleNSView(_ scroll: NSScrollView, coordinator: PanelPageHost) {
-        coordinator.retire()
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        isLeaving ? nil : super.hitTest(point)
     }
 }
 
-/// The popover's height, laid out afresh at every step of its animation and
-/// always on a whole point, so the window follows it without its fixed top
-/// edge ever landing between two pixels.
-private struct PanelHeightFrame: ViewModifier, Animatable {
+/// Holds the page showing, plus any page still fading out, pinned to the top
+/// while the popover's edge moves over them.
+private final class PanelPageStackView: NSView {
+    private(set) var pages: [PanelPageHost] = []
+    var tallest: CGFloat = .infinity {
+        didSet { if tallest != oldValue { pages.forEach { $0.tallest = tallest } } }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        clipsToBounds = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isFlipped: Bool { true }
+
+    /// Puts a page on top; returns whether it was already there.
+    @discardableResult
+    func attach(_ page: PanelPageHost) -> Bool {
+        page.tallest = tallest
+        if pages.contains(where: { $0 === page }) { return true }
+        pages.append(page)
+        addSubview(page.scroll)
+        return false
+    }
+
+    func detach(_ page: PanelPageHost) {
+        pages.removeAll { $0 === page }
+        page.scroll.removeFromSuperview()
+        page.rest()
+    }
+}
+
+private struct PanelPageStack: NSViewRepresentable {
+    let stack: PanelPageStackView
+    let tallest: CGFloat
+    /// The page of the first layout, before the panel appears.
+    let first: () -> PanelPageHost
+
+    func makeNSView(context: Context) -> PanelPageStackView {
+        stack.tallest = tallest
+        if stack.pages.isEmpty { stack.attach(first()) }
+        return stack
+    }
+
+    func updateNSView(_ stack: PanelPageStackView, context: Context) {
+        stack.tallest = tallest
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PanelPageStackView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 0, height: 0))
+    }
+}
+
+/// The popover's height, always on a whole point, so the window follows it
+/// without its fixed top edge ever landing between two pixels.
+private struct PanelHeightFrame: ViewModifier {
     let width: CGFloat
-    var height: CGFloat
-
-    var animatableData: CGFloat {
-        get { height }
-        set { height = newValue }
-    }
+    @ObservedObject var popover: PanelHeight
+    let resting: () -> CGFloat
 
     func body(content: Content) -> some View {
-        content.frame(width: width, height: height.rounded(), alignment: .top)
+        content.frame(width: width, height: (popover.moving ?? resting()).rounded(), alignment: .top)
     }
 }
 

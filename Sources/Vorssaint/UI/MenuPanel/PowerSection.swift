@@ -874,7 +874,7 @@ private struct EnergyAppsBreakdown: View {
 
     /// The popover shows a fixed handful, so it opens to one height and the
     /// refreshes that follow never resize it.
-    private var limit: Int { notchPresentation ? 15 : 6 }
+    private var limit: Int { notchPresentation ? 15 : 4 }
 
     var body: some View {
         Group {

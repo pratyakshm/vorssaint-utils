@@ -10,6 +10,8 @@ import SwiftUI
 enum PanelSnapshotPreview {
     /// Fake fans under manual control, shown instead of the helper's snapshot.
     static var fan: FanControlSnapshot?
+    /// Leaves tabs unbuilt until their first visit, to time a cold one.
+    static var skipsWarmPages = false
 
     static let activeFans = FanControlSnapshot(
         fans: [
@@ -110,13 +112,19 @@ enum PanelSnapshotPreview {
 ///   Control manual and under macOS control, OnePlus Buds connected) and the
 ///   opened detail of each tab.
 /// - `--panel-switch-frames <dir>`: height log and frames of tab switches.
+/// - `--panel-switch-stalls <dir>`: how long each tab switch blocks the main
+///   thread, on each tab's first visit and on later ones. Compare runs of the
+///   same build type (`--dev --optimized`).
 /// `--appearance light|dark` beside any of them picks the look (default dark);
 /// light files end in `-light`. Nothing is written to preferences and no
 /// preview touches the system or Bluetooth; the live services run only while a
 /// tab is captured.
 enum PanelSnapshotProbe {
+    /// Logs read the same whatever the Mac's region.
+    private static let posix = Locale(identifier: "en_US_POSIX")
+
     enum Mode {
-        case live, active, switchFrames
+        case live, active, switchFrames, switchStalls
     }
 
     enum Look: String {
@@ -300,6 +308,7 @@ enum PanelSnapshotProbe {
         case .live: failures = captureTabs(tabs, in: directory, look: look)
         case .active: failures = captureTabs(activeTabs, in: directory, look: look)
         case .switchFrames: failures = captureSwitches(in: directory, look: look)
+        case .switchStalls: failures = measureStalls(in: directory, look: look)
         }
         PanelLayout.snapshotForcedSection = nil
         MenuPanelFocus.shared.setPopoverVisible(false)
@@ -314,6 +323,11 @@ enum PanelSnapshotProbe {
 
     private static func captureTabs(_ tabs: [Tab], in directory: URL, look: Look) -> [String] {
         var failures: [String] = []
+        if tabs.contains(where: { $0.press != nil }) {
+            // SwiftUI lists its buttons only once an assistive app asks.
+            NSApp.perform(Selector(("accessibilitySetValue:forAttribute:")), with: true,
+                          with: "AXEnhancedUserInterface")
+        }
         for (index, tab) in tabs.enumerated() {
             let file = directory.appendingPathComponent("\(index + 1)-\(tab.name)\(look.fileSuffix).png")
             // Render hidden and unavailable tabs too (rendering only; preferences are untouched).
@@ -472,11 +486,11 @@ enum PanelSnapshotProbe {
             largestStep = max(largestStep, abs(height - (heights.last ?? before)))
             heights.append(height)
             if let bar { bars.append(bar) }
-            print(String(format: "%4d ms  %@  height %.1f  topbar-y %@", Int((elapsed * 1000).rounded()),
-                         target.name, Double(height), bar.map { String(format: "%.1f", Double($0)) } ?? "-"))
+            print(String(format: "%4d ms  %@  height %.1f  topbar-y %@", locale: posix, Int((elapsed * 1000).rounded()),
+                         target.name, Double(height), bar.map { String(format: "%.1f", locale: posix, Double($0)) } ?? "-"))
         }
         let drift = (bars.max() ?? 0) - (bars.min() ?? 0)
-        print(String(format: "SUMMARY %@  height %.1f -> %.1f  min %.1f  max %.1f  largest step %.1f  topbar drift %.1f",
+        print(String(format: "SUMMARY %@  height %.1f -> %.1f  min %.1f  max %.1f  largest step %.1f  topbar drift %.1f", locale: posix,
                      target.name, Double(before), Double(heights.last ?? before), Double(heights.min() ?? before),
                      Double(heights.max() ?? before), Double(largestStep), Double(drift)))
     }
@@ -497,6 +511,155 @@ enum PanelSnapshotProbe {
             frames.append((milliseconds, bitmap(of: host, look: look)))
         }
         return frames
+    }
+
+    // MARK: Main-thread stalls
+
+    private static let repeatWalks = 6
+    private static let stallSeconds: TimeInterval = 0.5
+
+    /// Times every switch in a real NSPopover set up as the app's own, so the
+    /// numbers include AppKit resizing the popover window each frame. Only the
+    /// window's transparency differs: it is on screen (an offscreen window has
+    /// no display to pace its animations) but fully clear and ignores the
+    /// pointer. What the window server spends compositing is not in here, nor
+    /// what the app does on its own when the popover's window resizes.
+    /// The first popover keeps its tabs unbuilt until they are visited; the
+    /// second has them built while it is idle, as in the app.
+    private static func measureStalls(in directory: URL, look: Look) -> [String] {
+        startKeepAwakePreview()
+        LowPowerModeController.shared.applySnapshotPreview(enabled: false)
+        showRouteTabs()
+        PanelSnapshotPreview.skipsWarmPages = true
+        let cold = timeSwitches(walks: 1, look: look)
+        PanelSnapshotPreview.skipsWarmPages = false
+        let walks = timeSwitches(walks: 1 + repeatWalks, look: look)
+        guard let cold = cold.first, let first = walks.first else { return ["the popover did not open"] }
+
+        var lines = ["Longest main run loop pass per switch, ms. In brackets the longest stretch of passes with no sleep between.",
+                     "unbuilt: first visit, tab never built. first: first visit after the open popover was idle.",
+                     "again: \(repeatWalks) later visits. >8: passes over 8 ms, all later visits together.",
+                     "switch                      unbuilt         first           again median    again worst     >8"]
+        for index in cold.indices {
+            let name = "\(switchRoute[index].name) > \(switchRoute[index + 1].name)"
+            let again = walks.dropFirst().map { $0[index] }.sorted { $0.longest < $1.longest }
+            lines.append(name.padding(toLength: 26, withPad: " ", startingAt: 0)
+                + [cold[index], first[index], again[again.count / 2], again[again.count - 1]]
+                    .map { String(format: "%6.1f (%5.1f)  ", locale: posix, $0.longest, $0.stretch) }.joined()
+                + "\(again.map(\.slow).reduce(0, +))")
+        }
+        let report = lines.joined(separator: "\n")
+        print(report)
+        let file = directory.appendingPathComponent("switch-stalls\(look.fileSuffix).txt")
+        do { try (report + "\n").write(to: file, atomically: true, encoding: .utf8) } catch {
+            return ["could not write \(file.path): \(error)"]
+        }
+        return []
+    }
+
+    /// Opens a popover and walks the route; one row per walk.
+    private static func timeSwitches(walks: Int, look: Look) -> [[MainThreadClock.Stall]] {
+        guard let screen = NSScreen.withMenuBar else { return [] }
+        MenuPanelFocus.shared.focus(switchRoute[0].section)
+
+        let anchor = NSWindow(contentRect: CGRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.maxY - 2,
+                                                  width: 20, height: 2),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        anchor.alphaValue = 0
+        anchor.ignoresMouseEvents = true
+        anchor.isReleasedWhenClosed = false
+        let anchorView = NSView(frame: CGRect(x: 0, y: 0, width: 20, height: 2))
+        anchor.contentView = anchorView
+        anchor.orderFrontRegardless()
+        let popover = NSPopover()
+        popover.behavior = .applicationDefined
+        popover.animates = false
+        popover.hasFullSizeContent = PanelSurface.popoverHostsFullSizeContent
+        popover.appearance = look.appearance
+        let host = NSHostingController(rootView: MenuPanelView())
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
+        host.view.layoutSubtreeIfNeeded()
+        popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .minY)
+        guard popover.isShown, let window = host.view.window else { return [] }
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        advance(settleSeconds)
+
+        let clock = MainThreadClock()
+        let result = (0..<walks).map { _ in
+            (1..<switchRoute.count).map { index in
+                clock.start()
+                MenuPanelFocus.shared.focus(switchRoute[index].section)
+                advance(stallSeconds)
+                let stall = clock.stop()
+                advance(1)
+                return stall
+            }
+        }
+        popover.close()
+        anchor.close()
+        advance(0.5)
+        return result
+    }
+
+    /// Times each pass of the main run loop, from waking to going back to
+    /// sleep: while it lasts the app takes no event and shows no frame. The
+    /// observers bracket everything else in the pass, Core Animation's commit
+    /// included.
+    private final class MainThreadClock {
+        struct Stall {
+            var longest = 0.0
+            /// Longest run of passes with under 0.2 ms of sleep between them.
+            var stretch = 0.0
+            /// Passes over 8 ms.
+            var slow = 0
+        }
+
+        private var observers: [CFRunLoopObserver] = []
+        private var began: Double?
+        private var stretchBegan = 0.0
+        private var ended = 0.0
+        private var result = Stall()
+
+        private static var now: Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6 }
+
+        func start() {
+            result = Stall()
+            let now = Self.now
+            began = now
+            stretchBegan = now
+            let wake: CFRunLoopActivity = [.entry, .afterWaiting]
+            let sleep: CFRunLoopActivity = [.beforeWaiting, .exit]
+            observers = [(wake, CFIndex.min), (sleep, CFIndex.max)].compactMap { activity, order in
+                CFRunLoopObserverCreateWithHandler(nil, activity.rawValue, true, order) { [weak self] _, activity in
+                    if wake.contains(activity) { self?.woke() } else { self?.slept() }
+                }
+            }
+            observers.forEach { CFRunLoopAddObserver(CFRunLoopGetMain(), $0, .commonModes) }
+        }
+
+        private func woke() {
+            let now = Self.now
+            began = now
+            if now - ended >= 0.2 { stretchBegan = now }
+        }
+
+        private func slept() {
+            guard let began else { return }
+            self.began = nil
+            ended = Self.now
+            result.longest = max(result.longest, ended - began)
+            result.stretch = max(result.stretch, ended - stretchBegan)
+            if ended - began > 8 { result.slow += 1 }
+        }
+
+        func stop() -> Stall {
+            slept()
+            observers.forEach { CFRunLoopRemoveObserver(CFRunLoopGetMain(), $0, .commonModes) }
+            observers = []
+            return result
+        }
     }
 }
 #endif

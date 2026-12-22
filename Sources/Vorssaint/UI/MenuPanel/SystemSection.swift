@@ -471,6 +471,7 @@ struct SystemSection: View {
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(isExpanded ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { toggleBreakdown(kind) }
     }
 
     /// Temperature leads when it is shown and read; usage drops under it.

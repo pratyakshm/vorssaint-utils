@@ -122,7 +122,7 @@ extension LowPowerStrings {
         time: "Temps",
         temp: "Temp.",
         ac: "Xarxa",
-        adminPrompt: "Vorssaint crearà una regla restringida (només pmset lowpowermode) per alternar el mode de baix consum sense demanar contrasenya. Aquesta és l'única vegada que caldrà la contrasenya.",
+        adminPrompt: "Vorssaint crearà una regla restringida (només pmset lowpowermode) per alternar el mode de baix consum sense demanar contrasenya. Aquesta és l’única vegada que caldrà la contrasenya.",
         failed: "No aplicat"
     )
 
@@ -163,14 +163,14 @@ extension LowPowerStrings {
     )
 
     static let fr = LowPowerStrings(
-        title: "Mode économie d'énergie",
+        title: "Mode économie d’énergie",
         short: "Éco. énergie",
         health: "État",
         source: "Source",
         time: "Temps",
         temp: "Temp.",
         ac: "Secteur",
-        adminPrompt: "Vorssaint va créer une règle restreinte (pmset lowpowermode uniquement) pour activer le mode économie d'énergie sans mot de passe. C'est la seule fois où le mot de passe est requis.",
+        adminPrompt: "Vorssaint va créer une règle restreinte (pmset lowpowermode uniquement) pour activer le mode économie d’énergie sans mot de passe. C’est la seule fois où le mot de passe est requis.",
         failed: "Non appliqué"
     )
 
@@ -182,7 +182,7 @@ extension LowPowerStrings {
         time: "Tempo",
         temp: "Temp.",
         ac: "Rete",
-        adminPrompt: "Vorssaint creerà una regola limitata (solo pmset lowpowermode) per attivare il modo risparmio energia senza password. Questa è l'unica volta in cui serve la password.",
+        adminPrompt: "Vorssaint creerà una regola limitata (solo pmset lowpowermode) per attivare il modo risparmio energia senza password. Questa è l’unica volta in cui serve la password.",
         failed: "Non applicato"
     )
 

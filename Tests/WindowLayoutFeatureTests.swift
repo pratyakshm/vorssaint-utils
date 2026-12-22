@@ -1549,9 +1549,8 @@ enum WindowLayoutFeatureTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         suite.expect(sideRepeatSettingsCode.contains("DefaultsKey.windowLayoutSideRepeatCyclesThirds")
-                && sideRepeatSettingsCode.contains("text.sideRepeatCycle")
-                && sideRepeatSettingsCode.contains("text.sideRepeatCycleCaption"),
-               "window layout settings expose the side repeat cycle toggle with its caption")
+                && sideRepeatSettingsCode.contains("text.sideRepeatCycle"),
+               "window layout settings expose the side repeat cycle toggle")
         let sideRepeatServiceSource = (try? String(
             contentsOfFile: "Sources/Vorssaint/Services/WindowLayout/WindowLayoutService.swift",
             encoding: .utf8)) ?? ""

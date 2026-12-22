@@ -15,6 +15,22 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-22 14:25 — Merged gauge and inline detail; inks and dock bounce off RenderBox
+
+- **`InstrumentInk.swift`:** same look, but layer shadows (`.shadow`) instead of `ShapeStyle` shadows. Those made every redraw of a number wait for the GPU on the main thread: about 80 ms per tab switch, now 12 to 26 on repeat visits. Do not use `ShapeStyle.shadow` in the panel.
+- **`PanelDock.swift`:** the chosen glyph bounces on a scale spring; `symbolEffect` had the same cost for glyphs of several parts (moon, earbuds).
+- **`MenuPanelView.swift`:** a page that gets shorter keeps its room until the popover's edge has passed, so closing detail is not cut off.
+- **`PowerSection.swift`:** the energy app list holds four rows; process rows are 23 pt, the height their lists reserve. System columns answer VoiceOver's press.
+
+### 2026-12-22 13:46 — Popover tab switches without the stall, 198 pt instrument gauge with segmented digits
+
+Done (`./build.sh --dev --optimized` OK; checked with `--panel-snapshot-active`, `--panel-switch-frames` and `--panel-switch-stalls`; tests not run):
+
+- **`HeroGauge.swift` (new, moved out of `HUDComponents.swift`):** 198 pt (was 232), knurled bezel and glass, dark or porcelain face. Seven-segment digits and fourteen-segment Latin letters over a visible unlit skeleton, one width per digit; other scripts fall back to condensed type. Unit is 11 pt. Static art is cached bitmaps; arc, needle and readout are layers, so an idle or sliding dial draws nothing. Public surface unchanged.
+- **`MenuPanelView.swift`:** each tab keeps its own hosting view; a switch attaches it, slides pages as layers and detaches the old one. The popover height runs on a 60 Hz display link instead of a SwiftUI animation, which held the main thread for the rest of the spring. Unvisited tabs are built while the popover is idle. Keyboard focus follows the tab after the move.
+- **`PanelLayout.swift`:** `PanelSection` follows only the edit mode of `PanelToolbarBridge`; `stopEditing()` publishes nothing when nothing is edited.
+- **Dev only:** `--panel-switch-stalls <dir>` logs the longest main run loop pass per tab switch.
+
 ### 2026-12-22 13:00 — Popover: inline detail, swelling dock, explained cells, 3D buds, island buds card
 
 - **`PanelDisclosure.swift` (new):** `PanelDisclosure` is the one row that opens detail in place; `PanelReveal` and `AnyTransition.panelReveal` uncover it from the top edge on `Animation.panelReveal`, the same spring the popover's height uses, so rows above never move and nothing is squashed. A page taller than the screen scrolls the detail into view. `PanelDetailCover` is gone.

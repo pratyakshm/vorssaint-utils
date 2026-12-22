@@ -4,6 +4,9 @@
 import SwiftUI
 
 struct ProcessUsageRow: View {
+    /// In the popover, whose lists reserve their rows before these load.
+    static let panelHeight: CGFloat = 23
+
     let row: ProcessUsage
     let value: String
     var iconSize: CGFloat = 15
@@ -75,6 +78,7 @@ struct ProcessUsageRow: View {
                 }
         }
         .padding(.vertical, 3)
+        .frame(height: inNotch ? nil : Self.panelHeight)
         .padding(.horizontal, DS.Space.xSmall)
         .background(
             RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
@@ -91,13 +95,10 @@ struct ProcessUsageSlots<Content: View>: View {
     let rowCount: Int
     @ViewBuilder var content: () -> Content
 
-    /// One `ProcessUsageRow` with its 14 pt icon, and the gap between two.
-    static var rowHeight: CGFloat { 20 }
-
     var body: some View {
         content()
             .frame(maxWidth: .infinity,
-                   minHeight: CGFloat(rowCount) * (Self.rowHeight + DS.Space.micro) - DS.Space.micro,
+                   minHeight: CGFloat(rowCount) * (ProcessUsageRow.panelHeight + DS.Space.micro) - DS.Space.micro,
                    alignment: .topLeading)
     }
 }

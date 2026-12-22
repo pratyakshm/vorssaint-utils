@@ -811,9 +811,9 @@ def main():
                                                                           "InstrumentInk.swift"])
           + "".join(declaration(hud, prefix) for prefix in [
                 "struct PanelTag:", "enum PanelIcon:", "struct PanelIconView:", "private struct ClosingLidShape:",
-                "struct PanelMetaItem:", "struct PanelMetaGrid:", "private struct PanelMetaCell:",
-                "private struct GaugeArc:", "private struct GaugePointer:", "private struct GaugeBezel:",
-                "private struct GaugeFace:", "private struct GaugeGlass:", "struct HeroGauge:"]))
+                "struct PanelMetaItem:", "struct PanelMetaGrid:", "private struct PanelMetaCell:"])
+          # The gauge draws itself in layers of its own, so its file goes whole.
+          + (ROOT / "Sources/Vorssaint/UI/MenuPanel/HeroGauge.swift").read_text())
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
           + "\nextension FanControlResumeContract {\ntypealias FanControlService = Service\n"
           + declaration(fan_panel + "/FanControlSection.swift", "struct FanControlCardContent:")
