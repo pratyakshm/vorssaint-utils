@@ -185,7 +185,7 @@ enum SettingsTimingProbe {
             print("title click", x, model.place, "pointer", model.pointerNavigation)
             if model.place != place { failures.append("click at \(x) expected \(place), got \(model.place)") }
         }
-        model.push(.all)
+        model.push(.place(.windows))
         SettingsSnapshotProbe.advance(0.35)
         guard let list = SettingsSnapshotProbe.scroller(in: window) else {
             failures.append("missing All tools scroll view")
@@ -201,7 +201,7 @@ enum SettingsTimingProbe {
         model.push(.page(tool: "windowLayout", setting: "windowLayout.layoutShortcuts"))
         SettingsSnapshotProbe.advance(0.35)
         click(20, expecting: detail)
-        click(20, expecting: .all)
+        click(20, expecting: .place(.windows))
         let restored = SettingsSnapshotProbe.scroller(in: window)?.contentView.bounds.minY ?? -1
         print("scroll", offset, restored)
         if offset < 1 || abs(restored - offset) > 1 { failures.append("scroll \(offset) restored to \(restored)") }

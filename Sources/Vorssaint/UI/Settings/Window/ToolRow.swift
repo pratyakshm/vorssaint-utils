@@ -38,7 +38,7 @@ struct GroupSurface: ViewModifier {
 struct GroupRowChrome: ViewModifier {
     let position: GroupPosition
     let hasSeparator: Bool
-    var inset: CGFloat = DS.Settings.rowInset + DS.Settings.iconSlot + DS.Settings.gap
+    let inset: CGFloat
 
     func body(content: Content) -> some View {
         let shape = UnevenRoundedRectangle(cornerRadii: position.corners, style: .continuous)
@@ -110,12 +110,12 @@ struct ToolState: Equatable {
         } else {
             readout = counts || tool.features.isEmpty ? tool.readout() : nil
         }
-        if case .window = tool.opens { opensWindow = tool.main?.isAvailable ?? true } else { opensWindow = false }
+        if case .window = tool.opens { opensWindow = counts } else { opensWindow = false }
     }
 }
 
-/// A tool as one line: monochrome icon and name on the left, live fact and
-/// controls (switch, button, chevron) aligned on the right.
+/// A tool as one big line: icon and name on the left, one fact and the switch
+/// on the right. The line itself opens the tool.
 struct ToolRow: View, Equatable {
     enum Style: Equatable {
         case plain
@@ -142,53 +142,44 @@ struct ToolRow: View, Equatable {
     private var match: String { if case .found(let match) = style { return match } else { return "" } }
     private var hasLine: Bool { style != .plain }
     private var isOff: Bool { !state.counts && !tool.features.isEmpty }
-    private var canOpenDetail: Bool {
-        !(state.opensWindow && tool.settings.isEmpty)
-    }
+    private var icon: CGFloat { hasLine ? 28 : DS.Settings.bigIcon }
+    private var hasControls: Bool { state.needButton != nil || state.opensWindow || state.isOn != nil }
 
     var body: some View {
-        HStack(spacing: DS.Space.medium) {
-            Button { model.activate(tool) } label: { leadingLabel }
-                .buttonStyle(.plain)
+        HStack(spacing: 0) {
+            Button { model.activate(tool) } label: { label }
+                .buttonStyle(RowPressStyle())
                 .accessibilityLabel(state.title)
                 .accessibilityValue([hasLine ? state.line : nil, state.needText ?? state.readout]
                     .compactMap { $0 }.joined(separator: ", "))
 
-            if let button = state.needButton {
-                Button(button) { model.need(of: tool)?.action() }
-                    .buttonStyle(SettingsPillStyle())
-                    .accessibilityLabel("\(button), \(state.needText ?? "")")
-            } else if state.opensWindow {
-                Button(model.catalog.context.t.open) { model.openWindow(of: tool) }
-                    .buttonStyle(SettingsQuietStyle())
-                    .accessibilityLabel("\(model.catalog.context.t.open) \(state.title)")
-            }
+            if hasControls {
+                HStack(spacing: 14) {
+                    if let button = state.needButton {
+                        Button(button) { model.need(of: tool)?.action() }
+                            .buttonStyle(SettingsPillStyle())
+                            .accessibilityLabel("\(button), \(state.needText ?? "")")
+                    } else if state.opensWindow {
+                        Button(model.catalog.context.t.open) { model.openWindow(of: tool) }
+                            .buttonStyle(SettingsQuietStyle())
+                            .accessibilityLabel("\(model.catalog.context.t.open) \(state.title)")
+                    }
 
-            if let isOn = state.isOn {
-                Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(state.title) }
-                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
-            }
-
-            if canOpenDetail {
-                Button { model.activate(tool) } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isHovered || isSelected ? DS.Settings.ink : DS.Settings.ink2.opacity(0.65))
-                        .frame(width: 16, height: 24)
-                        .contentShape(Rectangle())
+                    if let isOn = state.isOn {
+                        Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(state.title) }
+                            .toggleStyle(SettingsToggleStyle(showsLabel: false))
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
+                .padding(.trailing, DS.Settings.bigInset)
             }
         }
-        .padding(.horizontal, DS.Settings.rowInset)
-        .frame(minHeight: hasLine ? DS.Settings.foundHeight : DS.Settings.rowHeight)
         .background {
             if isHovered || isSelected || isSuggested {
                 Rectangle().fill(DS.Settings.hover)
             }
         }
-        .modifier(GroupRowChrome(position: groupPosition, hasSeparator: !groupPosition.isLast))
+        .modifier(GroupRowChrome(position: groupPosition, hasSeparator: !groupPosition.isLast,
+                                 inset: DS.Settings.bigInset + icon + DS.Settings.bigGap))
         .overlay {
             if isSelected {
                 UnevenRoundedRectangle(cornerRadii: groupPosition.corners, style: .continuous)
@@ -199,14 +190,14 @@ struct ToolRow: View, Equatable {
         .onHover { inside in isHovered = inside }
     }
 
-    private var leadingLabel: some View {
-        HStack(spacing: DS.Settings.gap) {
-            SettingsGlyph(name: tool.icon, tint: DS.Settings.tint(for: tool.group))
+    private var label: some View {
+        HStack(spacing: DS.Settings.bigGap) {
+            SettingsGlyph(name: tool.icon, tint: DS.Settings.tint(for: tool.group), side: icon)
                 .opacity(isOff ? 0.75 : 1)
 
             VStack(alignment: .leading, spacing: 1) {
                 SearchedText(text: state.title, match: match)
-                    .font(hasLine ? DS.Settings.found : DS.Settings.row)
+                    .font(hasLine ? DS.Settings.found : DS.Settings.bigRow)
                     .foregroundStyle(isOff ? DS.Settings.ink2 : DS.Settings.ink)
                 if hasLine {
                     Text(state.line).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2)
@@ -221,11 +212,52 @@ struct ToolRow: View, Equatable {
                 Text(need).font(DS.Settings.readout).foregroundStyle(DS.Settings.warn)
                     .multilineTextAlignment(.trailing)
             } else if let readout = state.readout {
-                Text(readout).font(DS.Settings.readout.monospacedDigit()).foregroundStyle(DS.Settings.ink2)
+                Text(readout).font(DS.Settings.control.monospacedDigit()).foregroundStyle(DS.Settings.ink2)
                     .multilineTextAlignment(.trailing)
             }
         }
-        .padding(.vertical, hasLine ? 8 : 6)
+        .padding(.vertical, 8)
+        .padding(.leading, DS.Settings.bigInset)
+        .padding(.trailing, hasControls ? 14 : DS.Settings.bigInset)
+        .frame(minHeight: hasLine ? DS.Settings.foundHeight : DS.Settings.bigRowHeight)
         .contentShape(Rectangle())
+    }
+}
+
+private struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// A place among search results.
+struct PlaceRow: View {
+    let place: ToolPlace
+    let match: String
+    let groupPosition: GroupPosition
+    let isSelected: Bool
+    let model: SettingsModel
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { model.activate(place) } label: {
+            HStack(spacing: DS.Settings.bigGap) {
+                PlaceGlyph(id: place.id, tint: place.tint, side: 28)
+                SearchedText(text: place.title(model.catalog.context), match: match)
+                    .font(DS.Settings.found)
+                    .foregroundStyle(DS.Settings.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DS.Settings.bigInset)
+            .frame(minHeight: DS.Settings.foundHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle())
+        .background {
+            if isHovered || isSelected { Rectangle().fill(DS.Settings.hover) }
+        }
+        .modifier(GroupRowChrome(position: groupPosition, hasSeparator: !groupPosition.isLast,
+                                 inset: DS.Settings.bigInset + 28 + DS.Settings.bigGap))
+        .onHover { isHovered = $0 }
     }
 }

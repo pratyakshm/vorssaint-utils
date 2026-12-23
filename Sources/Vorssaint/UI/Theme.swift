@@ -208,6 +208,10 @@ enum DS {
         static let tintIndigo = color(light: 0x5B4CE0, dark: 0x9487FF)
         static let tintAmber = color(light: 0xB86B00, dark: 0xF5B041)
 
+        /// A Home tile: its lit top, and the dark edge it stands on.
+        static let tileTop = color(light: 0xFFFFFF, dark: 0x22242A)
+        static let tileEdge = color(light: 0xD3D5DB, dark: 0x090A0B)
+
         static func tint(for group: Tool.Group) -> Color {
             switch group {
             case .windows, .launch, .app: return tintBlue
@@ -217,9 +221,25 @@ enum DS {
             }
         }
 
+        /// Home's big pictures and the wash of their tiles. Brighter on light
+        /// than the glyph family above, which has to carry thin shapes.
+        static func placeTint(_ place: ToolPlace.ID) -> Color {
+            switch place {
+            case .mac, .input: return color(light: 0x0FA3B8, dark: 0x2DD4DF)
+            case .write: return color(light: 0x6E5CF0, dark: 0x9487FF)
+            case .launch, .windows: return color(light: 0x3478F6, dark: 0x5B9BFF)
+            case .island, .capture: return color(light: 0xEE4B7C, dark: 0xFF7A9C)
+            case .sleep, .apps: return color(light: 0xEE9A1A, dark: 0xF5B041)
+            case .sound: return color(light: 0x25A55A, dark: 0x4ADE80)
+            }
+        }
+
         static let question = SwiftUI.Font.system(size: 28, weight: .semibold)
         static let title = SwiftUI.Font.system(size: 22, weight: .semibold)
         static let row = SwiftUI.Font.system(size: 15, weight: .medium)
+        /// A place on Home, and a tool in its place.
+        static let tile = SwiftUI.Font.system(size: 18, weight: .semibold)
+        static let bigRow = SwiftUI.Font.system(size: 17, weight: .medium)
         static let found = SwiftUI.Font.system(size: 15.5, weight: .regular)
         static let control = SwiftUI.Font.system(size: 14, weight: .regular)
         static let controlEmphasis = SwiftUI.Font.system(size: 14, weight: .medium)
@@ -234,6 +254,13 @@ enum DS {
         static let footer = SwiftUI.Font.system(size: 13.5, weight: .medium)
 
         static let column: CGFloat = 580
+        /// Home, places and results; narrower windows keep 40 at each side.
+        static let wideColumn: CGFloat = 720
+        static let tileRadius: CGFloat = 18
+        static let bigRowHeight: CGFloat = 70
+        static let bigInset: CGFloat = 20
+        static let bigIcon: CGFloat = 32
+        static let bigGap: CGFloat = 16
         /// Legacy gutter constant kept for call sites during transition.
         static let gutter: CGFloat = 0
         static let gap: CGFloat = 12
@@ -241,7 +268,7 @@ enum DS {
         static let rowInset: CGFloat = 16
         static let sheetInset: CGFloat = 22
         static let rowHeight: CGFloat = 44
-        static let foundHeight: CGFloat = 54
+        static let foundHeight: CGFloat = 60
         static let controlHeight: CGFloat = 40
         static let capHeight: CGFloat = 25
         static let groupRadius: CGFloat = 12

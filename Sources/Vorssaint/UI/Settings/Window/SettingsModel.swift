@@ -17,9 +17,10 @@ final class SettingsModel: ObservableObject {
     }
 
     enum Place: Equatable {
-        /// Tools that are on, most used first.
+        /// Places with something on, most used first.
         case home
-        case all
+        /// One place: its tools that are on, then what can be added.
+        case place(ToolPlace.ID)
         case app
         /// A tool's own page, or with `setting` a page inside the tool.
         case page(tool: String, setting: String?)
@@ -27,12 +28,17 @@ final class SettingsModel: ObservableObject {
 
     /// One thing the arrow keys stop at.
     enum Item: Equatable {
+        case place(ToolPlace.ID)
         case tool(String)
         case setting(tool: String, id: String)
+        /// Shows what is off: places on Home, tools in a place.
+        case more
 
         /// Also the scroll position's name.
         var id: String {
             switch self {
+            case .place(let id): return "place/" + id.rawValue
+            case .more: return "more"
             case .tool(let id): return "tool/" + id
             case .setting(_, let id): return id
             }
@@ -65,7 +71,10 @@ final class SettingsModel: ObservableObject {
 
     private(set) var pointerNavigation = false
     @Published private(set) var stack: [Place] = [.home] {
-        didSet { pointerNavigation = NSApp.currentEvent?.type == .leftMouseUp }
+        didSet {
+            pointerNavigation = NSApp.currentEvent?.type == .leftMouseUp
+            settle()
+        }
     }
     @Published var query = "" {
         didSet {
@@ -74,7 +83,7 @@ final class SettingsModel: ObservableObject {
             if !wasSearching && isSearching { rememberScroll() }
             if wasSearching && !isSearching { restoreScroll() }
             selection = nil
-            found = search(query)
+            found = places(named: query) + search(query)
         }
     }
     @Published private(set) var found: [Item] = []
@@ -97,10 +106,14 @@ final class SettingsModel: ObservableObject {
     }
 
     var searchIsFocused = false
-    /// Home's order, fixed while the window is open so no row moves away
+    /// Home's order, fixed while the window is open so nothing moves away
     /// from the pointer.
-    private var order: [String] = []
-    private var needsFirst: [String] = []
+    private var order: [ToolPlace.ID] = []
+    /// What counted as on when this screen appeared, so a tool switched on or
+    /// off keeps its place until the next one.
+    private var settled: Set<String> = []
+    /// Screens that also show what is off.
+    @Published private var opened: Set<String> = []
     private var isVisible = false
     private var tickPending = false
     private var scrollSerial = 0
@@ -147,8 +160,11 @@ final class SettingsModel: ObservableObject {
     /// that was only behind other windows stays where it was.
     func willOpen(wasVisible: Bool) {
         if !wasVisible {
-            order = ToolUsage.order(tools.filter { $0.group != .app }.map { (id: $0.id, features: $0.features) })
-            needsFirst = tools.filter { $0.isOffered && $0.isOn && need(of: $0) != nil }.map(\.id)
+            let used = ToolUsage.order(ToolPlace.all.map { place in
+                (id: place.id.rawValue, features: place.tools.compactMap(catalog.tool).flatMap(\.features))
+            }).compactMap(ToolPlace.ID.init(rawValue:))
+            let needing = Set(offeredTools.filter { need(of: $0) != nil }.compactMap { ToolPlace.of($0)?.id })
+            order = used.filter(needing.contains) + used.filter { !needing.contains($0) }
             goHome()
         }
         answerRouter()
@@ -199,7 +215,7 @@ final class SettingsModel: ObservableObject {
             guard let self else { return }
             self.tickPending = false
             if self.isSearching {
-                self.found = self.search(self.query)
+                self.found = self.places(named: self.query) + self.search(self.query)
                 if let selection = self.selection, !self.found.contains(selection) { self.selection = nil }
             }
             self.tick &+= 1
@@ -208,9 +224,7 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Permissions are polled only when a row actually in view waits for one
-    /// (Home pins needs-you rows to the top; an open page is on screen).
-    /// All tools refreshes once on open and on app activation instead of polling
-    /// for rows below the viewport.
+    /// (Home and a place say so on top; an open page is on screen).
     private var asksForPermissions = false
 
     private func watchPermissions() {
@@ -219,8 +233,8 @@ final class SettingsModel: ObservableObject {
             asks = false
         } else if case .page(let id, _) = place, let tool = catalog.tool(id) {
             asks = need(of: tool) != nil
-        } else if place == .home, !isSearching {
-            asks = homeTools.contains { need(of: $0) != nil }
+        } else if !isSearching {
+            asks = !waitingPermissions.isEmpty
         } else {
             asks = false
         }
@@ -230,7 +244,7 @@ final class SettingsModel: ObservableObject {
     }
 
     private func languageChanged() {
-        found = search(query)
+        found = places(named: query) + search(query)
         tick &+= 1
     }
 
@@ -244,27 +258,54 @@ final class SettingsModel: ObservableObject {
 
     var offeredTools: [Tool] { tools.filter { $0.group != .app && $0.isOffered } }
 
-    var homeTools: [Tool] {
-        let recent = recentlyOff
-        let shown = offeredTools.filter { $0.isOn || recent[$0.id] != nil }
-        let rank = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        let sorted = shown.sorted { (rank[$0.id] ?? Int.max) < (rank[$1.id] ?? Int.max) }
-        return sorted.filter { needsFirst.contains($0.id) } + sorted.filter { !needsFirst.contains($0.id) }
+    func tools(in place: ToolPlace) -> [Tool] {
+        place.tools.compactMap(catalog.tool).filter(\.isOffered)
     }
 
-    /// The tools of the list on screen; empty on a page or among results.
-    var shownTools: [Tool] {
-        guard !isSearching else {
-            return found.compactMap { item in
-                if case .tool(let id) = item { return catalog.tool(id) }
-                return nil
-            }
-        }
+    private func settle() {
+        let recent = recentlyOff
+        settled = Set(offeredTools.filter { $0.isOn || recent[$0.id] != nil }.map(\.id))
+    }
+
+    /// Whether this screen also shows what is off.
+    var showsMore: Bool { opened.contains("\(place)") }
+    func showMore() { opened.insert("\(place)") }
+
+    /// Tools first that are on, then, under Add, the others.
+    func split(_ place: ToolPlace) -> (on: [Tool], off: [Tool]) {
+        let all = tools(in: place), more = opened.contains("\(Place.place(place.id))")
+        let on = all.filter { settled.contains($0.id) || !more && $0.isOn }
+        return (on, all.filter { tool in !on.contains { $0.id == tool.id } })
+    }
+
+    /// Home's places with something on, and the others.
+    var homePlaces: (on: [ToolPlace], off: [ToolPlace]) {
+        let ids = order.isEmpty ? ToolPlace.ID.allCases : order
+        let all = ids.map(ToolPlace.with).filter { !tools(in: $0).isEmpty }
+        let on = all.filter { !split($0).on.isEmpty }
+        return (on, all.filter { place in !on.contains { $0.id == place.id } })
+    }
+
+    /// What Home or a place asks for once, on top of its tiles or rows.
+    var waitingPermissions: [AppPermission] {
+        let shown: [Tool]
         switch place {
-        case .home: return homeTools
-        case .all: return offeredTools
+        case .home: shown = offeredTools
+        case .place(let id): shown = tools(in: .with(id))
+        default: return []
+        }
+        let missing = shown.compactMap { need(of: $0)?.permission }
+        return AppPermission.allCases.filter(missing.contains)
+    }
+
+    /// The tools of the list on screen; empty elsewhere.
+    private var shownTools: [Tool] {
+        switch place {
+        case .place(let id):
+            let split = split(.with(id))
+            return split.on + (showsMore || split.on.isEmpty ? split.off : [])
         case .app: return tools.filter { $0.group == .app }
-        case .page(let id, _): return catalog.tool(id).map { [$0] } ?? []
+        case .home, .page: return []
         }
     }
 
@@ -305,7 +346,19 @@ final class SettingsModel: ObservableObject {
             return (setting == nil && tool.main != nil ? [.tool(id)] : [])
                 + pageSettings(tool: tool, setting: setting).map { .setting(tool: id, id: $0.id) }
         }
-        return shownTools.map { .tool($0.id) }
+        if place == .home {
+            let (on, off) = homePlaces
+            let all = showsMore || on.isEmpty
+            return (all ? on + off : on).map { .place($0.id) } + (all || off.isEmpty ? [] : [.more])
+        }
+        let hasMore: Bool
+        if case .place(let id) = place {
+            let split = split(.with(id))
+            hasMore = !showsMore && !split.on.isEmpty && !split.off.isEmpty
+        } else {
+            hasMore = false
+        }
+        return shownTools.map { .tool($0.id) } + (hasMore ? [.more] : [])
     }
 
     // MARK: - What a tool needs
@@ -373,6 +426,7 @@ final class SettingsModel: ObservableObject {
     func goHome() {
         query = ""
         scrollOffsets.removeAll()
+        opened = []
         stack = [.home]
         selection = nil
         highlight = nil
@@ -401,6 +455,12 @@ final class SettingsModel: ObservableObject {
             restoreScroll()
         }
         focusRequest += 1
+    }
+
+    /// A click or Return on a place. One tool alone opens straight away.
+    func activate(_ place: ToolPlace) {
+        let tools = tools(in: place)
+        if tools.count == 1 { activate(tools[0]) } else { push(.place(place.id)) }
     }
 
     /// A click or Return on a tool's row.
@@ -447,8 +507,7 @@ final class SettingsModel: ObservableObject {
             landedOuter = blockedIndex > 0 ? setting.path[blockedIndex - 1] : nil
         }
         scrollOffsets.removeAll()
-        let list = listPlace(of: tool)
-        stack = (list == .home ? [.home] : [.home, list]) + [.page(tool: tool.id, setting: nil)]
+        stack = path(to: tool) + [.page(tool: tool.id, setting: nil)]
         for ancestor in setting?.path ?? [] {
             guard landedOuter != nil else { break }
             stack.append(.page(tool: tool.id, setting: ancestor.id))
@@ -475,9 +534,11 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    private func listPlace(of tool: Tool) -> Place {
-        if tool.group == .app { return .app }
-        return homeTools.contains { $0.id == tool.id } ? .home : .all
+    /// The way back from a tool: Home, then its place unless it is alone there.
+    private func path(to tool: Tool) -> [Place] {
+        if tool.group == .app { return [.home, .app] }
+        guard let place = ToolPlace.of(tool), tools(in: place).count > 1 else { return [.home] }
+        return [.home, .place(place.id)]
     }
 
     /// Follows a link made with `SettingsRouter`, from anywhere in the app.
@@ -499,13 +560,23 @@ final class SettingsModel: ObservableObject {
         if let target = catalog.target(of: destination, feature: feature) {
             show(target.tool, setting: target.setting)
         } else if destination.page == .features {
-            stack = [.home, .all]
+            goHome()
+            showMore()
         } else if FeatureVisibilitySupport.features(for: destination.page).isEmpty {
             stack = [.home, .app]
         }
     }
 
     // MARK: - Search
+
+    private func places(named query: String) -> [Item] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        // One with a single tool is that tool, which is found anyway.
+        return ToolPlace.all.filter {
+            tools(in: $0).count > 1 && SettingsSearchSupport.matches(query: query, title: $0.title(catalog.context))
+        }.map { .place($0.id) }
+    }
 
     /// Tools by name first, the best one with its main controls, then settings
     /// by name, then whatever only a keyword found.
@@ -574,10 +645,10 @@ final class SettingsModel: ObservableObject {
         }
 
         switch Int(event.keyCode) {
-        case 125: return move(1)
-        case 126: return move(-1)
-        case 123: return nudge(-1)
-        case 124: return nudge(1)
+        case 125: return move(onTiles ? HomeTiles.columns : 1)
+        case 126: return move(onTiles ? -HomeTiles.columns : -1)
+        case 123: return onTiles ? move(-1) : nudge(-1)
+        case 124: return onTiles ? move(1) : nudge(1)
         case 53:
             guard isSearching || stack.count > 1 || selection != nil else { return false }
             if !isSearching, stack.count == 1 {
@@ -610,6 +681,9 @@ final class SettingsModel: ObservableObject {
         return true
     }
 
+    /// Home is a grid: up and down move by a row of tiles.
+    private var onTiles: Bool { place == .home && !isSearching && selection != nil }
+
     private func move(_ step: Int) -> Bool {
         let items = items
         guard !items.isEmpty else { return false }
@@ -630,6 +704,8 @@ final class SettingsModel: ObservableObject {
     }
 
     private func flip(_ item: Item) -> Bool {
+        if item == .more { return press(item) }
+        if case .place = item { return press(item) }
         if case .tool(let id) = item, let tool = catalog.tool(id), tool.unavailableNote?() == nil,
            let main = tool.main {
             turn(tool, on: !main.isOn)
@@ -668,6 +744,11 @@ final class SettingsModel: ObservableObject {
 
     private func press(_ item: Item) -> Bool {
         switch item {
+        case .place(let id): activate(.with(id))
+        case .more:
+            let next = items.count - 1
+            showMore()
+            if items.indices.contains(next) { selection = items[next] }
         case .tool(let id):
             guard let tool = catalog.tool(id) else { return false }
             if case .page(id, _) = place, !isSearching { return flip(item) }

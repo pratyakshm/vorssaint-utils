@@ -12,8 +12,8 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// Renders the real Settings window offscreen to PNGs, so its pages can be
 /// inspected beside a running copy of the app. Usage:
 /// `--settings-snapshot <dir>`, with any of
-/// - `--page <name>`: only screens whose name starts with this: `home`, `all`,
-///   `app`, `search`, `page-<tool id>` for
+/// - `--page <name>`: only screens whose name starts with this: `home`, `all`
+///   (Home with More open), `app`, `search`, `place-<place id>`, `page-<tool id>` for
 ///   a tool with a page, `sub-<setting id>` for a page inside a tool (default:
 ///   every one); `tool` or `tool-homebrew` takes the work tools' own windows,
 ///   drawn as inactive ones
@@ -168,10 +168,11 @@ enum SettingsSnapshotProbe {
     private static func targets(query: String) -> [Target] {
         var result = [
             Target(name: "home") { _ in },
-            Target(name: "all") { $0.push(.all) },
+            Target(name: "all") { $0.showMore() },
             Target(name: "app") { $0.push(.app) },
             Target(name: "search") { $0.query = query },
         ]
+        result += ToolPlace.all.map { place in Target(name: "place-\(place.id)") { $0.push(.place(place.id)) } }
         for tool in Catalog.shared.tools where tool.isOffered {
             guard !tool.settings.isEmpty || tool.main != nil else { continue }
             result.append(Target(name: "page-\(tool.id)") { $0.show(tool, setting: nil) })

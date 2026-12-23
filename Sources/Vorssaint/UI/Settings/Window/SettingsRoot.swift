@@ -36,12 +36,20 @@ struct SettingsRoot: View {
 
     private var asks: Bool { model.place == .home || model.isSearching }
 
+    /// Tiles and big rows use more of a wide window; a tool's controls stay
+    /// close to their names.
+    private var column: CGFloat {
+        if case .page = model.place, !model.isSearching { return DS.Settings.column }
+        return DS.Settings.wideColumn
+    }
+
     private var header: some View {
         ZStack(alignment: .leading) {
             if asks { question.padding(.leading, 38) } else { pageTitle }
         }
-        .frame(width: DS.Settings.column + 38, height: 40, alignment: .leading)
+        .frame(maxWidth: column + 38, minHeight: 40, maxHeight: 40, alignment: .leading)
         .padding(.trailing, 38)
+        .padding(.horizontal, 2)
         .modifier(HeaderMotion(depth: model.stack.count, pointer: model.pointerNavigation))
         .padding(.top, 42)
         .padding(.bottom, 12)
@@ -92,7 +100,7 @@ struct SettingsRoot: View {
     private var title: String {
         switch model.place {
         case .home: return t.ask
-        case .all: return String(format: t.allToolsFormat, model.offeredTools.count)
+        case .place(let id): return ToolPlace.with(id).title(model.catalog.context)
         case .app: return t.appSettings
         case .page(let tool, let setting):
             if let setting { return model.catalog.settings.first { $0.setting.id == setting }?.setting.title ?? "" }
@@ -129,13 +137,18 @@ struct SettingsRoot: View {
                             results
                         } else if case .page(let tool, let setting) = model.place {
                             page(tool, setting)
+                        } else if case .place(let id) = model.place {
+                            PlacePage(place: .with(id), model: model)
+                        } else if model.place == .app {
+                            ToolRows(tools: model.catalog.tools.filter { $0.group == .app }, model: model)
                         } else {
-                            tools
+                            HomeTiles(model: model)
                         }
                     }
-                    .frame(width: DS.Settings.column)
+                    .frame(maxWidth: column)
+                    .padding(.horizontal, 40)
                     .padding(.top, 8)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, model.place == .home ? 8 : 28)
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -160,67 +173,6 @@ struct SettingsRoot: View {
     }
 
     private var scrollIdentity: String { model.isSearching ? "search" : "\(model.place)" }
-
-    private var tools: some View {
-        let shown = model.shownTools
-        let recentlyOff = model.recentlyOff
-        let isAll = model.place == .all
-        let states = shown.map { ToolState($0, model: model, recentlyOff: recentlyOff) }
-        let permissions = model.place == .home ? states.compactMap(\.permission) : []
-        let counts = Dictionary(permissions.map { ($0, 1) }, uniquingKeysWith: +)
-        let shared = AppPermission.allCases.filter { counts[$0, default: 0] > 1 }
-        return LazyVStack(spacing: 0) {
-            ForEach(shared, id: \.self) { permission in
-                HStack(spacing: DS.Space.medium) {
-                    Text(String(format: t.waitingFormat, permission.name(model.catalog.context.hub)))
-                        .font(DS.Settings.readout)
-                        .foregroundStyle(DS.Settings.warn)
-                    Spacer(minLength: 0)
-                    Button(t.allow) { permission.ask() }
-                        .buttonStyle(SettingsPillStyle())
-                }
-                .padding(.horizontal, DS.Settings.rowInset)
-                .frame(minHeight: DS.Settings.rowHeight)
-            }
-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, tool in
-                let state = states[index]
-                let startsGroup = index == 0 || (isAll && shown[index - 1].group != tool.group)
-                let endsGroup = index == shown.count - 1 || (isAll && shown[index + 1].group != tool.group)
-                let position = GroupPosition(isFirst: startsGroup, isLast: endsGroup)
-                if isAll, startsGroup {
-                    Text(groupTitle(tool.group))
-                        .font(DS.Settings.captionEmphasis)
-                        .foregroundStyle(DS.Settings.ink2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 4)
-                        .padding(.top, index == 0 ? 0 : 20)
-                        .padding(.bottom, 6)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                ToolRow(tool: tool, state: state.permission.map(shared.contains) == true ? state.withoutPrompt : state,
-                        style: .plain, groupPosition: position,
-                        isSelected: model.selection == .tool(tool.id), model: model)
-                    .equatable()
-                    .id(SettingsModel.Item.tool(tool.id).id)
-            }
-        }
-    }
-
-    private func groupTitle(_ group: Tool.Group) -> String {
-        let hub = model.catalog.context.hub
-        switch group {
-        case .windows: return hub.groupWindowsDock
-        case .input: return hub.groupMouseKeyboard
-        case .launch: return t.groupLaunch
-        case .files: return hub.groupClipboardFiles
-        case .capture: return t.groupCapture
-        case .sound: return hub.groupSound
-        case .display: return hub.groupEnergyDisplay
-        case .system: return t.groupSystem
-        case .work: return hub.groupTools
-        case .app: return t.appSettings
-        }
-    }
 
     // MARK: - Page
 
@@ -255,6 +207,12 @@ struct SettingsRoot: View {
             ForEach(Array(foundItems.enumerated()), id: \.element.id) { index, item in
                 let position = GroupPosition(isFirst: index == 0, isLast: index == foundItems.count - 1)
                 switch item {
+                case .more:
+                    EmptyView()
+                case .place(let id):
+                    PlaceRow(place: .with(id), match: match, groupPosition: position,
+                             isSelected: model.selection == item || index == 0 && model.selection == nil, model: model)
+                        .id(item.id)
                 case .tool(let id):
                     if let tool = model.catalog.tool(id) {
                         ToolRow(tool: tool, state: ToolState(tool, model: model, recentlyOff: recentlyOff),
@@ -274,8 +232,8 @@ struct SettingsRoot: View {
                                    isSelected: model.selection == item || index == 0 && model.selection == nil,
                                    model: model)
                             .equatable()
-                            .padding(.horizontal, DS.Settings.rowInset)
-                            .modifier(GroupRowChrome(position: position, hasSeparator: !position.isLast, inset: DS.Settings.rowInset))
+                            .padding(.horizontal, DS.Settings.bigInset)
+                            .modifier(GroupRowChrome(position: position, hasSeparator: !position.isLast, inset: DS.Settings.bigInset))
                     }
                 }
             }
@@ -297,35 +255,31 @@ struct SettingsRoot: View {
             footerBar { Text(t.keysHint).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2) }
         } else if model.place == .home {
             footerBar {
-                HStack(spacing: 26) {
-                    link(String(format: t.allToolsFormat, model.offeredTools.count)) { model.push(.all) }
-                    link(t.appSettings) { model.push(.app) }
+                HStack(spacing: 6) {
+                    if !model.showsMore, !model.homePlaces.on.isEmpty, !model.homePlaces.off.isEmpty {
+                        SettingsLink(title: t.more, isSelected: model.selection == .more) { model.showMore() }
+                    }
+                    SettingsLink(title: t.appSettings) { model.push(.app) }
                     Spacer(minLength: 0)
                     if FeatureRuntime.shared.needsRestartToUnload {
                         // Switched off is off; a restart only frees its memory.
                         let hub = model.catalog.context.hub
-                        link(hub.restartButton) { FeatureRuntime.shared.relaunchApp() }.help(hub.restartNote)
-                    } else {
-                        Text(t.mostUsedFirst).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2)
+                        SettingsLink(title: hub.restartButton) { FeatureRuntime.shared.relaunchApp() }.help(hub.restartNote)
                     }
                 }
+                // Words, not their hover shapes, line up with the tiles.
+                .padding(.horizontal, -8)
             }
         }
     }
 
     private func footerBar<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
-            .frame(width: DS.Settings.column, height: 22, alignment: .leading)
-            .padding(.top, 12)
-            .padding(.bottom, 20)
+            .frame(maxWidth: column, minHeight: 28, maxHeight: 28, alignment: .leading)
+            .padding(.horizontal, 40)
+            .padding(.top, 8)
+            .padding(.bottom, 18)
             .frame(maxWidth: .infinity)
-    }
-
-    private func link(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(DS.Settings.footer).foregroundStyle(DS.Settings.ink2).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
