@@ -20,9 +20,31 @@ extension AppFeature {
         FeatureRuntime.shared.setAvailable([self], true)
         // Installed all along with its own switch off: the first key is the
         // feature's main behavior, as on a first install.
-        guard isAvailable, !isOn, let key = enabledKeys.first else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        FeatureRuntime.shared.sync([self])
+        guard isAvailable else { return }
+        if !isOn, let key = enabledKeys.first {
+            UserDefaults.standard.set(true, forKey: key)
+            FeatureRuntime.shared.sync([self])
+        }
+        switch self {
+        case .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed,
+             .mouseNavigation, .middleClick, .mouseClickDebounce, .radialMenu:
+            if !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
+        case .keyboardDebounce, .superKey:
+            if !Permissions.shared.accessibility {
+                Permissions.shared.requestAccessibility()
+                Permissions.shared.openAccessibilitySettings()
+            }
+        case .soundOutputSwitcher:
+            let switcher = SoundOutputSwitcher.shared
+            let mixer = AppVolumeMixer.shared
+            if switcher.selectedDeviceUIDs().isEmpty,
+               let current = mixer.currentOutputDeviceUID,
+               mixer.outputDevices.contains(where: { $0.canBeDefaultOutput && $0.uid == current }) {
+                switcher.setSelectedDeviceUIDs([current])
+            }
+        default:
+            break
+        }
     }
 
     /// Whether Settings may mention it: a Mac without the hardware never

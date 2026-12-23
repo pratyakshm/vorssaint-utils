@@ -128,6 +128,16 @@ extension Catalog {
                         note: auto.pauseWhenLockedCaption),
 
                 // More — Options
+                Setting("keepAwake.dimOnLidClose", s.dimScreenOnLidCloseTitle,
+                        .toggle(get: { KeepAwakeManager.shared.dimScreenOnLidClose },
+                                set: { KeepAwakeManager.shared.dimScreenOnLidClose = $0 }),
+                        section: s.keepAwakeOptions,
+                        visible: defaults.bool(forKey: DefaultsKey.clamshellPreferred)),
+                Setting("keepAwake.sleepDisplaysOnLidClose", disp.sleepDisplaysOnLidClose,
+                        .toggle(get: { KeepAwakeManager.shared.sleepDisplaysOnLidClose },
+                                set: { KeepAwakeManager.shared.sleepDisplaysOnLidClose = $0 }),
+                        section: s.keepAwakeOptions,
+                        visible: defaults.bool(forKey: DefaultsKey.clamshellPreferred)),
                 Setting("keepAwake.autoStart", s.keepAwakeAutoStart,
                         .toggle(DefaultsKey.keepAwakeAutoStart),
                         section: s.keepAwakeOptions,

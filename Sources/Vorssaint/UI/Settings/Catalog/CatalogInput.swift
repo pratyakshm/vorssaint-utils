@@ -38,6 +38,7 @@ extension Catalog {
                                 FeatureRuntime.shared.setAvailable([.scrollInverter], true, enablingFirstInstalls: false)
                             }
                             defaults.set(on, forKey: DefaultsKey.scrollInverterEnabled)
+                            if on, !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
                         }),
                         tier: .core,
                         links: [FeatureSettingsDestination(.mouse, sectionAnchor: .scrollDirection)],
@@ -65,6 +66,7 @@ extension Catalog {
                                 FeatureRuntime.shared.setAvailable([.scrollInverter], true, enablingFirstInstalls: false)
                             }
                             defaults.set(on, forKey: DefaultsKey.scrollInverterHorizontalEnabled)
+                            if on, !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
                         }),
                         tier: .core, changed: syncScroll),
 
@@ -179,11 +181,14 @@ extension Catalog {
             },
             settings: [
                 Setting("zoom.modifier", s.scrollHorizontalModifierLabel,
-                        .choice(DefaultsKey.pinchZoomModifier, [
+                        .choice(options: { [
+                            Choice(ScrollZoomModifier.none.rawValue, s.shortcutNone),
                             Choice(ScrollZoomModifier.option.rawValue, "⌥ \(qp.optionKey)"),
                             Choice(ScrollZoomModifier.control.rawValue, "⌃ \(qp.controlKey)"),
                             Choice(ScrollZoomModifier.command.rawValue, "⌘ \(s.scrollHorizontalCommandKey)"),
-                        ]),
+                        ] }, get: {
+                            ScrollZoomModifier(storageValue: defaults.string(forKey: DefaultsKey.pinchZoomModifier)).rawValue
+                        }, set: { defaults.set($0, forKey: DefaultsKey.pinchZoomModifier) }),
                         tier: .core,
                         links: [FeatureSettingsDestination(.mouse, sectionAnchor: .scrollZoom)],
                         changed: { ScrollInverter.shared.syncWithPreferences() }),
@@ -226,6 +231,7 @@ extension Catalog {
                                 FeatureRuntime.shared.setAvailable([.mouseButtonShortcuts], true, enablingFirstInstalls: false)
                             }
                             defaults.set(on, forKey: DefaultsKey.mouseButtonShortcutsEnabled)
+                            if on, !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
                         }),
                         tier: .core,
                         links: [FeatureSettingsDestination(.mouse, sectionAnchor: .mouseButtonShortcuts)],
@@ -247,6 +253,7 @@ extension Catalog {
                                 defaults.set(0, forKey: DefaultsKey.mouseSpacesGestureButton)
                             }
                             defaults.set(on, forKey: DefaultsKey.mouseSpacesGestureEnabled)
+                            if on, !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
                         }),
                         section: mb.spacesEnableLabel, note: mb.spacesEnableCaption,
                         changed: syncButtons),

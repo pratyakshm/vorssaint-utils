@@ -77,6 +77,13 @@ final class Catalog {
     /// Where an old Settings destination leads now: the setting that claims
     /// it, else a tool whose feature lived there, else a tool on that page.
     func target(of destination: FeatureSettingsDestination, feature: AppFeature? = nil) -> (tool: Tool, setting: Found?)? {
+        if let feature, let found = settings.first(where: {
+            guard case .feature(let switched) = $0.setting.control else { return false }
+            return switched == feature
+        }) {
+            return (found.tool, found)
+        }
+        if destination.page == .features, feature == nil { return nil }
         if let found = settings.first(where: { $0.setting.links.contains(destination) }) {
             return (found.tool, found)
         }

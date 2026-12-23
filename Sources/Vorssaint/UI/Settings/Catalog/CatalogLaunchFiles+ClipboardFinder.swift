@@ -154,6 +154,15 @@ extension Catalog {
                         keywords: [clip.autoClearOnSleep, clip.autoClearOnDisplaySleep,
                                    clip.autoClearOnScreenLock],
                         changed: syncAutoClear),
+                Setting("clipboard.clearOnSleep", clip.autoClearOnSleep,
+                        .toggle(DefaultsKey.clipboardAutoClearOnSleep),
+                        section: ls.emptying, changed: syncAutoClear),
+                Setting("clipboard.clearOnDisplaySleep", clip.autoClearOnDisplaySleep,
+                        .toggle(DefaultsKey.clipboardAutoClearOnDisplaySleep),
+                        section: ls.emptying, changed: syncAutoClear),
+                Setting("clipboard.clearOnLock", clip.autoClearOnScreenLock,
+                        .toggle(DefaultsKey.clipboardAutoClearOnScreenLock),
+                        section: ls.emptying, changed: syncAutoClear),
             ])
     }
 
@@ -183,12 +192,6 @@ extension Catalog {
             settings: [
                 Setting("finder.cutPaste", s.cutPasteEnable,
                         .toggle(get: cutPasteActive, set: { on in
-                            // Turning one sub-feature on from an uninstalled state
-                            // must not silently wake the sibling sub-feature.
-                            let wasAvailable = AppFeature.finderCutPaste.isAvailable
-                            if on, !wasAvailable {
-                                defaults.set(false, forKey: DefaultsKey.finderPasteImageAsFile)
-                            }
                             defaults.set(on, forKey: DefaultsKey.finderCutPasteEnabled)
                             let needed = on || defaults.bool(forKey: DefaultsKey.finderPasteImageAsFile)
                             FeatureRuntime.shared.setAvailable(
@@ -204,10 +207,6 @@ extension Catalog {
                         tier: .core, keywords: [newFile.enable, newFile.description]),
                 Setting("finder.pasteImageAsFile", clip.pasteImageAsFile,
                         .toggle(get: pasteImageActive, set: { on in
-                            let wasAvailable = AppFeature.finderCutPaste.isAvailable
-                            if on, !wasAvailable {
-                                defaults.set(false, forKey: DefaultsKey.finderCutPasteEnabled)
-                            }
                             defaults.set(on, forKey: DefaultsKey.finderPasteImageAsFile)
                             let needed = on || defaults.bool(forKey: DefaultsKey.finderCutPasteEnabled)
                             FeatureRuntime.shared.setAvailable(

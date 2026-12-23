@@ -326,14 +326,7 @@ private struct OutputSwitcherDevicesControl: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            selectedUIDs = outputSwitcher.selectedDeviceUIDs()
-            if AppFeature.soundOutputSwitcher.isOn, selectedUIDs.isEmpty,
-               let current = mixer.currentOutputDeviceUID,
-               universalOutputDevices.contains(where: { $0.uid == current }) {
-                setSelectedUIDs([current])
-            }
-        }
+        .onAppear { selectedUIDs = outputSwitcher.selectedDeviceUIDs() }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)) { _ in
             selectedUIDs = outputSwitcher.selectedDeviceUIDs()

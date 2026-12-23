@@ -45,8 +45,7 @@ extension Catalog {
         let title = CatalogAppStrings.localized(c.language).readings
         return Tool("menuBar", .app, s.menuBarSection, s.monitorMenuBarCaption, settings: [
             Setting("menuBar.readings", title, .page(readings(c)), tier: .core,
-                    keywords: [s.tabMonitor, s.monitorMenuBarPreview],
-                    links: [FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)]),
+                    keywords: [s.tabMonitor, s.monitorMenuBarPreview]),
             Setting("menuBar.icon", text.menuBarIconTitle, .custom { MenuBarIconSymbolRow() }, tier: .core,
                     keywords: [text.menuBarIconOther, text.menuBarIconReset]),
             Setting("menuBar.hide", s.menuBarHideIconToggle, .toggle(DefaultsKey.menuBarHideIconWithMetrics),
@@ -94,7 +93,8 @@ extension Catalog {
             Setting("popover.edit", s.obStepPanelTitle, .button(s.menuEdit) { editPopover() }, tier: .core,
                     keywords: [text.sectionControls, text.sectionUtilities, s.monitorShowInPanel],
                     enabled: editableSection != nil),
-            Setting("popover.layout", s.panelFooterSections, .editor { PanelLayoutEditor() }, tier: .core),
+            Setting("popover.layout", s.panelFooterSections, .editor { PanelLayoutEditor() }, tier: .core,
+                    links: [FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)]),
             Setting("popover.scale", GraphScaleStrings.localized(c.language).title,
                     .toggle(DefaultsKey.monitorGraphScale), section: s.monitorGraphsSection),
             Setting("popover.cores", FeatureStrings.cpuCores(c.language).perCore,
