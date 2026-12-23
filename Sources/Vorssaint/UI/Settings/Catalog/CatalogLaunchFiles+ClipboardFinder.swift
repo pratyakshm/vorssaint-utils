@@ -58,31 +58,34 @@ extension Catalog {
                 Setting("clipboard.limit", clip.limit,
                         .custom { ClipboardLimitControl() },
                         section: ls.whatIsSaved,
-                        keywords: [clip.limitUnlimited]),
+                        keywords: [clip.limitUnlimited], visible: AppFeature.clipboardHistory.isAvailable),
                 Setting("clipboard.retention", retention.title,
                         .custom { ClipboardRetentionControl() },
                         section: ls.whatIsSaved,
-                        keywords: [retention.forever, retention.caption]),
+                        keywords: [retention.forever, retention.caption],
+                        visible: AppFeature.clipboardHistory.isAvailable),
 
                 Setting("clipboard.open", ls.savedItems,
                         .button(c.t.open, value: {
-                            guard AppFeature.clipboardHistory.isOn else { return nil }
+                            guard AppFeature.clipboardHistory.isAvailable else { return nil }
                             let count = ClipboardHistoryService.shared.entries.count
                             return count > 0 ? String(format: ls.itemsCountFormat, count) : nil
                         }) { ClipboardHistoryService.shared.showHistoryWindow() },
                         section: ls.savedItems,
-                        enabled: AppFeature.clipboardHistory.isOn
+                        worksWhileOff: true, visible: AppFeature.clipboardHistory.isAvailable,
+                        enabled: AppFeature.clipboardHistory.isAvailable
                             && !ClipboardHistoryService.shared.entries.isEmpty),
                 Setting("clipboard.clearRecent", clip.clearRecent,
                         .custom { ClipboardClearRecentControl() },
                         section: ls.savedItems,
-                        keywords: [clip.clearRecentKeywords, clip.pinned, clip.recent]),
+                        keywords: [clip.clearRecentKeywords, clip.pinned, clip.recent],
+                        worksWhileOff: true, visible: AppFeature.clipboardHistory.isAvailable),
                 Setting("clipboard.sourceAppIcons", clip.showSourceAppIconsInList,
                         .toggle(DefaultsKey.clipboardHistoryShowSourceAppIcons),
                         section: ls.savedItems),
                 Setting("clipboard.showInPanel", clip.showInPanel,
                         .toggle(DefaultsKey.panelUtilityClipboard),
-                        section: ls.savedItems),
+                        section: ls.savedItems, worksWhileOff: true),
                 Setting("clipboard.shortcutEnabled", s.quickToolShortcutToggle,
                         .toggle(DefaultsKey.clipboardHistoryShortcutEnabled),
                         section: ls.savedItems,

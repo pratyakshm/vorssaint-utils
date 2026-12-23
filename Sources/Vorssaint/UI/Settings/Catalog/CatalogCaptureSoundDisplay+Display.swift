@@ -37,7 +37,7 @@ extension Catalog {
                 // Core (5 + live session row)
                 Setting("keepAwake.session", s.keepAwakeTitle,
                         .custom { KeepAwakeSessionRow() },
-                        tier: .core),
+                        tier: .core, visible: AppFeature.keepAwake.isOn),
                 Setting("keepAwake.defaultDuration", s.defaultDurationLabel,
                         .choice(options: {
                             DurationPicker.choices.map { minutes in
@@ -508,11 +508,11 @@ private struct KeepAwakeIconPickerHost: View {
     @AppStorage(DefaultsKey.keepAwakeIconTint) private var tintValue = KeepAwakeIconTint.orange.rawValue
 
     var body: some View {
-        KeepAwakeIconPicker(iconValue: $iconValue, tintValue: $tintValue)
-            .onAppear {
-                iconValue = Defaults.sanitizedKeepAwakeActiveIcon(iconValue).rawValue
-                tintValue = Defaults.sanitizedKeepAwakeIconTint(tintValue).rawValue
-            }
+        KeepAwakeIconPicker(
+            iconValue: Binding(get: { Defaults.sanitizedKeepAwakeActiveIcon(iconValue).rawValue },
+                               set: { iconValue = $0 }),
+            tintValue: Binding(get: { Defaults.sanitizedKeepAwakeIconTint(tintValue).rawValue },
+                               set: { tintValue = $0 }))
     }
 }
 

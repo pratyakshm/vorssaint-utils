@@ -88,7 +88,7 @@ extension Catalog {
         return Tool("killProcess", .work, c.title(.killProcess), c.line(.killProcess),
                     features: [.killProcess], opens: .window(.killProcess), settings: [
             Setting("killProcess.group", text.groupToggle, .toggle(
-                get: { KillProcessService.shared.groupRelated },
+                get: { UserDefaults.standard.bool(forKey: DefaultsKey.killProcessGroupRelated) },
                 set: { KillProcessService.shared.setGroupRelated($0) }), tier: .core),
             Setting("killProcess.commandBar", text.commandBarToggle,
                     .toggle(DefaultsKey.killProcessCommandBarEnabled), tier: .core)
