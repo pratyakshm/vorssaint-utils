@@ -8,6 +8,12 @@ class SettingsWindow: NSWindow {
     var router = SettingsRouter.shared
     // The app supplies capture state without making the window own a global input service.
     var isMouseButtonCaptureActive: () -> Bool = { false }
+    /// The Settings content sees keys first, so arrows, Space and typing work
+    /// wherever the focus is. Answers whether it used the key.
+    var handleKey: ((NSEvent) -> Bool)?
+    /// Back inside the window. Without them the router's history answers.
+    var goesBack: (() -> Bool)?
+    var back: (() -> Void)?
     private var navigationButtons: Set<Int> = []
 
     static func navigationMenu(language: AppLanguage) -> NSMenu {
@@ -41,6 +47,8 @@ class SettingsWindow: NSWindow {
 
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(goBack(_:)) where goesBack != nil: return canNavigate && goesBack?() == true
+        case #selector(goForward(_:)) where goesBack != nil: return false
         case #selector(goBack(_:)): return canNavigate && router.canGoBack(isPageVisible: isPageVisible)
         case #selector(goForward(_:)): return canNavigate && router.canGoForward(isPageVisible: isPageVisible)
         default: return super.validateMenuItem(menuItem)
@@ -49,16 +57,22 @@ class SettingsWindow: NSWindow {
 
     @objc func goBack(_ sender: Any?) {
         guard canNavigate else { return }
+        if let back {
+            back()
+            return
+        }
         router.goBack(isPageVisible: isPageVisible)
     }
 
     @objc func goForward(_ sender: Any?) {
-        guard canNavigate else { return }
+        guard canNavigate, back == nil else { return }
         router.goForward(isPageVisible: isPageVisible)
     }
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
+        case .keyDown where attachedSheet == nil && handleKey?(event) == true:
+            return
         case .otherMouseDown:
             let button = Int64(event.buttonNumber)
             guard canNavigate,

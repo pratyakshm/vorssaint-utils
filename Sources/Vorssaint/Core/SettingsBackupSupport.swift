@@ -182,6 +182,7 @@ enum SettingsBackupSupport {
         // What one person runs most is habit, not configuration.
         DefaultsKey.commandBarUsage,
         DefaultsKey.toolUsage,
+        DefaultsKey.settingsSwitchedOff,
         DefaultsKey.commandBarQueryHabits,
         DefaultsKey.commandBarQueryHabitKey,
         // A chosen folder is authority on one Mac, not portable configuration.

@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import SwiftUI
+
+/// The switch: solid when on, an outline with a dot when off, so its state
+/// reads without color. The whole label flips it.
+struct SettingsToggleStyle: ToggleStyle {
+    /// Off where the label is a row of its own that does something else.
+    var showsLabel = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: DS.Settings.gap) {
+                SwitchArt(isOn: configuration.isOn)
+                if showsLabel {
+                    configuration.label
+                        .font(DS.Settings.control)
+                        .foregroundStyle(DS.Settings.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        }
+    }
+}
+
+private struct SwitchArt: View {
+    let isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(DS.Settings.ink).opacity(isOn ? 1 : 0)
+            Capsule().strokeBorder(DS.Settings.off, lineWidth: 1.5).opacity(isOn ? 0 : 1)
+            Circle()
+                .fill(isOn ? DS.Settings.onInk : DS.Settings.off)
+                .frame(width: 12, height: 12)
+                .scaleEffect(isOn ? 16.0 / 12 : 1)
+                .offset(x: isOn ? 7 : -7)
+        }
+        .frame(width: 36, height: 22)
+        .opacity(isEnabled ? 1 : 0.4)
+        .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.18), value: isOn)
+    }
+}
+
+/// The one loud button: something needs the user, or opens a window.
+struct SettingsPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(DS.Settings.captionEmphasis)
+            .foregroundStyle(DS.Settings.onInk)
+            .padding(.horizontal, 13)
+            .frame(minHeight: 28)
+            .background(DS.Settings.ink, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+/// Every other button, in the color of the key caps.
+struct SettingsQuietStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(DS.Settings.cap)
+            .foregroundStyle(DS.Settings.ink)
+            .padding(.horizontal, 10)
+            .frame(minHeight: DS.Settings.capHeight)
+            .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
+            .opacity(configuration.isPressed ? 0.6 : isEnabled ? 1 : 0.4)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A thin line with an ink knob, and its number at the right.
+struct SettingsSlider: View {
+    let title: String
+    let spec: SliderSpec
+    let value: Double
+    let commit: (Double) -> Void
+
+    /// Where the knob is while it is held, so a value written only on release
+    /// still follows the pointer.
+    @State private var held: Double?
+    @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    private static let width: CGFloat = 170
+    private static let knob: CGFloat = 16
+    private static let gap: CGFloat = 3
+
+    private var shown: Double { min(max(held ?? value, spec.range.lowerBound), spec.range.upperBound) }
+
+    private var center: CGFloat {
+        let span = spec.range.upperBound - spec.range.lowerBound
+        let share = span > 0 ? (shown - spec.range.lowerBound) / span : 0
+        return Self.knob / 2 + CGFloat(share) * (Self.width - Self.knob)
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack(alignment: .leading) {
+                Capsule().fill(DS.Settings.track)
+                    .frame(width: max(0, Self.width - center - Self.knob / 2 - Self.gap), height: 3)
+                    .offset(x: center + Self.knob / 2 + Self.gap)
+                Capsule().fill(DS.Settings.ink)
+                    .frame(width: max(0, center), height: 3)
+                Circle().fill(DS.Settings.ink)
+                    .frame(width: Self.knob, height: Self.knob)
+                    .offset(x: center - Self.knob / 2)
+            }
+            .frame(width: Self.width, height: 20, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged(drag).onEnded { _ in letGo() })
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(DS.Settings.ink, lineWidth: 2)
+                        .padding(-3)
+                }
+            }
+            .focusable(isEnabled, interactions: .activate)
+            .focusEffectDisabled()
+            .focused($focused)
+            .onMoveCommand { direction in
+                switch direction {
+                case .left, .down: commit(spec.moved(value, by: -1))
+                case .right, .up: commit(spec.moved(value, by: 1))
+                @unknown default: break
+                }
+            }
+            Text(spec.format(shown))
+                .font(DS.Settings.value)
+                .foregroundStyle(DS.Settings.ink)
+                .frame(minWidth: 56, alignment: .trailing)
+        }
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { value }, set: commit), in: spec.range, step: spec.step) { Text(title) }
+                .accessibilityValue(spec.format(value))
+        }
+    }
+
+    private func drag(_ gesture: DragGesture.Value) {
+        let share = (gesture.location.x - Self.knob / 2) / (Self.width - Self.knob)
+        let raw = spec.range.lowerBound + Double(min(max(share, 0), 1)) * (spec.range.upperBound - spec.range.lowerBound)
+        let next = spec.stepped(raw)
+        guard next != held else { return }
+        held = next
+        if spec.commit == .live, next != value { commit(next) }
+    }
+
+    private func letGo() {
+        if spec.commit == .onRelease, let held, held != value { commit(held) }
+        held = nil
+    }
+}
+
+extension SliderSpec {
+    func stepped(_ raw: Double) -> Double {
+        guard step > 0 else { return raw }
+        let snapped = range.lowerBound + ((raw - range.lowerBound) / step).rounded() * step
+        return min(max(snapped, range.lowerBound), range.upperBound)
+    }
+
+    func moved(_ value: Double, by steps: Double) -> Double { stepped(value + steps * step) }
+}
+
+/// Up to three short options side by side, else a menu. A saved state that is
+/// none of them says "Custom" until one is picked.
+struct SettingsChoice: View {
+    let title: String
+    let options: [Choice]
+    let chosen: String?
+    let custom: String
+    let pick: (String) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var fitsAsChips: Bool {
+        options.count <= 3 && options.reduce(0) { $0 + $1.title.count } <= 26
+    }
+
+    var body: some View {
+        Group {
+            if fitsAsChips { chips } else { menu }
+        }
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+
+    private var chips: some View {
+        HStack(spacing: 4) {
+            if chosen == nil {
+                Text(custom).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2).padding(.trailing, 4)
+            }
+            ForEach(options, id: \.id) { option in
+                let isChosen = option.id == chosen
+                Button { pick(option.id) } label: {
+                    Text(option.title)
+                        .font(DS.Settings.cap)
+                        .foregroundStyle(isChosen ? DS.Settings.onInk : DS.Settings.ink)
+                        .fixedSize()
+                        .padding(.horizontal, 9)
+                        .frame(height: DS.Settings.capHeight)
+                        .background(isChosen ? DS.Settings.ink : DS.Settings.fill,
+                                    in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            Picker(title, selection: Binding(get: { chosen ?? "" }, set: pick)) {
+                ForEach(options, id: \.id) { Text($0.title).tag($0.id) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(options.first { $0.id == chosen }?.title ?? custom)
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(DS.Settings.ink2)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(SettingsQuietStyle())
+        .menuIndicator(.hidden)
+        .accessibilityValue(options.first { $0.id == chosen }?.title ?? custom)
+    }
+}
+
+/// Drawn options across the sheet; the chosen one is inverted.
+struct SettingsTiles: View {
+    let title: String
+    let options: [Choice]
+    let chosen: String?
+    let pick: (String) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(options, id: \.id) { option in
+                let isChosen = option.id == chosen
+                Button { pick(option.id) } label: {
+                    VStack(spacing: 7) {
+                        (option.art ?? AnyView(EmptyView()))
+                            .foregroundStyle(isChosen ? DS.Settings.onInk : DS.Settings.ghost)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 70)
+                            .background(isChosen ? DS.Settings.ink : DS.Settings.fill,
+                                        in: RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous))
+                            .accessibilityHidden(true)
+                        Text(option.title)
+                            .font(isChosen ? DS.Settings.captionEmphasis : DS.Settings.caption)
+                            .foregroundStyle(isChosen ? DS.Settings.ink : DS.Settings.ink2)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}
+
+/// A line of text that saves on Return and when it is left, so no half-typed
+/// value reaches a service.
+struct SettingsTextLine: View {
+    let title: String
+    let prompt: String
+    let value: String
+    let commit: (String) -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(title, text: $draft, prompt: Text(prompt))
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(DS.Settings.control)
+            .focused($focused)
+            .padding(.horizontal, 10)
+            .frame(width: 220, height: 28)
+            .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous)
+                        .strokeBorder(DS.Settings.ink, lineWidth: 2)
+                }
+            }
+            .onAppear { draft = value }
+            .onChange(of: value) { _, value in if !focused { draft = value } }
+            .onSubmit(save)
+            .onChange(of: focused) { _, focused in if !focused { save() } }
+            .onDisappear(perform: save)
+    }
+
+    private func save() {
+        if draft != value { commit(draft) }
+    }
+}
+
+/// The apps a tool treats differently: one line each, then the button that
+/// adds one.
+struct SettingsAppList: View {
+    let title: String
+    let note: String?
+    let spec: AppListSpec
+    let apps: [String]
+    let change: (() -> Void) -> Void
+    @ObservedObject private var l10n = L10n.shared
+    @State private var isPicking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DS.Space.medium) {
+                SettingLabel(title: title, note: note, warning: nil)
+                Spacer(minLength: DS.Space.medium)
+                Button(FeatureStrings.windowPreviewExclusions(l10n.language).addButton) { isPicking = true }
+                    .buttonStyle(SettingsQuietStyle())
+            }
+            .frame(minHeight: DS.Settings.controlHeight)
+            ForEach(sorted, id: \.self, content: line)
+        }
+        .sheet(isPresented: $isPicking) { picker }
+    }
+
+    private var sorted: [String] {
+        apps.sorted {
+            let order = InstalledApps.name(for: $0).localizedCaseInsensitiveCompare(InstalledApps.name(for: $1))
+            return order == .orderedSame ? $0 < $1 : order == .orderedAscending
+        }
+    }
+
+    private func line(_ app: String) -> some View {
+        HStack(spacing: DS.Space.rowIconGap) {
+            Image(nsImage: InstalledApps.icon(for: app)).resizable().frame(width: 20, height: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(InstalledApps.name(for: app)).font(DS.Settings.control)
+                // Programs without a bundle share names; the folder tells them apart.
+                if let location = InstalledApps.location(for: app) {
+                    Text(location).font(DS.Font.footnote).foregroundStyle(DS.Settings.ink2)
+                        .lineLimit(1).truncationMode(.head)
+                }
+            }
+            Spacer(minLength: DS.Space.medium)
+            if !spec.options.isEmpty {
+                SettingsChoice(title: InstalledApps.name(for: app), options: spec.options, chosen: spec.option(app),
+                               custom: FeatureStrings.settingsCatalog(l10n.language).custom) { option in
+                    change { spec.setOption(app, option) }
+                }
+            }
+            Button {
+                change { spec.set(spec.get().filter { $0 != app }) }
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(DS.Settings.ink2)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(FeatureStrings.windowPreviewExclusions(l10n.language).removeButton) \(InstalledApps.name(for: app))")
+        }
+        .frame(minHeight: 34)
+    }
+
+    private var picker: some View {
+        AppPickerView(canBrowseApplications: spec.reachesEveryApp, acceptsExecutables: spec.acceptsExecutables) {
+            isPicking = false
+        } onSelect: { url in
+            isPicking = false
+            add(MouseAppExceptionSupport.pickedIdentity(for: url))
+        } onSelectApp: { app in
+            isPicking = false
+            add(app.explicitIdentity ?? MouseAppExceptionSupport.pickedIdentity(for: app.url))
+        } loadApps: {
+            InstalledApps.installedBundleApplications(excluding: Set(apps),
+                                                      includeRunningApplications: spec.reachesEveryApp,
+                                                      acceptsExecutables: spec.acceptsExecutables)
+        }
+    }
+
+    /// A list that takes only apps drops a program's path rather than storing
+    /// an entry its own matcher would ignore.
+    private func add(_ identity: String?) {
+        guard let identity, !apps.contains(identity),
+              spec.acceptsExecutables || !MouseAppExceptionSupport.isExecutablePathIdentity(identity) else { return }
+        change { spec.set(spec.get() + [identity]) }
+    }
+}

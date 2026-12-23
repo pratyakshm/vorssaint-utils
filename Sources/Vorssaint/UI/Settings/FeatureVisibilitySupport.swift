@@ -185,6 +185,7 @@ final class SettingsRouter: ObservableObject {
 
     @Published var page: SettingsPage = .general {
         didSet {
+            isAsked = true
             guard page != oldValue else { return }
             destination = FeatureSettingsDestination(page)
             sidebarFeature = nil
@@ -212,6 +213,17 @@ final class SettingsRouter: ObservableObject {
     /// One-shot hint for the Dynamic Island page to show the companion's tab,
     /// where its settings live. Consumed and cleared on arrival.
     @Published var notchCompanion = false
+
+    /// Someone chose a destination, the current one included, that the window
+    /// has not shown yet. Opening Settings without one goes to Home.
+    private(set) var isAsked = false
+
+    /// The destination still to be shown, handed out once.
+    func takeAsk() -> FeatureSettingsDestination? {
+        guard isAsked else { return nil }
+        isAsked = false
+        return destination
+    }
 
     private var history = [HistoryEntry(destination: FeatureSettingsDestination(.general),
                                         sidebarFeature: nil)]
@@ -298,6 +310,7 @@ final class SettingsRouter: ObservableObject {
         sidebarFeature = entry.sidebarFeature
         pendingDestinationRequest = nil
         pendingFeatureTarget = nil
+        isAsked = false
     }
 
     private func navigateHistory(step: Int, isPageVisible: (SettingsPage) -> Bool) {

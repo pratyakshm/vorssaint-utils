@@ -2012,6 +2012,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Windows
 
     func openSettingsWindow() {
+        if SettingsRouter.shared.isAsked, ToolWindows.show(page: SettingsRouter.shared.page) { return }
         // Intentionally does NOT close the panel: the panel uses applicationDefined
         // dismissal, so it stays open beside Settings for a live preview.
         // Capture the destination before activation changes the key window.
@@ -2020,44 +2021,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             : nil) ?? NSScreen.withMouse
         let createdWindow = settingsWindow == nil
         if settingsWindow == nil {
-            let host = NSHostingController(rootView: SettingsView())
+            let host = NSHostingController(rootView: SettingsRoot())
             // Empty on purpose: any automatic option here (.intrinsicContentSize,
             // .maxSize, .preferredContentSize) lets SwiftUI's content - which
-            // varies wildly page to page, from a short toggle list to Kill
-            // Process's few-hundred-row List - drive the window's size, either
-            // growing it to fit content or freezing it at a stale snapshot.
-            // The window's size is fully owned by SettingsWindowSupport's
-            // explicit sizing below plus ordinary user drag-resize.
+            // varies with every open sheet - drive the window's size. It is
+            // fully owned by SettingsWindowLayout below plus ordinary user
+            // drag-resize.
             host.sizingOptions = []
             let window = SettingsWindow(contentViewController: host)
             window.isMouseButtonCaptureActive = { MouseButtonShortcutService.isCaptureActive }
             // .miniaturizable so the Window menu's Minimize (Cmd+M) actually works.
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            SettingsWindowLayout.dress(window)
             window.collectionBehavior = SettingsWindowSupport.collectionBehavior
-            host.view.widthAnchor.constraint(greaterThanOrEqualToConstant: SettingsWindowSupport.minContentWidth).isActive = true
-            host.view.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsWindowSupport.minContentHeight).isActive = true
-            let minFrame = window.frameRect(forContentRect: NSRect(
-                x: 0, y: 0,
-                width: SettingsWindowSupport.minContentWidth,
-                height: SettingsWindowSupport.minContentHeight
-            )).size
-            window.minSize = minFrame
-            window.contentMinSize = NSSize(width: SettingsWindowSupport.minContentWidth,
-                                           height: SettingsWindowSupport.minContentHeight)
             let visible = targetScreen?.visibleFrame ?? NSScreen.pointerVisibleFrame
-            let size = SettingsWindowSupport.initialContentSize(
-                savedWidth: UserDefaults.standard.double(forKey: DefaultsKey.settingsWindowWidth),
-                savedHeight: UserDefaults.standard.double(forKey: DefaultsKey.settingsWindowHeight),
-                availableHeight: Double(visible.height - 40))
-            window.setContentSize(NSSize(width: size.width, height: size.height))
+            window.setContentSize(SettingsWindowLayout.initialSize(availableHeight: visible.height - 40))
             window.isReleasedWhenClosed = false
             window.isRestorable = false
             window.hidesOnDeactivate = false
             window.canHide = false
             window.delegate = self
             settingsWindow = window
+            SettingsModel.shared.attach(to: window)
         }
         settingsWindow?.title = L10n.shared.s.settingsTitle
+        SettingsModel.shared.willOpen(wasVisible: settingsWindow?.isVisible == true)
         if let window = settingsWindow {
             positionSettingsWindow(window, force: createdWindow, on: targetScreen)
         }
@@ -2128,11 +2115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let margin: CGFloat = 40
         let availableWidth = max(1, visible.width - margin)
         let availableHeight = max(1, visible.height - margin)
-        let minFrame = window.frameRect(forContentRect: NSRect(
-            x: 0, y: 0,
-            width: SettingsWindowSupport.minContentWidth,
-            height: SettingsWindowSupport.minContentHeight
-        )).size
+        let minFrame = window.minSize
         let width = min(max(window.frame.width, minFrame.width), availableWidth)
         let height = min(max(window.frame.height, minFrame.height), availableHeight)
         var frame = shouldCenter
@@ -2852,11 +2835,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         if sender === settingsWindow {
-            let minFrame = sender.frameRect(forContentRect: NSRect(
-                x: 0, y: 0,
-                width: SettingsWindowSupport.minContentWidth,
-                height: SettingsWindowSupport.minContentHeight
-            )).size
+            let minFrame = sender.minSize
             return NSSize(
                 width: max(frameSize.width, minFrame.width),
                 height: max(frameSize.height, minFrame.height)
@@ -2879,11 +2858,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Remembers the user-chosen Settings size (as content size, so the
     /// restore is title bar independent).
     private func saveSettingsWindowSize(_ window: NSWindow) {
-        guard let size = window.contentView?.frame.size else { return }
-        guard SettingsWindowSupport.isValidContentSize(width: Double(size.width),
-                                                      height: Double(size.height)) else { return }
-        UserDefaults.standard.set(Double(size.width), forKey: DefaultsKey.settingsWindowWidth)
-        UserDefaults.standard.set(Double(size.height), forKey: DefaultsKey.settingsWindowHeight)
+        SettingsWindowLayout.save(window)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

@@ -678,6 +678,9 @@ enum DefaultsKey {
     /// The ASCII layout borrowed while the bar is open, restored on close. Off by default
     static let commandBarASCIILayoutEnabled = "commandBarASCIILayoutEnabled"
     static let commandBarUsage = "commandBarUsage"           // per-command run counts, never queries
+    static let settingsColumnWidth = "settingsColumnWidth"   // content size of the one-column Settings window
+    static let settingsColumnHeight = "settingsColumnHeight"
+    static let settingsSwitchedOff = "settingsSwitchedOff"   // [tool id: Date], kept a day so Home still lists them
     static let toolUsage = "toolUsage"                       // per-tool use counts that order Settings
     static let commandBarQueryHabits = "commandBarQueryHabits" // keyed query digests → selected row ids
     static let commandBarQueryHabitKey = "commandBarQueryHabitKey" // local key for stable digests

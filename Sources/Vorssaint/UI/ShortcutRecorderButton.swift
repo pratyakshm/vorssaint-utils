@@ -28,6 +28,11 @@ struct ShortcutRecorderButton: NSViewRepresentable {
     var captureWithFlagsAction: ((GlobalShortcut, CGEventFlags) -> Void)? = nil
     /// Only hold-trigger fields opt into recording a chord without a key.
     var captureModifiersAction: ((GlobalShortcutModifiers) -> Void)? = nil
+    /// Draws one key cap per key in the Settings window's look, as wide as the
+    /// shortcut needs, instead of a bezel.
+    var drawsKeyCaps = false
+    /// Lets the window find this recorder to start it from the keyboard.
+    var name: String? = nil
     let invalidAction: () -> Void
     let captureAction: (GlobalShortcut) -> Void
 
@@ -59,6 +64,7 @@ struct ShortcutRecorderButton: NSViewRepresentable {
                       nsView: RecorderButton,
                       context: Context) -> CGSize? {
         let intrinsic = nsView.intrinsicContentSize
+        if nsView.drawsKeyCaps { return intrinsic }
         return CGSize(width: proposal.width ?? intrinsic.width, height: intrinsic.height)
     }
 
@@ -83,6 +89,8 @@ struct ShortcutRecorderButton: NSViewRepresentable {
         button.captureModifiersAction = captureModifiersAction
         button.invalidAction = invalidAction
         button.captureAction = captureAction
+        button.drawsKeyCaps = drawsKeyCaps
+        button.identifier = name.map(NSUserInterfaceItemIdentifier.init(rawValue:))
         button.isEnabled = isEnabled
         button.refreshTitle()
     }
@@ -101,7 +109,10 @@ final class RecorderButton: NSButton {
     private var modifierRecording = ModifierShortcutRecording()
     var invalidAction: (() -> Void)?
     var captureAction: ((GlobalShortcut) -> Void)?
-    private var isRecording = false
+    private(set) var isRecording = false
+    var drawsKeyCaps = false {
+        didSet { if drawsKeyCaps { isBordered = false } }
+    }
     /// True once a Control, Option or Command combination went down while the
     /// field was listening and no key has arrived since. If the modifiers then
     /// come all the way back up with nothing in between, the key never reached
@@ -300,6 +311,63 @@ final class RecorderButton: NSButton {
         } else {
             title = emptyTitle ?? shortcut.displayString
         }
+        guard drawsKeyCaps else { return }
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    // MARK: Key caps
+
+    private static let capFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    private static let capGap: CGFloat = 4
+
+    private var caps: [String] {
+        if isRecording { return [waitingTitle] }
+        return emptyTitle.map { [$0] } ?? shortcut.keyCaps
+    }
+
+    private func capWidth(_ cap: String) -> CGFloat {
+        max(27, (cap as NSString).size(withAttributes: [.font: Self.capFont]).width.rounded(.up) + 16)
+    }
+
+    override var intrinsicContentSize: NSSize {
+        guard drawsKeyCaps else { return super.intrinsicContentSize }
+        let widths = caps.map(capWidth)
+        return NSSize(width: widths.reduce(0, +) + Self.capGap * CGFloat(max(0, widths.count - 1)),
+                      height: DS.Settings.capHeight)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard drawsKeyCaps else {
+            super.draw(dirtyRect)
+            return
+        }
+        let ink = NSColor(DS.Settings.ink)
+        var x: CGFloat = 0
+        for cap in caps {
+            let frame = NSRect(x: x, y: (bounds.height - DS.Settings.capHeight) / 2,
+                               width: capWidth(cap), height: DS.Settings.capHeight)
+            let shape = NSBezierPath(roundedRect: frame, xRadius: DS.Settings.capRadius, yRadius: DS.Settings.capRadius)
+            (isRecording ? ink : NSColor(DS.Settings.fill)).setFill()
+            shape.fill()
+            let text = NSAttributedString(string: cap, attributes: [
+                .font: Self.capFont,
+                .foregroundColor: isRecording ? NSColor(DS.Settings.onInk) : ink,
+            ])
+            let size = text.size()
+            text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+            x = frame.maxX + Self.capGap
+        }
+    }
+
+    override var focusRingMaskBounds: NSRect { drawsKeyCaps ? bounds : super.focusRingMaskBounds }
+
+    override func drawFocusRingMask() {
+        guard drawsKeyCaps else {
+            super.drawFocusRingMask()
+            return
+        }
+        NSBezierPath(roundedRect: bounds, xRadius: DS.Settings.capRadius, yRadius: DS.Settings.capRadius).fill()
     }
 }
 
@@ -318,6 +386,7 @@ struct ShortcutPreferenceRow: View {
     private let superKeyModifiers: GlobalShortcutModifiers
     private let includeInactiveConflicts: Bool
     private let reservesClearButtonSpace: Bool
+    private let drawsKeyCaps: Bool
     private let onChange: () -> Void
     private let additionalConflict: (GlobalShortcut) -> String?
     @AppStorage private var rawValue: String
@@ -336,6 +405,7 @@ struct ShortcutPreferenceRow: View {
          superKeyModifiers: GlobalShortcutModifiers = .validMask,
          includeInactiveConflicts: Bool = false,
          reservesClearButtonSpace: Bool = false,
+         drawsKeyCaps: Bool = false,
          additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
          onChange: @escaping () -> Void) {
         self.role = role
@@ -349,6 +419,7 @@ struct ShortcutPreferenceRow: View {
         self.superKeyModifiers = superKeyModifiers
         self.includeInactiveConflicts = includeInactiveConflicts
         self.reservesClearButtonSpace = reservesClearButtonSpace
+        self.drawsKeyCaps = drawsKeyCaps
         self.additionalConflict = additionalConflict
         self.onChange = onChange
         _rawValue = AppStorage(wrappedValue: role.defaultShortcut.storageValue, role.storageKey)
@@ -356,64 +427,7 @@ struct ShortcutPreferenceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 8) {
-                ShortcutRowLabel(title: label ?? l10n.s.shelfHotkeyLabel,
-                                 symbolName: symbolName,
-                                 contextLabel: contextLabel,
-                                 statusText: statusText,
-                                 statusIsActive: statusIsActive)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(spacing: 8) {
-                        ShortcutRecorderButton(shortcut: pendingTakeOver ?? shortcut,
-                                               isEnabled: isEnabled,
-                                               waitingTitle: l10n.s.shortcutPressKeys,
-                                               emptyTitle: role.supportsClearing && assignedShortcut == nil
-                                                   && pendingTakeOver == nil ? l10n.s.shortcutNone : nil,
-                                               clearAction: role.supportsClearing ? clear : nil,
-                                               notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
-                                               recordingChanged: { recording in
-                                                   isRecording = recording
-                                                   if recording {
-                                                       errorText = nil
-                                                       pendingTakeOver = nil
-                                                   }
-                                               },
-                                               invalidAction: {
-                                                   errorText = l10n.s.shortcutInvalid
-                                               },
-                                               captureAction: save)
-                            .frame(width: 108)
-                            .disabled(!isEnabled)
-                        if role.supportsClearing {
-                            Button(action: clear) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .symbolRenderingMode(.hierarchical)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!isEnabled || assignedShortcut == nil)
-                            .help(l10n.s.shortcutClear)
-                            .accessibilityLabel(l10n.s.shortcutClear)
-                        } else if reservesClearButtonSpace {
-                            // Rows beside it have a clear button here; keep the
-                            // recorders in one column.
-                            Image(systemName: "xmark.circle.fill")
-                                .hidden()
-                                .accessibilityHidden(true)
-                        }
-                        Button(l10n.s.shortcutReset, action: reset)
-                        .disabled(!isEnabled || (assignedShortcut == role.defaultShortcut))
-                    }
-                    if let alternative = superKeyAlternative {
-                        Text(String(format: FeatureStrings.shortcuts(l10n.language)
-                            .superKeyAlternativeFormat, alternative))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel(alternative)
-                    }
-                }
-            }
+            if drawsKeyCaps { keyCapsRow } else { bezelRow }
 
             if let errorText {
                 Text(errorText)
@@ -439,6 +453,122 @@ struct ShortcutPreferenceRow: View {
             }
         }
         .onChange(of: l10n.language) { _, _ in errorText = nil }
+    }
+
+    private var bezelRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ShortcutRowLabel(title: label ?? l10n.s.shelfHotkeyLabel,
+                             symbolName: symbolName,
+                             contextLabel: contextLabel,
+                             statusText: statusText,
+                             statusIsActive: statusIsActive)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 4) {
+                HStack(spacing: 8) {
+                    ShortcutRecorderButton(shortcut: pendingTakeOver ?? shortcut,
+                                           isEnabled: isEnabled,
+                                           waitingTitle: l10n.s.shortcutPressKeys,
+                                           emptyTitle: role.supportsClearing && assignedShortcut == nil
+                                               && pendingTakeOver == nil ? l10n.s.shortcutNone : nil,
+                                           clearAction: role.supportsClearing ? clear : nil,
+                                           notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
+                                           recordingChanged: { recording in
+                                               isRecording = recording
+                                               if recording {
+                                                   errorText = nil
+                                                   pendingTakeOver = nil
+                                               }
+                                           },
+                                           invalidAction: {
+                                               errorText = l10n.s.shortcutInvalid
+                                           },
+                                           captureAction: save)
+                        .frame(width: 108)
+                        .disabled(!isEnabled)
+                    if role.supportsClearing {
+                        Button(action: clear) {
+                            Image(systemName: "xmark.circle.fill")
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!isEnabled || assignedShortcut == nil)
+                        .help(l10n.s.shortcutClear)
+                        .accessibilityLabel(l10n.s.shortcutClear)
+                    } else if reservesClearButtonSpace {
+                        // Rows beside it have a clear button here; keep the
+                        // recorders in one column.
+                        Image(systemName: "xmark.circle.fill")
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+                    Button(l10n.s.shortcutReset, action: reset)
+                    .disabled(!isEnabled || (assignedShortcut == role.defaultShortcut))
+                }
+                if let alternative = superKeyAlternative {
+                    Text(String(format: FeatureStrings.shortcuts(l10n.language)
+                        .superKeyAlternativeFormat, alternative))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(alternative)
+                }
+            }
+        }
+    }
+
+    /// The same recorder in the Settings window's look: the name, then the
+    /// keys. Reset and clear only show when they would do something.
+    private var keyCapsRow: some View {
+        HStack(spacing: DS.Space.small) {
+            Text(label ?? l10n.s.shelfHotkeyLabel)
+                .font(DS.Settings.control)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Space.medium)
+            if isEnabled, assignedShortcut != role.defaultShortcut {
+                keyCapsButton("arrow.counterclockwise", l10n.s.shortcutReset, action: reset)
+            }
+            if isEnabled, role.supportsClearing, assignedShortcut != nil {
+                keyCapsButton("xmark", l10n.s.shortcutClear, action: clear)
+            }
+            ShortcutRecorderButton(shortcut: pendingTakeOver ?? shortcut,
+                                   isEnabled: isEnabled,
+                                   waitingTitle: l10n.s.shortcutPressKeys,
+                                   emptyTitle: role.supportsClearing && assignedShortcut == nil
+                                       && pendingTakeOver == nil ? l10n.s.shortcutNone : nil,
+                                   clearAction: role.supportsClearing ? clear : nil,
+                                   notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
+                                   recordingChanged: { recording in
+                                       isRecording = recording
+                                       if recording {
+                                           errorText = nil
+                                           pendingTakeOver = nil
+                                       }
+                                   },
+                                   drawsKeyCaps: true,
+                                   name: role.storageKey,
+                                   invalidAction: {
+                                       errorText = l10n.s.shortcutInvalid
+                                   },
+                                   captureAction: save)
+            .fixedSize()
+            .disabled(!isEnabled)
+            .accessibilityLabel(label ?? l10n.s.shelfHotkeyLabel)
+            .accessibilityValue(assignedShortcut?.displayString ?? l10n.s.shortcutNone)
+        }
+        .frame(minHeight: DS.Settings.controlHeight)
+    }
+
+    private func keyCapsButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(DS.Settings.ink2)
+                .frame(width: 22, height: DS.Settings.capHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
     }
 
     private var shortcut: GlobalShortcut {

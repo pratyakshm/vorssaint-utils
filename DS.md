@@ -15,6 +15,14 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 20:18 — New Settings window: one list, tools open in place
+
+- **`DS.Settings` (`UI/Theme.swift`):** black and white, orange only for "needs you"; type, row heights and radii of the window.
+- **`UI/Settings/Catalog/`:** every tool and setting once, with its service call; Home, All tools, sheets, search and links read it.
+- **`UI/Settings/Window/`:** the window. `FoldLayout` gives the list its final height at once and only moves the rows under an opening sheet; a row is drawn again only when its own state changes.
+- **`ShortcutPreferenceRow(drawsKeyCaps:)`:** the same recorder as key caps.
+- Not built or looked at yet; the shared build after the merge does both.
+
 ### 2026-12-23 20:30 — Work tools open in their own windows
 
 `ToolWindows.swift` hosts Uninstaller, Kill Process, Port Manager, Cleaner,

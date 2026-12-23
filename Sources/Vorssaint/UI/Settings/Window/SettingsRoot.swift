@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import SwiftUI
+
+/// The Settings window: a question, and one list under it.
+struct SettingsRoot: View {
+    @ObservedObject var model = SettingsModel.shared
+    @FocusState private var searchFocused: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var t: SettingsCatalogStrings { model.catalog.context.t }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            list
+            footer
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DS.Settings.page)
+        .ignoresSafeArea()
+        .toggleStyle(SettingsToggleStyle())
+        .tint(DS.Settings.ink)
+        .onChange(of: searchFocused) { _, focused in model.searchIsFocused = focused }
+        .onChange(of: model.focusRequest, initial: true) { _, _ in focusSearch() }
+    }
+
+    // MARK: - Question
+
+    private var asks: Bool { model.place == .home || model.isSearching }
+
+    private var header: some View {
+        ZStack(alignment: .leading) {
+            if asks { question } else { pageTitle }
+        }
+        .frame(width: DS.Settings.column, height: 40, alignment: .leading)
+        .padding(.top, 48)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var question: some View {
+        TextField(t.ask, text: $model.query, prompt: Text(t.ask).foregroundStyle(DS.Settings.ghost))
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(DS.Settings.question)
+            .tracking(-0.5)
+            .foregroundStyle(DS.Settings.ink)
+            .tint(DS.Settings.ink)
+            .focused($searchFocused)
+            .opacity(model.fold.open != nil && !model.isSearching && contrast != .increased ? 0.72 : 1)
+            .accessibilityLabel(t.ask)
+    }
+
+    private var pageTitle: some View {
+        HStack(spacing: 0) {
+            Text(title).font(DS.Settings.question).tracking(-0.5).foregroundStyle(DS.Settings.ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .overlay(alignment: .leading) {
+            Button(action: model.back) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(DS.Settings.ink2)
+                    .frame(width: 32, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: -38)
+            .accessibilityLabel(SettingsNavigationStrings.localized(model.catalog.context.language).back)
+        }
+    }
+
+    private var title: String {
+        switch model.place {
+        case .home: return t.ask
+        case .all: return String(format: t.allToolsFormat, model.offeredTools.count)
+        case .app: return t.appSettings
+        case .page(let tool, let setting):
+            if let setting { return model.catalog.settings.first { $0.setting.id == setting }?.setting.title ?? "" }
+            return model.catalog.tool(tool)?.title ?? ""
+        }
+    }
+
+    private func focusSearch() {
+        guard asks else { return }
+        searchFocused = true
+        // Taking the focus selects the text, and the next letter would
+        // replace what was typed.
+        DispatchQueue.main.async {
+            guard searchFocused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+            editor.insertionPointColor = NSColor(DS.Settings.ink)
+        }
+    }
+
+    // MARK: - List
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                Group {
+                    if model.isSearching {
+                        results
+                    } else if case .page(let tool, let setting) = model.place {
+                        page(tool, setting)
+                    } else {
+                        tools
+                    }
+                }
+                .frame(width: DS.Settings.column + DS.Settings.rowInset * 2)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity)
+            }
+            // A new place starts at its top instead of where the last one was.
+            .id(scrollIdentity)
+            .onChange(of: model.scrollTarget) { _, target in
+                guard let target else { return }
+                let anchor: UnitPoint? = target.centered ? .center : nil
+                if target.animated {
+                    withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.22)) { proxy.scrollTo(target.id, anchor: anchor) }
+                } else {
+                    proxy.scrollTo(target.id, anchor: anchor)
+                }
+            }
+        }
+    }
+
+    private var scrollIdentity: String { model.isSearching ? "search" : "\(model.place)" }
+
+    private var tools: some View {
+        let shown = model.shownTools
+        let recentlyOff = model.recentlyOff
+        let fold = model.fold
+        let isAll = model.place == .all
+        return FoldLayout(opened: fold.opened, remaining: fold.remaining) {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, tool in
+                let state = ToolState(tool, model: model, recentlyOff: recentlyOff)
+                if isAll, index == 0 || shown[index - 1].group != tool.group {
+                    Text(groupTitle(tool.group))
+                        .font(DS.Settings.captionEmphasis)
+                        .foregroundStyle(DS.Settings.ink2)
+                        .padding(.leading, DS.Settings.rowInset + DS.Settings.gutter)
+                        .padding(.top, index == 0 ? 0 : 22)
+                        .padding(.bottom, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Group {
+                    // One branch for both ways, so a closing sheet stays the same view.
+                    if tool.id == fold.open || tool.id == fold.closing {
+                        ToolSheet(tool: tool, state: state,
+                                  opened: tool.id == fold.open ? fold.opened : fold.remaining, model: model)
+                            .allowsHitTesting(tool.id == fold.open)
+                    } else {
+                        ToolRow(tool: tool, state: state, style: isAll || model.place == .app ? .described : .plain,
+                                isDimmed: fold.open != nil, isSelected: model.selection == .tool(tool.id), model: model)
+                            .equatable()
+                    }
+                }
+                .id(SettingsModel.Item.tool(tool.id).id)
+                .layoutValue(key: FoldLayout.Key.self,
+                             value: tool.id == fold.open ? .opening : tool.id == fold.closing ? .closing : .still)
+                .zIndex(tool.id == fold.open ? 2 : tool.id == fold.closing ? 1 : 0)
+            }
+        }
+    }
+
+    private func groupTitle(_ group: Tool.Group) -> String {
+        let hub = model.catalog.context.hub
+        switch group {
+        case .windows: return hub.groupWindowsDock
+        case .input: return hub.groupMouseKeyboard
+        case .launch: return t.groupLaunch
+        case .files: return hub.groupClipboardFiles
+        case .capture: return t.groupCapture
+        case .sound: return hub.groupSound
+        case .display: return hub.groupEnergyDisplay
+        case .system: return t.groupSystem
+        case .work: return hub.groupTools
+        case .app: return t.appSettings
+        }
+    }
+
+    // MARK: - Page
+
+    @ViewBuilder
+    private func page(_ id: String, _ settingID: String?) -> some View {
+        if let tool = model.catalog.tool(id) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let settingID {
+                    if case .editorView(let view)? = model.catalog.settings.first(where: { $0.setting.id == settingID })?.setting.control {
+                        EditorHost(id: settingID, view: view).equatable()
+                    } else {
+                        SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: settingID), model: model)
+                    }
+                } else {
+                    ToolPageHeader(tool: tool, state: ToolState(tool, model: model, recentlyOff: [:]), model: model)
+                        .padding(.bottom, 14)
+                    SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: nil), model: model)
+                }
+            }
+            .padding(.horizontal, DS.Settings.rowInset)
+        }
+    }
+
+    // MARK: - Results
+
+    private var results: some View {
+        let match = model.query.trimmingCharacters(in: .whitespaces)
+        let recentlyOff = model.recentlyOff
+        return VStack(spacing: 0) {
+            ForEach(Array(model.found.enumerated()), id: \.element.id) { index, item in
+                switch item {
+                case .tool(let id):
+                    if let tool = model.catalog.tool(id) {
+                        ToolRow(tool: tool, state: ToolState(tool, model: model, recentlyOff: recentlyOff),
+                                style: .found(match: match), isSelected: model.selection == item,
+                                isSuggested: index == 0 && model.selection == nil, model: model)
+                            .equatable()
+                            .id(item.id)
+                    }
+                case .setting(let toolID, let id):
+                    if let found = model.catalog.settings.first(where: { $0.setting.id == id && $0.tool.id == toolID }) {
+                        SettingRow(tool: found.tool, setting: found.setting,
+                                   state: SettingState(found.setting, of: found.tool),
+                                   style: .found(match: match),
+                                   isSelected: model.selection == item || index == 0 && model.selection == nil,
+                                   model: model)
+                            .equatable()
+                            .padding(.horizontal, DS.Settings.rowInset)
+                    }
+                case .more:
+                    EmptyView()
+                }
+            }
+            if model.found.isEmpty {
+                Text(FeatureStrings.clipboard(model.catalog.context.language).noResults)
+                    .font(DS.Settings.line)
+                    .foregroundStyle(DS.Settings.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, DS.Settings.rowInset)
+                    .padding(.top, 12)
+            }
+        }
+    }
+
+    // MARK: - Footer
+
+    @ViewBuilder
+    private var footer: some View {
+        if model.isSearching {
+            footerBar { Text(t.keysHint).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2) }
+        } else if model.place == .home {
+            footerBar {
+                HStack(spacing: 26) {
+                    link(String(format: t.allToolsFormat, model.offeredTools.count)) { model.push(.all) }
+                    link(t.appSettings) { model.push(.app) }
+                    Spacer(minLength: 0)
+                    if FeatureRuntime.shared.needsRestartToUnload {
+                        // Switched off is off; a restart only frees its memory.
+                        let hub = model.catalog.context.hub
+                        link(hub.restartButton) { FeatureRuntime.shared.relaunchApp() }.help(hub.restartNote)
+                    } else {
+                        Text(t.mostUsedFirst).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2)
+                    }
+                }
+            }
+        }
+    }
+
+    private func footerBar<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(width: DS.Settings.column, height: 22, alignment: .leading)
+            .padding(.top, 12)
+            .padding(.bottom, 20)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(DS.Settings.footer).foregroundStyle(DS.Settings.ink2).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// App settings, in the title bar's far corner.
+struct SettingsGear: View {
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let title = FeatureStrings.settingsCatalog(l10n.language).appSettings
+        Button { SettingsModel.shared.push(.app) } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 16))
+                .foregroundStyle(DS.Settings.ink2)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+        .padding(.trailing, 10)
+        .frame(width: 44, height: 52)
+    }
+}
+
+/// The page already carries the tool's name, so only its switch and line.
+private struct ToolPageHeader: View {
+    let tool: Tool
+    let state: ToolState
+    let model: SettingsModel
+
+    var body: some View {
+        HStack(spacing: DS.Settings.gap) {
+            if let isOn = state.isOn {
+                Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(tool.title) }
+                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tool.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
+                if let need = state.needText {
+                    Text(need).font(DS.Settings.line).foregroundStyle(DS.Settings.warn)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let button = state.needButton {
+                Button(button) { model.need(of: tool)?.action() }.buttonStyle(SettingsPillStyle())
+            }
+        }
+        .frame(minHeight: DS.Settings.controlHeight)
+        .modifier(RowPlate(isFilled: model.selection == .tool(tool.id), isRinged: model.selection == .tool(tool.id), inset: 10))
+    }
+}
+
+/// Keeps an editor out of the window's own redraws: it watches its keys itself.
+private struct EditorHost: View, Equatable {
+    let id: String
+    let view: () -> AnyView
+
+    static func == (lhs: EditorHost, rhs: EditorHost) -> Bool { lhs.id == rhs.id }
+
+    var body: some View {
+        view().frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}

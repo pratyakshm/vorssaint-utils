@@ -170,6 +170,68 @@ enum DS {
         static let clipboardFilterMenuWidth: CGFloat = 180
         static let menuRowHeight: CGFloat = 30
     }
+
+    /// The Settings window: black and white like the app icon. Orange is the
+    /// only color and always means "needs you".
+    enum Settings {
+        static let page = color(light: 0xF5F5F6, dark: 0x17181A)
+        /// An open tool, one step above the page.
+        static let sheet = color(light: 0xFFFFFF, dark: 0x26272B)
+        /// Text, and a switch that is on.
+        static let ink = color(light: 0x101113, dark: 0xF5F5F6)
+        static let ink2 = color(light: 0x5B5E65, dark: 0xA6A9B0)
+        /// The question while nothing is typed.
+        static let ghost = color(light: 0x686B72, dark: 0x8B8E96)
+        /// Knob and text on top of `ink`.
+        static let onInk = color(light: 0xFFFFFF, dark: 0x17181A)
+        /// Outline and dot of a switch that is off.
+        static let off = color(light: 0x7C7F87, dark: 0x85888F)
+        /// Keys, chips and tiles.
+        static let fill = color(light: 0xEDEDEF, dark: 0x313238)
+        static let track = color(light: 0xD5D6DA, dark: 0x4A4B52)
+        static let warn = color(light: 0xB4400A, dark: 0xFF9E4A)
+        static let rule = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.09)
+        static let hover = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.052)
+        static let sheetEdge = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.11)
+
+        static let question = SwiftUI.Font.system(size: 28, weight: .semibold)
+        static let title = SwiftUI.Font.system(size: 22, weight: .semibold)
+        static let row = SwiftUI.Font.system(size: 16, weight: .medium)
+        static let found = SwiftUI.Font.system(size: 16, weight: .regular)
+        static let control = SwiftUI.Font.system(size: 14.5, weight: .regular)
+        static let controlEmphasis = SwiftUI.Font.system(size: 14.5, weight: .medium)
+        /// A slider's number.
+        static let value = SwiftUI.Font.system(size: 14.5, weight: .semibold).monospacedDigit()
+        static let line = SwiftUI.Font.system(size: 14, weight: .regular)
+        static let readout = SwiftUI.Font.system(size: 13.5, weight: .regular)
+        static let caption = SwiftUI.Font.system(size: 13, weight: .regular)
+        static let captionEmphasis = SwiftUI.Font.system(size: 13, weight: .semibold)
+        /// Key caps, chips and quiet buttons.
+        static let cap = SwiftUI.Font.system(size: 13, weight: .medium)
+        static let footer = SwiftUI.Font.system(size: 14, weight: .medium)
+
+        static let column: CGFloat = 560
+        /// Switch, then the gap to its name.
+        static let gutter: CGFloat = 54
+        static let gap: CGFloat = 18
+        static let rowInset: CGFloat = 20
+        static let sheetInset: CGFloat = 28
+        static let rowHeight: CGFloat = 46
+        static let foundHeight: CGFloat = 56
+        static let controlHeight: CGFloat = 38
+        static let capHeight: CGFloat = 25
+        static let sheetRadius: CGFloat = 16
+        static let rowRadius: CGFloat = 10
+        static let capRadius: CGFloat = 6
+
+        private static func color(light: Int, dark: Int, alpha: CGFloat = 1) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                               blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+            })
+        }
+    }
 }
 
 /// Shared look & feel: brand colors, card styling and the brand mark.

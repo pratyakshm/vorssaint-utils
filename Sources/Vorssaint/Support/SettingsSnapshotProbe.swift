@@ -12,10 +12,12 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// Renders the real Settings window offscreen to PNGs, so its pages can be
 /// inspected beside a running copy of the app. Usage:
 /// `--settings-snapshot <dir>`, with any of
-/// - `--page <name>`: only destinations whose name starts with this, such as
-///   `mouse`, `notch` or `screenshot-colorPicker` (default: every page and the
-///   whole sidebar, whose name is `sidebar`); `tool` or `tool-homebrew` takes
-///   the work tools' own windows, drawn as inactive ones
+/// - `--page <name>`: only screens whose name starts with this: `home`, `all`,
+///   `app`, `search`, `sheet-<tool id>`, `more-<tool id>`, `page-<tool id>` for
+///   a tool with a page, `sub-<setting id>` for a page inside a tool (default:
+///   every one); `tool` or `tool-homebrew` takes the work tools' own windows,
+///   drawn as inactive ones
+/// - `--query <text>`: what `search` types (default `dock`)
 /// - `--size <width>x<height>`: content size (default: what a first launch gets)
 /// - `--appearance light|dark` (default dark; light files end in `-light`)
 /// - `--features saved|default|all`: which features count as installed
@@ -33,7 +35,7 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 enum SettingsSnapshotProbe {
     private struct Target {
         var name: String
-        var destination: FeatureSettingsDestination
+        var show: (SettingsModel) -> Void
     }
 
     /// Stands in for the window's key state, which an offscreen window of a
@@ -50,8 +52,7 @@ enum SettingsSnapshotProbe {
     private static let scale: CGFloat = 2
     /// Past this a list is just long; the printed height still tells.
     private static let maximumHeight: CGFloat = 7_000
-    /// The landing glow around a requested section lasts a little over two seconds.
-    private static let settleSeconds: TimeInterval = 3
+    private static let settleSeconds: TimeInterval = 0.8
 
     static func runIfRequestedAndExit(arguments: [String] = CommandLine.arguments) {
         let modes = ["--settings-snapshot", "--settings-timing"]
@@ -66,12 +67,12 @@ enum SettingsSnapshotProbe {
         guard ["light", "dark"].contains(look) else { fail("--appearance needs light or dark") }
         let features = value("--features") ?? "saved"
         guard ["saved", "default", "all"].contains(features) else { fail("--features needs saved, default or all") }
-        var size = CGSize(width: SettingsWindowSupport.minContentWidth,
-                          height: SettingsWindowSupport.preferredContentHeight)
+        var size = CGSize(width: SettingsWindowLayout.size.width, height: SettingsWindowLayout.size.height)
         if let requested = value("--size") {
             let parts = requested.split(separator: "x").compactMap { Double($0) }
-            guard parts.count == 2, SettingsWindowSupport.isValidContentSize(width: parts[0], height: parts[1]) else {
-                fail("--size needs <width>x<height>, at least 772x528")
+            guard parts.count == 2, parts[0] >= SettingsWindowLayout.minSize.width,
+                  parts[1] >= SettingsWindowLayout.minSize.height else {
+                fail("--size needs <width>x<height>, at least 700x460")
             }
             size = CGSize(width: parts[0], height: parts[1])
         }
@@ -89,7 +90,7 @@ enum SettingsSnapshotProbe {
         if arguments[flag] == "--settings-timing" {
             SettingsTimingProbe.run(size: size, look: look, directory: directory)
         }
-        run(page: value("--page"), size: size, look: look, fullHeight: arguments.contains("--full-height"),
+        run(page: value("--page"), query: value("--query") ?? "dock", size: size, look: look, fullHeight: arguments.contains("--full-height"),
             directory: directory)
     }
 
@@ -164,29 +165,34 @@ enum SettingsSnapshotProbe {
         .uninstaller, .killProcess, .portManager, .cleaner, .homebrew, .appUpdates, .media
     ]
 
-    /// Every distinct screen the sidebar leads to: shared pages once, pages
-    /// that show one tool per row once a row, and each tab of the island.
-    private static func targets() -> [Target] {
-        let l10n = L10n.shared
-        var seen = Set<FeatureSettingsDestination>()
-        var result: [Target] = []
-        for item in SettingsDirectory.sidebarItems(l10n.s, language: l10n.language, isAvailable: { $0.isAvailable }) {
-            let page = item.destination.page
-            let showsOneTool = [.general, .energy, .screenshot].contains(page)
-            let destination = showsOneTool ? item.destination : FeatureSettingsDestination(page)
-            guard seen.insert(destination).inserted else { continue }
-            guard page == .notch else {
-                let tool = destination.sectionAnchor.map { "-\($0.rawValue)" } ?? ""
-                result.append(Target(name: "\(page)\(tool)", destination: destination))
+    private static func targets(query: String) -> [Target] {
+        var result = [
+            Target(name: "home") { _ in },
+            Target(name: "all") { $0.push(.all) },
+            Target(name: "app") { $0.push(.app) },
+            Target(name: "search") { $0.query = query },
+        ]
+        for tool in Catalog.shared.tools where tool.isOffered {
+            if case .page = tool.opens {
+                result.append(Target(name: "page-\(tool.id)") { $0.push(.page(tool: tool.id, setting: nil)) })
                 continue
             }
-            let locations: [NotchSettingsLocation] = [.layout, .activity, .behavior] + NotchModule.allCases.map { .module($0) }
-            result += locations.map {
-                Target(name: "notch-" + $0.id.replacingOccurrences(of: ".", with: "-"),
-                       destination: FeatureSettingsDestination(notch: $0))
+            guard !tool.settings.isEmpty else { continue }
+            result.append(Target(name: "sheet-\(tool.id)") { $0.show(tool, setting: nil) })
+            if tool.settings.contains(where: { $0.tier == .more }) {
+                result.append(Target(name: "more-\(tool.id)") {
+                    $0.show(tool, setting: nil)
+                    $0.toggleMore()
+                })
             }
-            if AppFeature.notchMascot.isAvailable {
-                result.append(Target(name: "notch-companion", destination: FeatureSettingsDestination(.notchMascot)))
+        }
+        for found in Catalog.shared.settings where found.tool.isOffered {
+            switch found.setting.control {
+            case .page, .editorView:
+                result.append(Target(name: "sub-\(found.setting.id)") {
+                    $0.push(.page(tool: found.tool.id, setting: found.setting.id))
+                })
+            default: break
             }
         }
         return result
@@ -202,15 +208,11 @@ enum SettingsSnapshotProbe {
         ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
     }
 
-    private static func isInSidebar(_ view: NSView) -> Bool {
-        view.convert(view.bounds, to: nil).minX < 1
-    }
-
-    /// The page's own scroll view, or the sidebar's: the largest on its side.
-    private static func scroller(in window: NSWindow, sidebar: Bool) -> NSScrollView? {
+    /// The list's own scroll view: the largest one.
+    private static func scroller(in window: NSWindow) -> NSScrollView? {
         guard let content = window.contentView else { return nil }
         return scrollViews(in: content)
-            .filter { isInSidebar($0) == sidebar && !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 60 }
+            .filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 60 }
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
@@ -250,10 +252,11 @@ enum SettingsSnapshotProbe {
 
     /// As `AppDelegate.openSettingsWindow` builds it.
     static func makeWindow(size: CGSize) -> NSWindow {
-        let host = NSHostingController(rootView: SettingsView().environment(\.controlActiveState, .key))
+        let host = NSHostingController(rootView: SettingsRoot().environment(\.controlActiveState, .key))
         host.sizingOptions = []
         let window = Window(contentViewController: host)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        SettingsWindowLayout.dress(window)
+        SettingsModel.shared.attach(to: window)
         window.title = L10n.shared.s.settingsTitle
         window.isReleasedWhenClosed = false
         window.isRestorable = false
@@ -262,7 +265,7 @@ enum SettingsSnapshotProbe {
         return window
     }
 
-    private static func run(page: String?, size: CGSize, look: String, fullHeight: Bool, directory: URL) -> Never {
+    private static func run(page: String?, query: String, size: CGSize, look: String, fullHeight: Bool, directory: URL) -> Never {
         prepareApplication(look: look)
         let window = makeWindow(size: size)
         window.setFrameOrigin(origin)
@@ -273,38 +276,37 @@ enum SettingsSnapshotProbe {
         var failures: [String] = []
         let suffix = look == "light" ? "-light" : ""
         /// Grows the window to the content when asked, then draws and logs it.
-        func shoot(_ name: String, sidebar: Bool) {
-            let visible = scroller(in: window, sidebar: sidebar)?.contentView.bounds.height ?? size.height
-            var hidden = hiddenHeight(of: scroller(in: window, sidebar: sidebar))
+        func shoot(_ name: String) {
+            let visible = scroller(in: window)?.contentView.bounds.height ?? size.height
+            var hidden = hiddenHeight(of: scroller(in: window))
             let content = visible + hidden
             var height = size.height
             // Lazy pages learn their real height as rows come into view.
-            for _ in 0..<4 where (fullHeight || sidebar) && hidden > 0.5 && height < maximumHeight {
+            for _ in 0..<4 where fullHeight && hidden > 0.5 && height < maximumHeight {
                 height = min(maximumHeight, height + hidden)
                 window.setContentSize(CGSize(width: size.width, height: height))
                 advance(0.4)
-                hidden = hiddenHeight(of: scroller(in: window, sidebar: sidebar))
+                hidden = hiddenHeight(of: scroller(in: window))
             }
             let total = max(content, visible + height - size.height + hidden)
             let file = directory.appendingPathComponent("\(name)\(suffix).png")
             guard let root = window.contentView else { return }
             let frame = root.superview ?? root
-            var crop = frame.bounds
-            if sidebar, let list = scroller(in: window, sidebar: true) { crop.size.width = list.frame.width }
-            if let failure = capture(frame, cropping: crop, to: file) { failures.append("\(name): \(failure)") }
+            if let failure = capture(frame, cropping: frame.bounds, to: file) { failures.append("\(name): \(failure)") }
             print("\(file.path)\t\(Int(total)) pt\t\(String(format: "%.1f", total / visible)) screens")
             window.setContentSize(size)
             window.setFrameOrigin(origin)
         }
 
-        if page == nil || page == "sidebar" { shoot("sidebar", sidebar: true) }
-        let wanted = targets().filter { page == nil || $0.name.hasPrefix(page ?? "") }
+        let wanted = targets(query: query).filter { page == nil || $0.name.hasPrefix(page ?? "") }
         let tools = toolPages.filter { page == nil || "tool-\($0)".hasPrefix(page ?? "") }
-        if wanted.isEmpty, tools.isEmpty, page != "sidebar" { failures.append("no visible page is named \(page ?? "")") }
+        if wanted.isEmpty, tools.isEmpty { failures.append("no visible page is named \(page ?? "")") }
         for target in wanted {
-            SettingsRouter.shared.request(target.destination)
+            SettingsModel.shared.willOpen(wasVisible: false)
+            advance(0.1)
+            target.show(SettingsModel.shared)
             advance(settleSeconds)
-            shoot(target.name, sidebar: false)
+            shoot(target.name)
         }
         for tool in tools {
             guard let toolWindow = ToolWindows.makeWindow(for: tool) else { continue }
@@ -323,9 +325,6 @@ enum SettingsSnapshotProbe {
             toolWindow.contentViewController = nil
             toolWindow.orderOut(nil)
         }
-        let rows = SettingsDirectory.sidebarSections(L10n.shared.s, language: L10n.shared.language,
-                                                     isAvailable: { $0.isAvailable })
-        print("sidebar: \(rows.map { "\($0.title) \($0.items.count)" }.joined(separator: ", "))")
         failures.forEach { print("SETTINGS SNAPSHOT FAILED: \($0)") }
         exit(failures.isEmpty ? 0 : 1)
     }
