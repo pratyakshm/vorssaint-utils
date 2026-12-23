@@ -15,6 +15,14 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 23:27 — Option pages of the most used tools
+
+- Command Bar, Monitor, Clipboard, Text snippets, Volume mixer, Keep awake, Dynamic Island and Color picker: the few settings people come for first, the rest in named groups or one page deeper. Every row is `SettingRow` or `SettingLine`, 40 high.
+- New shared controls: `Setting(beside:)` puts a shortcut or a choice left of its switch; `SettingsChecks` is a menu of several checks; `SettingsSwatches` holds small pictures or colors; `IslandOrderRows` drags rows into order.
+- Island, Companion, AI agents, snippet library, app shortcuts and transition editors use `DS.Settings` rows. Gone: `NotchSettings`, `NotchMascotSettings`, `NotchContentEditor`, `NotchEditorItem`, `NotchSpringTuner`, the feature, choice and menu rows of `SettingsCard.swift`, their live previews and tinted grids.
+- `CatalogIcons.swift`: Kill Process is an octagon with a cross. A page with nothing to switch or fix has no header card.
+- `Permissions.swift` asks for Accessibility and Screen Recording off the main thread: opening Clipboard waited about 20 ms for that answer.
+
 ### 2026-12-23 22:57 — Settings places and big Home tiles
 
 - `ToolPlace.swift` groups the tools into ten places; `PlaceGlyph.swift` draws their pictures as uncached vectors. `SettingsPlaceStrings.swift` names them in 18 languages. The All tools page is gone.

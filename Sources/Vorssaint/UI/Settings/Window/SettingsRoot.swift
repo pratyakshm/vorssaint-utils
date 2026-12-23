@@ -180,7 +180,11 @@ struct SettingsRoot: View {
                                     grouped: true, model: model)
                     }
                 } else {
-                    ToolPageHeader(tool: tool, state: ToolState(tool, model: model, recentlyOff: [:]), model: model)
+                    let state = ToolState(tool, model: model, recentlyOff: [:])
+                    // Nothing to switch and nothing to fix: the title says it all.
+                    if state.isOn != nil || state.needText != nil || state.needButton != nil || state.unavailableText != nil {
+                        ToolPageHeader(tool: tool, state: state, model: model)
+                    }
                     SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: nil),
                                 grouped: true, model: model)
                 }

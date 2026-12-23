@@ -317,6 +317,7 @@ struct SettingRow: View, Equatable {
                     label
                     Spacer(minLength: 0)
                 }
+                .padding(.vertical, state.note != nil || state.warning != nil ? 6 : 0)
                 .frame(minHeight: DS.Settings.controlHeight)
                 .contentShape(Rectangle())
             }

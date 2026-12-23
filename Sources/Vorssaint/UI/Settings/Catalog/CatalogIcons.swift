@@ -66,7 +66,7 @@ extension Tool {
 
         // Work tools
         case "uninstaller": return "trash"
-        case "killProcess": return "bolt.horizontal"
+        case "killProcess": return "xmark.octagon"
         case "portManager": return "network"
         case "cleaner": return "wand.and.stars"
         case "homebrew": return "shippingbox"
@@ -103,7 +103,7 @@ struct SettingsGlyph: View {
                           blue: 0.49 * Double(rgb.blue))
         Group {
             switch name {
-            case "doc.on.clipboard", "display", "fan", "magnifyingglass", "rectangle.stack":
+            case "doc.on.clipboard", "display", "fan", "magnifyingglass", "rectangle.stack", "xmark.octagon":
                 Canvas { c, size in
                     c.scaleBy(x: size.width / 20, y: size.height / 20)
                     func paint(_ path: Path, _ colors: [Color]) {
@@ -125,6 +125,23 @@ struct SettingsGlyph: View {
                         plate(0, 2, 20, 13.5, 2.5, metal)
                         plate(1.4, 3.4, 17.2, 10, 1.2, glass)
                         plate(3, 5, 6, 1, 0.5, [.white.opacity(0.65), .clear])
+                    case "xmark.octagon":
+                        func octagon(_ inset: CGFloat) -> Path {
+                            let near = inset, far = 20 - inset, cut = (far - near) * 0.293
+                            var path = Path()
+                            path.addLines([CGPoint(x: near + cut, y: near), CGPoint(x: far - cut, y: near),
+                                           CGPoint(x: far, y: near + cut), CGPoint(x: far, y: far - cut),
+                                           CGPoint(x: far - cut, y: far), CGPoint(x: near + cut, y: far),
+                                           CGPoint(x: near, y: far - cut), CGPoint(x: near, y: near + cut)])
+                            path.closeSubpath()
+                            return path
+                        }
+                        paint(octagon(0.5), metal)
+                        paint(octagon(1.8), glass)
+                        var cross = Path()
+                        cross.move(to: CGPoint(x: 6.8, y: 6.8)); cross.addLine(to: CGPoint(x: 13.2, y: 13.2))
+                        cross.move(to: CGPoint(x: 13.2, y: 6.8)); cross.addLine(to: CGPoint(x: 6.8, y: 13.2))
+                        c.stroke(cross, with: .color(.white), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                     case "rectangle.stack":
                         for i in 0...2 {
                             let d = CGFloat(i) * 2.5

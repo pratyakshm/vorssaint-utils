@@ -36,8 +36,8 @@ extension Catalog {
                         ? [Choice(NotchIdleContent.agents.rawValue, FeatureStrings.notchAgents(c.language).restingTitle)] : [])
             }, get: { saved().rawValue }, set: { d.set($0, forKey: DefaultsKey.notchIdleContent) }), changed: syncIsland),
             // A choice the island cannot rest with just now waits for this.
-            Setting("island.idleFix", restBlocker(saved(), editor, c), .button(c.t.open) { openRestBlocker(saved()) },
-                    visible: !NotchSupport.canRest(with: saved())),
+            Setting("island.idleFix", restModule(saved()).title(c.language), .button(c.t.open) { openRestBlocker(saved()) },
+                    warning: editor.hiddenInIsland, visible: !NotchSupport.canRest(with: saved())),
             Setting("island.batteryRed", low.title, .toggle(DefaultsKey.notchLowBatteryTint),
                     help: low.caption, visible: showsBattery()),
             Setting("island.batteryRedLevel", low.threshold, .slider(scale, step: 1, format: percent,
@@ -59,14 +59,11 @@ extension Catalog {
         ]
     }
 
-    private static func restBlocker(_ content: NotchIdleContent, _ editor: NotchEditorStrings, _ c: CatalogContext) -> String {
+    private static func restModule(_ content: NotchIdleContent) -> NotchModule {
         switch content {
-        case .none: return ""
-        case .battery: return AppFeature.monitorPower.enableReason(L10n.shared)
-        case .music: return editor.showPage(NotchModule.music.title(c.language))
-        case .agents:
-            return AppFeature.notchAgents.isAvailable ? editor.showPage(NotchModule.agents.title(c.language))
-                : AppFeature.notchAgents.enableReason(L10n.shared)
+        case .none, .battery: return .system
+        case .music: return .music
+        case .agents: return .agents
         }
     }
 

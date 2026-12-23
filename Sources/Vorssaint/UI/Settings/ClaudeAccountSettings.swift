@@ -40,17 +40,19 @@ struct ClaudeAccountSettings: View {
             SettingLine(title: text.title, note: entry.flatMap {
                 !$0.available ? text.invalidFolder : $0.identity == nil ? text.unknownAccount : nil
             }) {
-                HStack(spacing: DS.Space.small) {
-                    SettingsChoice(title: text.title,
-                                   options: options.map { Choice($0.id, $0.label(defaultName: text.defaultAccount)) },
-                                   chosen: selected, custom: selected, isMenu: true) { selected = $0 }
-                        .help(selected)
-                    Button(text.chooseFolder) { chooseFolder() }.buttonStyle(SettingsQuietStyle())
-                }
+                SettingsChoice(title: text.title,
+                               options: options.map { Choice($0.id, $0.label(defaultName: text.defaultAccount)) },
+                               chosen: selected, custom: selected, isMenu: true) { selected = $0 }
+                    .help(selected)
             }
-            Link(text.signInHelp, destination: URL(string: "https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts")!)
-                .font(DS.Settings.caption)
-                .padding(.bottom, 10)
+            IslandRule()
+            HStack(spacing: DS.Space.medium) {
+                Link(text.signInHelp, destination: URL(string: "https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts")!)
+                    .font(DS.Settings.control)
+                Spacer(minLength: 0)
+                Button(text.chooseFolder) { chooseFolder() }.buttonStyle(SettingsQuietStyle())
+            }
+            .frame(minHeight: DS.Settings.controlHeight)
         }
         .onAppear { refresh() }
         .onChange(of: selected) { _, _ in

@@ -206,17 +206,23 @@ final class Permissions: ObservableObject {
         }
     }
 
-    /// Accessibility and Screen Recording only — free, side-effect-free checks
-    /// suitable for frequent polling.
+    /// One at a time, so an older answer never lands after a newer one.
+    private static let activeChecks = DispatchQueue(label: "vorssaint.permissions.active", qos: .userInitiated)
+
+    /// Accessibility and Screen Recording only, side-effect-free and suitable
+    /// for frequent polling. The system can take 20 ms to answer, so nothing
+    /// on screen waits for it.
     private func refreshActivePermissions() {
-        let ax = AXIsProcessTrusted()
-        let sr = CGPreflightScreenCaptureAccess()
-        DispatchQueue.main.async {
-            if self.accessibility != ax { self.accessibility = ax }
-            if self.screenRecording != sr { self.screenRecording = sr }
-            // A flip can change which cadence applies (e.g. the last grant
-            // landed while the app was in the background).
-            self.scheduleActivePermissionPolling()
+        Self.activeChecks.async {
+            let ax = AXIsProcessTrusted()
+            let sr = CGPreflightScreenCaptureAccess()
+            DispatchQueue.main.async {
+                if self.accessibility != ax { self.accessibility = ax }
+                if self.screenRecording != sr { self.screenRecording = sr }
+                // A flip can change which cadence applies (e.g. the last grant
+                // landed while the app was in the background).
+                self.scheduleActivePermissionPolling()
+            }
         }
     }
 

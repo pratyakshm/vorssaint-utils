@@ -73,7 +73,7 @@ extension Catalog {
             number("island.springDamping", words.damping, DefaultsKey.notchSpringDamping, NotchMotion.springDampingRange, 0.5,
                    NotchMotion.defaultSpringDamping, NotchMotion.sanitizedSpringDamping),
             Setting("island.springTry", FeatureStrings.notch(c.language).open, .button(c.t.open) { NotchService.shared.open() }),
-            Setting("island.springReset", c.s.shortcutReset, .button(c.s.shortcutReset) {
+            Setting("island.springReset", FeatureStrings.notchEditor(c.language).openingAnimation, .button(c.s.shortcutReset) {
                 d.set(NotchMotion.defaultSpringMass, forKey: DefaultsKey.notchSpringMass)
                 d.set(NotchMotion.defaultSpringStiffness, forKey: DefaultsKey.notchSpringStiffness)
                 d.set(NotchMotion.defaultSpringDamping, forKey: DefaultsKey.notchSpringDamping)

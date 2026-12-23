@@ -120,7 +120,7 @@ extension NotchControlItem: PanelOrderItem {
         case .feature(let feature): return feature.enableReason(L10n.shared)
         case .page(let module, let feature):
             if let feature, !feature.isAvailable { return feature.enableReason(L10n.shared) }
-            return editor.showPage(module.title(language))
+            return editor.hiddenInIsland
         case .none: return FeatureStrings.notch(language).disabled
         }
     }

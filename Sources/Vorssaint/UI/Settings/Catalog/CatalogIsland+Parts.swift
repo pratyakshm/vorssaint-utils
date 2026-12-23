@@ -61,7 +61,7 @@ extension Catalog {
             return [
                 Setting("island.controls", title(module, c), .custom { IslandControlRows() }),
                 Setting("island.keepAwake", activities.keepAwakeActivity, .toggle(DefaultsKey.notchKeepAwakeActivity),
-                        section: c.t.more, help: activities.keepAwakeActivityHint, feature: .keepAwake, changed: syncIsland),
+                        help: activities.keepAwakeActivityHint, feature: .keepAwake, changed: syncIsland),
                 Setting("island.shortcuts", t.controlShortcuts, .custom { IslandShortcutRows() }, section: t.controlShortcuts)
             ]
         case .music: return islandMusic(c)
@@ -147,8 +147,10 @@ extension Catalog {
             Setting("island.queue", music.enableQueue, .feature(.notchQueue), changed: syncIsland),
             Setting("island.equalizer", music.liveEqualizer, .feature(.notchLiveEqualizer),
                     enabled: NotchAudioLevelSupport.isSupported, changed: syncIsland),
-            Setting("island.hiddenApps", hidden, .apps(DefaultsKey.notchMediaHiddenApps), section: c.t.more,
-                    changed: { NotchMusicService.shared.refreshMediaExposure() })
+            Setting("island.hiddenAppsPage", hidden, .page([
+                Setting("island.hiddenApps", hidden, .apps(DefaultsKey.notchMediaHiddenApps),
+                        changed: { NotchMusicService.shared.refreshMediaExposure() })
+            ]))
         ]
     }
 
@@ -193,12 +195,13 @@ extension Catalog {
                 if let value = Double($0) { d.set(value, forKey: key) }
             })
         }
+        let claude = FeatureStrings.claudeAccount(c.language).title
+        let codex = FeatureStrings.codexAccounts(c.language).title
         let prices = {
             AgentUsageService.shared.pricesUpdated.map { " " + text.pricesFrom(AgentFormat.day($0, locale: locale)) } ?? ""
         }
         return [
             Setting("island.agents", text.agents, .custom { IslandAgentRows() }),
-            Setting("island.agentCards", text.cardsTitle, .custom { IslandAgentCards() }, section: text.cardsTitle),
             Setting("island.agentLimits", text.limitsAs, .choice(DefaultsKey.notchAgentsLimitDisplay, [
                 Choice(NotchAgentLimitDisplay.remaining.rawValue, text.remaining),
                 Choice(NotchAgentLimitDisplay.used.rawValue, text.used)
@@ -226,13 +229,17 @@ extension Catalog {
                     }, section: text.alerts),
             Setting("island.agentPrices", text.priceUpdates, .toggle(DefaultsKey.notchAgentsPriceUpdates),
                     section: text.alerts, help: text.priceUpdatesHint + prices()),
-            Setting("island.claude", FeatureStrings.claudeAccount(c.language).title, .custom { ClaudeAccountSettings() },
-                    section: AgentProvider.claude.displayName, visible: d.bool(forKey: DefaultsKey.notchAgentsClaude)),
-            Setting("island.claudeLimits", text.claudeLimitsTitle, .custom { IslandClaudeLimits() },
-                    section: AgentProvider.claude.displayName, visible: d.bool(forKey: DefaultsKey.notchAgentsClaude)),
-            Setting("island.codex", FeatureStrings.codexAccounts(c.language).title, .custom { CodexAccountsSettings() },
-                    section: FeatureStrings.codexAccounts(c.language).title,
-                    visible: d.bool(forKey: DefaultsKey.notchAgentsCodex))
+            Setting("island.agentCardsPage", text.cardsTitle, .page([
+                Setting("island.agentCards", text.cardsTitle, .custom { IslandAgentCards() })
+            ]), section: c.t.more),
+            Setting("island.claudePage", claude, .page([
+                Setting("island.claude", claude, .custom { ClaudeAccountSettings() }),
+                Setting("island.claudeLimits", text.claudeLimitsTitle, .custom { IslandClaudeLimits() },
+                        section: text.claudeLimitsTitle)
+            ]), section: c.t.more, visible: d.bool(forKey: DefaultsKey.notchAgentsClaude)),
+            Setting("island.codexPage", codex, .page([
+                Setting("island.codex", codex, .custom { CodexAccountsSettings() })
+            ]), section: c.t.more, visible: d.bool(forKey: DefaultsKey.notchAgentsCodex))
         ]
     }
 

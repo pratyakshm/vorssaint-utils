@@ -55,7 +55,7 @@ struct CommandBarAppShortcutsView: View {
                 .font(DS.Settings.control)
                 .padding(.horizontal, 10)
                 .frame(height: 30)
-                .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
+                .background(DS.Settings.group, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
                 SettingsChoice(title: text.sourceApps, options: [
                     Choice(AppFilter.all.rawValue, text.categoryAll), Choice(AppFilter.pinned.rawValue, text.pinnedTitle),
                     Choice(AppFilter.shortcuts.rawValue, text.appShortcutsFilter)
@@ -260,7 +260,7 @@ private struct CommandBarAppAliasField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(text.aliasPlaceholder, text: $draft)
+        TextField(text.appAliasLabel, text: $draft)
             .textFieldStyle(.plain)
             .focused($focused)
             .accessibilityLabel("\(entry.title): \(text.appAliasLabel)")
