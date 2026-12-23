@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Foundation
+import SwiftUI
 
-/// Monochrome SF Symbols for tools and App settings rows. One size, one weight,
-/// one ink; never wrapped in colored tiles.
 extension Tool {
     var icon: String {
         switch id {
@@ -62,7 +60,7 @@ extension Tool {
         case "cleaningMode": return "sparkles"
 
         // System
-        case "monitor": return "gauge.with.dots.needle.33percent"
+        case "monitor": return "display"
         case "fanControl": return "fan"
         case "island": return "capsule.inset.filled"
 
@@ -87,5 +85,92 @@ extension Tool {
 
         default: return "circle"
         }
+    }
+}
+
+/// Small, uncached vectors. Light falls from the upper left.
+struct SettingsGlyph: View {
+    let name: String
+    let tint: Color
+    var side: CGFloat = DS.Settings.iconSlot
+    @Environment(\.self) private var environment
+
+    var body: some View {
+        let rgb = tint.resolve(in: environment)
+        let light = Color(red: 0.56 + 0.44 * Double(rgb.red), green: 0.56 + 0.44 * Double(rgb.green),
+                          blue: 0.56 + 0.44 * Double(rgb.blue))
+        let shade = Color(red: 0.49 * Double(rgb.red), green: 0.49 * Double(rgb.green),
+                          blue: 0.49 * Double(rgb.blue))
+        Group {
+            switch name {
+            case "doc.on.clipboard", "display", "fan", "magnifyingglass", "rectangle.stack":
+                Canvas { c, size in
+                    c.scaleBy(x: size.width / 20, y: size.height / 20)
+                    func paint(_ path: Path, _ colors: [Color]) {
+                        let box = path.boundingRect
+                        c.fill(path, with: .linearGradient(Gradient(colors: colors),
+                            startPoint: CGPoint(x: box.minX, y: box.minY),
+                            endPoint: CGPoint(x: box.maxX, y: box.maxY)))
+                    }
+                    func plate(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat,
+                               _ r: CGFloat, _ colors: [Color]) {
+                        paint(Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), colors)
+                    }
+                    let metal = [light, tint, shade]
+                    let glass = [shade, tint, light]
+                    switch name {
+                    case "display":
+                        plate(8, 13, 4, 5, 1, glass)
+                        plate(5, 17, 10, 1.6, 0.8, metal)
+                        plate(0, 2, 20, 13.5, 2.5, metal)
+                        plate(1.4, 3.4, 17.2, 10, 1.2, glass)
+                        plate(3, 5, 6, 1, 0.5, [.white.opacity(0.65), .clear])
+                    case "rectangle.stack":
+                        for i in 0...2 {
+                            let d = CGFloat(i) * 2.5
+                            plate(5-d, 1+d, 15, 12.5, 2.5, metal)
+                            plate(6-d, 2+d, 13, 10, 1.5, glass)
+                        }
+                        plate(2, 8, 11, 1.5, 0.75, [.white, light])
+                    case "doc.on.clipboard":
+                        plate(2.5, 2, 15, 17.5, 2.5, metal)
+                        plate(4, 3.5, 12, 14, 1.5, [.white, light])
+                        for y: CGFloat in [8, 11, 14] { plate(6, y, y == 14 ? 5 : 8, 1, 0.5, [shade, tint]) }
+                        plate(6, 0.5, 8, 5, 1.6, [light, shade, tint])
+                        plate(8, 1.5, 4, 1, 0.5, [.white, light])
+                    case "fan":
+                        c.translateBy(x: 10, y: 10)
+                        for _ in 0..<5 {
+                            var blade = Path()
+                            blade.move(to: .zero)
+                            blade.addQuadCurve(to: CGPoint(x: 4, y: -8), control: CGPoint(x: -4, y: -11))
+                            blade.addQuadCurve(to: .zero, control: CGPoint(x: 8, y: -4))
+                            paint(blade, metal)
+                            c.rotate(by: .degrees(72))
+                        }
+                        plate(-3, -3, 6, 6, 3, glass)
+                        plate(-2, -2, 4, 4, 2, [.white, tint])
+                    default:
+                        var handle = Path()
+                        handle.move(to: CGPoint(x: 12, y: 12))
+                        handle.addLine(to: CGPoint(x: 18, y: 18))
+                        paint(handle.strokedPath(.init(lineWidth: 3.5, lineCap: .round)), metal)
+                        plate(0.5, 0.5, 15, 15, 7.5, metal)
+                        plate(2.5, 2.5, 11, 11, 5.5, glass)
+                        plate(4, 4, 4, 2, 1, [.white, light])
+                    }
+                }
+            default:
+                Image(systemName: name)
+                    .symbolVariant(.fill)
+                    .symbolRenderingMode(.palette)
+                    .font(.system(size: side * 0.76, weight: .medium))
+                    .foregroundStyle(
+                        LinearGradient(colors: [light, tint, tint, shade], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        LinearGradient(colors: [tint, shade], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
     }
 }

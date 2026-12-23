@@ -63,7 +63,8 @@ struct LayoutShortcutsPageView: View {
                 Rectangle().fill(DS.Settings.rule).frame(height: 1)
                     .padding(.horizontal, DS.Settings.rowInset)
                 HStack(spacing: DS.Space.medium) {
-                    Text(String(format: t.waitingFormat, FeatureStrings.hub(l10n.language).permissionAccessibility))
+                    Text(String(format: t.waitingFormat,
+                                AppPermission.accessibility.name(FeatureStrings.hub(l10n.language))))
                         .font(DS.Settings.readout)
                         .foregroundStyle(DS.Settings.warn)
                     Spacer(minLength: 0)

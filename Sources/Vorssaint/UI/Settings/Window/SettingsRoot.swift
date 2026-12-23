@@ -167,9 +167,25 @@ struct SettingsRoot: View {
         let recentlyOff = model.recentlyOff
         let fold = model.fold
         let isAll = model.place == .all
+        let states = shown.map { ToolState($0, model: model, recentlyOff: recentlyOff) }
+        let permissions = model.place == .home ? states.compactMap(\.permission) : []
+        let counts = Dictionary(permissions.map { ($0, 1) }, uniquingKeysWith: +)
+        let shared = AppPermission.allCases.filter { counts[$0, default: 0] > 1 }
         return FoldLayout(opened: fold.opened, remaining: fold.remaining) {
+            ForEach(shared, id: \.self) { permission in
+                HStack(spacing: DS.Space.medium) {
+                    Text(String(format: t.waitingFormat, permission.name(model.catalog.context.hub)))
+                        .font(DS.Settings.readout)
+                        .foregroundStyle(DS.Settings.warn)
+                    Spacer(minLength: 0)
+                    Button(t.allow) { permission.ask() }
+                        .buttonStyle(SettingsPillStyle())
+                }
+                .padding(.horizontal, DS.Settings.rowInset)
+                .frame(minHeight: DS.Settings.rowHeight)
+            }
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, tool in
-                let state = ToolState(tool, model: model, recentlyOff: recentlyOff)
+                let state = states[index]
                 let startsGroup = index == 0 || (isAll && shown[index - 1].group != tool.group)
                 let endsGroup = index == shown.count - 1 || (isAll && shown[index + 1].group != tool.group)
                 let position = GroupPosition(isFirst: startsGroup, isLast: endsGroup)
@@ -191,7 +207,8 @@ struct SettingsRoot: View {
                             .allowsHitTesting(tool.id == fold.open)
                             .padding(.vertical, 6)
                     } else {
-                        ToolRow(tool: tool, state: state, style: .plain,
+                        ToolRow(tool: tool, state: state.permission.map(shared.contains) == true ? state.withoutPrompt : state,
+                                style: .plain,
                                 groupPosition: position,
                                 isDimmed: fold.open != nil, isSelected: model.selection == .tool(tool.id), model: model)
                             .equatable()

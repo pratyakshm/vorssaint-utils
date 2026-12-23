@@ -49,6 +49,7 @@ final class Catalog {
     }
 
     private static var current: Catalog?
+    static func releaseCachedCatalog() { current = nil }
 
     init(_ language: AppLanguage) {
         let c = CatalogContext(language)

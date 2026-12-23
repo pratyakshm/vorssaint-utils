@@ -72,6 +72,7 @@ struct Tool: Identifiable {
 
 /// What a row asks for, in orange, with the button that fixes it.
 struct ToolNeed {
+    var permission: AppPermission? = nil
     let text: String
     let button: String
     let action: () -> Void

@@ -6,6 +6,16 @@ import AppKit
 /// Handles side buttons before the hosted SwiftUI controls can consume them.
 class SettingsWindow: NSWindow {
     var router = SettingsRouter.shared
+    var onClosed: (() -> Void)?
+
+    override func close() {
+        super.close()
+        // Let AppKit finish editing and notify the delegate before detaching SwiftUI.
+        onClosed?()
+        onClosed = nil
+        contentViewController = nil
+        contentView = nil
+    }
     // The app supplies capture state without making the window own a global input service.
     var isMouseButtonCaptureActive: () -> Bool = { false }
     /// The Settings content sees keys first, so arrows, Space and typing work

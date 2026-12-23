@@ -44,6 +44,23 @@ enum SettingsTimingProbe {
         }
         func logMemory(_ name: String) { lines.append("memory \(name), MB\t\(number(footprint()))") }
 
+        weak var closedWindow: NSWindow?
+        weak var closedHost: NSViewController?
+        weak var closedModel: SettingsModel?
+        func close(_ window: NSWindow) {
+            closedWindow = window
+            closedHost = window.contentViewController
+            closedModel = SettingsModel.current
+            window.close()
+            SettingsWindowVisibility.shared.set(false)
+        }
+        func checkClose(_ label: String) {
+            for _ in 0..<10 { autoreleasepool { SettingsSnapshotProbe.advance(0.2) } }
+            logMemory(label)
+            if closedWindow != nil { failures.append(label + ": retained window") }
+            if closedHost != nil { failures.append(label + ": retained host") }
+            if closedModel != nil { failures.append(label + ": retained model") }
+        }
         let frame = NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         func open() -> NSWindow {
             let window = SettingsSnapshotProbe.makeWindow(size: size)
@@ -56,55 +73,60 @@ enum SettingsTimingProbe {
 
         SettingsSnapshotProbe.prepareApplication(look: look)
         logMemory("before opening")
-        var window: NSWindow!
-        log("open, cold", measure(openSeconds) { window = open() })
-        logMemory("after opening")
+        autoreleasepool {
+            var window: NSWindow!
+            log("open, cold", measure(openSeconds) { window = open() })
+            logMemory("after opening")
 
-        // The app keeps the window it closed and brings the same one back.
-        window.orderOut(nil)
-        SettingsWindowVisibility.shared.set(false)
-        SettingsSnapshotProbe.advance(1)
-        log("open, warm", measure(openSeconds) {
-            window.orderFrontRegardless()
-            SettingsWindowVisibility.shared.set(true)
-        })
-
-        let pages = destinations()
-        for visit in ["first", "again"] {
-            for page in pages {
-                log("\(name(of: page)), \(visit)", measure(pageSeconds) {
-                    SettingsRouter.shared.request(page)
-                })
-                SettingsSnapshotProbe.advance(restSeconds)
-            }
-        }
-        logMemory("after all pages")
-
-        SettingsRouter.shared.request(FeatureSettingsDestination(.general))
-        SettingsSnapshotProbe.advance(1)
-        for visit in ["first", "again"] {
-            guard let field = searchField(in: window), window.makeFirstResponder(field),
-                  let editor = field.currentEditor() as? NSTextView else {
-                failures.append("no search field takes typing")
-                break
-            }
-            for (index, key) in query.enumerated() {
-                log("search key \(index + 1), \(visit)", measure(keySeconds) {
-                    editor.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0))
-                })
-            }
-            if editor.string != query { failures.append("search field holds \"\(editor.string)\"") }
-            editor.insertText("", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            // Compare hide/show separately from a real close and rebuild.
+            window.orderOut(nil)
+            SettingsWindowVisibility.shared.set(false)
             SettingsSnapshotProbe.advance(1)
-        }
+            log("open, warm", measure(openSeconds) {
+                window.orderFrontRegardless()
+                SettingsWindowVisibility.shared.set(true)
+            })
 
-        // A second window in a warm process: what it costs to build, without
-        // what the process loads once.
-        window.contentViewController = nil
-        window.orderOut(nil)
-        SettingsRouter.shared.request(FeatureSettingsDestination(.general))
-        SettingsSnapshotProbe.advance(1)
-        log("open, rebuilt", measure(openSeconds) { window = open() })
+            let pages = destinations()
+            for visit in ["first", "again"] {
+                for page in pages {
+                    log("\(name(of: page)), \(visit)", measure(pageSeconds) {
+                        SettingsRouter.shared.request(page)
+                    })
+                    SettingsSnapshotProbe.advance(restSeconds)
+                }
+            }
+            logMemory("after all pages")
+
+            SettingsRouter.shared.request(FeatureSettingsDestination(.general))
+            SettingsSnapshotProbe.advance(1)
+            for visit in ["first", "again"] {
+                guard let field = searchField(in: window), window.makeFirstResponder(field),
+                      let editor = field.currentEditor() as? NSTextView else {
+                    failures.append("no search field takes typing")
+                    break
+                }
+                for (index, key) in query.enumerated() {
+                    log("search key \(index + 1), \(visit)", measure(keySeconds) {
+                        editor.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0))
+                    })
+                }
+                if editor.string != query { failures.append("search field holds \"\(editor.string)\"") }
+                editor.insertText("", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+                SettingsSnapshotProbe.advance(1)
+            }
+
+            close(window)
+        }
+        checkClose("after browsing and closing")
+        for cycle in 1...3 {
+            autoreleasepool {
+                var next: NSWindow!
+                log(cycle == 1 ? "open, rebuilt" : "reopen \(cycle)", measure(openSeconds) { next = open() })
+                close(next)
+            }
+            checkClose("after close \(cycle)")
+        }
 
         let report = lines.joined(separator: "\n") + "\n"
         print(report)

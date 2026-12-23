@@ -605,6 +605,19 @@ paddings of 10 (text starts 10 pt in, which `openTextWidth()` derives
 and the open-card backing's edge rests on), 2/5/7-pt stacks, thumbnail
 clips at radius 6, and the empty-state VStack's 10.
 
+### 2026-12-23 21:15 IST — Settings lists and layout shortcuts
+
+Done — SettingsRoot, ToolRow, SettingRow, SettingsControls, CatalogIcons,
+LayoutShortcutsPageView, FeatureHubSettings, GeneralSettings and
+ShortcutRecorderButton use shared Settings colors, type and row geometry.
+Home groups repeated permission prompts. Switches follow labels and actions.
+
+### 2026-12-23 21:22 IST — Dimensional Settings icons
+
+Done — CatalogIcons, ToolRow, SettingRow and FeatureHubSettings share
+SettingsGlyph. Category and permission colors drive two-tone symbols and
+small vector drawings. No stored bitmaps or shadow filters.
+
 ## Remaining
 
 ### Settings detail pages

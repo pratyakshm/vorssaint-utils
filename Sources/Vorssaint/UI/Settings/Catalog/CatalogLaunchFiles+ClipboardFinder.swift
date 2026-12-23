@@ -473,7 +473,7 @@ private struct FinderNewFileExtensionBanner: View {
         }
         .padding(.vertical, DS.Space.xSmall)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            FinderNewFileExtensionState.refresh { SettingsModel.shared.touch() }
+            FinderNewFileExtensionState.refresh { SettingsModel.current?.touch() }
         }
     }
 }

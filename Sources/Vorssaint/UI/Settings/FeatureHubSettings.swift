@@ -1075,11 +1075,8 @@ private struct PermissionPortalRow: View {
     private var plainBody: some View {
         let missingNeeded = status == .missing && !activeFeatures.isEmpty
         return HStack(spacing: DS.Space.medium) {
-            Image(systemName: permission.symbolName)
-                .font(.system(size: 14.5, weight: .medium))
-                .foregroundStyle(status == .missing ? DS.Settings.warn : status == .granted ? DS.Settings.ok : DS.Settings.ink2)
-                .frame(width: DS.Settings.iconSlot, alignment: .center)
-                .accessibilityHidden(true)
+            SettingsGlyph(name: permission.symbolName,
+                          tint: status == .missing ? DS.Settings.warn : status == .granted ? DS.Settings.ok : DS.Settings.ink2)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(permission.name(hub))

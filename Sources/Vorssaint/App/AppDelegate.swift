@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var quittingForBundleChange = false
     private var cancellables = Set<AnyCancellable>()
     private var settingsWindow: NSWindow?
+    private var lastSettingsFrame: NSRect?
     private var settingsKeepsAppRegular = false
     private var feedbackWindow: NSWindow?
     private var onboardingWindow: NSWindow?
@@ -2044,6 +2045,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.collectionBehavior = SettingsWindowSupport.collectionBehavior
             let visible = targetScreen?.visibleFrame ?? NSScreen.pointerVisibleFrame
             window.setContentSize(SettingsWindowLayout.initialSize(availableHeight: visible.height - 40))
+            if let lastSettingsFrame { window.setFrame(lastSettingsFrame, display: false) }
             window.isReleasedWhenClosed = false
             window.isRestorable = false
             window.hidesOnDeactivate = false
@@ -2055,7 +2057,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         settingsWindow?.title = L10n.shared.s.settingsTitle
         SettingsModel.shared.willOpen(wasVisible: settingsWindow?.isVisible == true)
         if let window = settingsWindow {
-            positionSettingsWindow(window, force: createdWindow, on: targetScreen)
+            positionSettingsWindow(window, force: createdWindow && lastSettingsFrame == nil, on: targetScreen)
         }
         // Settings in its own full screen owns the full-screen Space it is on;
         // it is not over another app there.
@@ -2900,11 +2902,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 settingsKeepsAppRegular = false
                 WindowActivationPolicy.release()
             }
-            // Whatever page was showing, its own onDisappear does not always
-            // run before the window finishes closing; stop the poll from
-            // here too rather than let it run until the app quits. The
-            // page's own demand is left alone, so it resumes on its own the
-            // moment the window reopens, on this page or any other.
+            if !window.styleMask.contains(.fullScreen) { lastSettingsFrame = window.frame }
+            settingsWindow = nil
             SecureInputMonitor.shared.setSettingsWindowOpen(false)
             SettingsWindowVisibility.shared.set(false)
             return

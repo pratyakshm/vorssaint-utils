@@ -16,11 +16,7 @@ struct SettingLabel: View {
     var body: some View {
         HStack(spacing: DS.Settings.gap) {
             if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(iconTint)
-                    .frame(width: DS.Settings.iconSlot, alignment: .center)
-                    .accessibilityHidden(true)
+                SettingsGlyph(name: icon, tint: iconTint)
             }
             VStack(alignment: .leading, spacing: 1) {
                 SearchedText(text: title, match: match).font(font).foregroundStyle(DS.Settings.ink)

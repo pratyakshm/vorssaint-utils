@@ -87,8 +87,16 @@ struct ToolState: Equatable {
     let isOn: Bool?
     let counts: Bool
     let readout: String?
-    let needText: String?
-    let needButton: String?
+    private(set) var permission: AppPermission?
+    private(set) var needText: String?
+    private(set) var needButton: String?
+
+    var withoutPrompt: Self {
+        var copy = self
+        copy.needText = nil
+        copy.needButton = nil
+        return copy
+    }
     let unavailableText: String?
     let opensWindow: Bool
 
@@ -110,6 +118,7 @@ struct ToolState: Equatable {
         isOn = tool.main.map(\.isOn)
         counts = tool.isOn
         let need = model.need(of: tool)
+        permission = need?.permission
         needText = need?.text
         needButton = need?.button
         if need != nil {
@@ -220,11 +229,8 @@ struct ToolRow: View, Equatable {
 
     private var leadingLabel: some View {
         HStack(spacing: DS.Settings.gap) {
-            Image(systemName: tool.icon)
-                .font(.system(size: 14.5, weight: .medium))
-                .foregroundStyle(isOff ? DS.Settings.ink2.opacity(0.65) : DS.Settings.tint(for: tool.group))
-                .frame(width: DS.Settings.iconSlot, alignment: .center)
-                .accessibilityHidden(true)
+            SettingsGlyph(name: tool.icon, tint: DS.Settings.tint(for: tool.group))
+                .opacity(isOff ? 0.75 : 1)
 
             VStack(alignment: .leading, spacing: 1) {
                 SearchedText(text: state.title, match: match)
@@ -263,10 +269,7 @@ struct ToolHeader: View {
         HStack(alignment: .top, spacing: DS.Space.medium) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 10) {
-                    Image(systemName: tool.icon)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(DS.Settings.tint(for: tool.group))
-                        .accessibilityHidden(true)
+                    SettingsGlyph(name: tool.icon, tint: DS.Settings.tint(for: tool.group), side: 23)
                     Text(state.title).font(DS.Settings.title).tracking(-0.3).foregroundStyle(DS.Settings.ink)
                         .accessibilityAddTraits(.isHeader)
                 }

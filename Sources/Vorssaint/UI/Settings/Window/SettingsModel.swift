@@ -8,7 +8,13 @@ import SwiftUI
 /// What the Settings window shows, and everything a click or a key does to it.
 /// Views only draw. Main thread only.
 final class SettingsModel: ObservableObject {
-    static let shared = SettingsModel()
+    private(set) static weak var current: SettingsModel?
+    static var shared: SettingsModel {
+        if let current { return current }
+        let model = SettingsModel()
+        current = model
+        return model
+    }
 
     enum Place: Equatable {
         /// Tools that are on, most used first.
@@ -106,6 +112,16 @@ final class SettingsModel: ObservableObject {
 
     func attach(to window: SettingsWindow) {
         self.window = window
+        window.onClosed = { [weak self] in
+            guard let self else { return }
+            self.window = nil
+            self.setVisible(false)
+            self.watching.removeAll()
+            if Self.current === self {
+                Self.current = nil
+                Catalog.releaseCachedCatalog()
+            }
+        }
         window.handleKey = { [weak self] in self?.handle($0) ?? false }
         window.goesBack = { [weak self] in self?.canGoBack ?? false }
         window.back = { [weak self] in self?.back() }
@@ -295,7 +311,7 @@ final class SettingsModel: ObservableObject {
             guard tool.features.contains(where: { $0.permissions.contains(permission) }),
                   users(of: permission).contains(where: tool.features.contains) else { continue }
             let t = catalog.context.t
-            return ToolNeed(text: String(format: t.waitingFormat, permission.name(catalog.context.hub)),
+            return ToolNeed(permission: permission, text: String(format: t.waitingFormat, permission.name(catalog.context.hub)),
                             button: t.allow, action: permission.ask)
         }
         return tool.need()
