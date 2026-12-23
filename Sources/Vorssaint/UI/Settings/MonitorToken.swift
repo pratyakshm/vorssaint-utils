@@ -114,6 +114,29 @@ struct MonitorToken: View {
     }
 }
 
+/// One switch in an item's options.
+struct MonitorTokenOption: View {
+    let symbol: String
+    let title: String
+    var tint: Color? = nil
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: DS.Space.small) {
+            Image(systemName: symbol)
+                .font(DS.Font.panelFloor)
+                .foregroundStyle(tint ?? .secondary)
+                .frame(width: 16)
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Space.small)
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .controlSize(.small)
+        }
+    }
+}
+
 /// Wide enough for a label with its options half, so every label in a group
 /// takes the same column width.
 let monitorTokenColumns = [GridItem(.adaptive(minimum: 196), spacing: DS.Space.small)]
