@@ -19,6 +19,11 @@ import AppKit
 ///   Animation's commit included: the first frame leaves the app
 /// - settled: end of the last pass over 4 ms
 /// - longest: longest single pass; no event is taken while it lasts
+///
+/// Memory lines hold the footprint, then what the heap has in use and what it
+/// keeps from the system. `--cycles <n>` closes and reopens that often (default
+/// 3). `--pause` waits while the window is closed, for `heap` and `vmmap`: it
+/// writes `paused` in the directory and goes on once that file is gone.
 enum SettingsTimingProbe {
     private struct Timing {
         var frame = 0.0
@@ -42,7 +47,15 @@ enum SettingsTimingProbe {
         func log(_ name: String, _ timing: Timing) {
             lines.append(([name] + [timing.frame, timing.settled, timing.longest].map(number)).joined(separator: "\t"))
         }
-        func logMemory(_ name: String) { lines.append("memory \(name), MB\t\(number(footprint()))") }
+        func logMemory(_ name: String) { lines.append("memory \(name), MB\t\(number(footprint()))\t\(heap())") }
+        func pause(_ label: String) {
+            guard CommandLine.arguments.contains("--pause") else { return }
+            let file = directory.appendingPathComponent("paused")
+            try? label.write(to: file, atomically: false, encoding: .utf8)
+            while FileManager.default.fileExists(atPath: file.path) { SettingsSnapshotProbe.advance(0.2) }
+        }
+        let cycles = CommandLine.arguments.firstIndex(of: "--cycles")
+            .flatMap { CommandLine.arguments.dropFirst($0 + 1).first }.flatMap(Int.init) ?? 3
 
         weak var closedWindow: NSWindow?
         weak var closedHost: NSViewController?
@@ -151,7 +164,8 @@ enum SettingsTimingProbe {
             close(window)
         }
         checkClose("after browsing and closing")
-        for cycle in 1...3 {
+        pause("browsed")
+        for cycle in 1...max(1, cycles) {
             autoreleasepool {
                 // One of the openings finds tabs left open.
                 SettingsSnapshotProbe.override([DefaultsKey.settingsTabs: cycle == 2 ? leftOpen ?? Data() : ""])
@@ -163,6 +177,7 @@ enum SettingsTimingProbe {
             }
             checkClose("after close \(cycle)")
         }
+        pause("cycled")
 
         let report = lines.joined(separator: "\n") + "\n"
         print(report)
@@ -362,6 +377,12 @@ enum SettingsTimingProbe {
             }
         }
         return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
+    private static func heap() -> String {
+        var total = malloc_statistics_t()
+        malloc_zone_statistics(nil, &total)
+        return [total.size_in_use, total.size_allocated].map { number(Double($0) / 1_048_576) }.joined(separator: "\t")
     }
 
     /// Runs `action`, then the main run loop for `seconds`, and notes every
