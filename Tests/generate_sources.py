@@ -1481,6 +1481,8 @@ def main():
               .replace("private static func", "static func", 1)
           + "}\nextension SettingsFeatureTests.SearchModel {\n"
           + declaration(settings_model_file, "    enum Item: Equatable {")
+          + next(line for line in (ROOT / settings_model_file).read_text().splitlines(keepends=True)
+                 if line.startswith("    func core(of tool:"))
           + declaration(settings_model_file, "    private func search(_ query: String) -> [Item] {")
               .replace("    private func search(", "    func search(", 1)
           + "}\n")

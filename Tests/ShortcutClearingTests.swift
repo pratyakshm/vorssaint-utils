@@ -110,6 +110,7 @@ enum ShortcutClearingTests {
         var isBordered = true
         var title = ""
         var bounds: CGRect = .zero
+        let effectiveAppearance = NSAppearance(named: .aqua)!
         var needsDisplay = false
         var acceptsFirstResponder: Bool { false }
         var intrinsicContentSize: NSSize { .zero }

@@ -6,8 +6,6 @@ import Foundation
 /// Verifies Catalog ID uniqueness, localized search visibility, reachable
 /// addresses, required permission surfaces, and Command Bar alias projection.
 enum SettingsSearchCoverageTests {
-    static let components = ["Tool", "Setting"]
-
     static func run(_ suite: TestSuite) {
         let catalogDir = "Sources/Vorssaint/UI/Settings/Catalog"
         let catalogFiles = (try? FileManager.default.contentsOfDirectory(atPath: catalogDir))?
@@ -103,9 +101,14 @@ enum SettingsSearchCoverageTests {
             let captureStrings = FeatureStrings.captureCatalog(language)
             let windowsStrings = FeatureStrings.windowsInput(language)
             let islandStrings = IslandStrings(language)
-            for label in [catalogStrings.appSettings, appStrings.readings, launchStrings.results,
-                          captureStrings.videoAndGIF, windowsStrings.mouseButtonsTitle, islandStrings.changes] {
-                suite.expect(!label.isEmpty && SettingsSearchSupport.matches(query: label, title: label),
+            let labels = [catalogStrings.appSettings, appStrings.readings, launchStrings.results,
+                          captureStrings.videoAndGIF, windowsStrings.mouseButtonsTitle, islandStrings.changes]
+            let tools = labels.enumerated().map { index, title in
+                Tool("localized.\(index)", .windows, title, "", features: [.switcher])
+            }
+            let model = SettingsFeatureTests.SearchModel(catalog: Catalog(language: language, tools: tools))
+            for (index, label) in labels.enumerated() {
+                suite.expect(!label.isEmpty && model.search(label).contains(.tool(tools[index].id)),
                              "\(language.rawValue): Catalog string \"\(label)\" is non-empty and searchable")
             }
         }

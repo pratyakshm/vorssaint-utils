@@ -41,10 +41,6 @@ enum SettingsFeatureTests {
         var tools: [Tool] { catalog.tools }
 
         init(catalog: Catalog) { self.catalog = catalog }
-
-        func core(of tool: Tool) -> [Setting] {
-            tool.settings.filter { $0.tier == .core && tool.shows($0) }
-        }
     }
 
     /// Builds a localized Catalog fixture mirroring production tool/setting
@@ -97,7 +93,7 @@ enum SettingsFeatureTests {
                  settings: [
                     Setting("dockClick.spacesOrder", s.spacesOrderName, .feature(.spacesOrder), tier: .core),
                  ]),
-            Tool("scrolling", .input, FeatureStrings.windowsInput(language).scrollingTitle,
+            Tool("scrolling", .input, s.scrollSection,
                  AppFeature.scrollInverter.hubDescription(hub),
                  features: [.scrollInverter, .scrollHorizontal, .smoothScroll, .linearScroll, .scrollSpeed],
                  settings: [
