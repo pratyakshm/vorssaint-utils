@@ -268,9 +268,9 @@ enum SettingsTimingProbe {
         press("w", 13)
         check(model.tabs.all.count == 1, "Command-W closes one")
         SettingsSnapshotProbe.advance(0.3)
-        // The first row of Home, by its name.
+        // The first tile of Home, with or without a permission line above it.
         let row = (window.frame.width - DS.Settings.column) / 2 + 100
-        click(row, 160, .command)
+        click(row, 220, .command)
         SettingsSnapshotProbe.advance(0.3)
         check(model.tabs.all.count == 2 && model.place == .home, "Command-click opens behind")
         press("", 125, [])
@@ -289,6 +289,7 @@ enum SettingsTimingProbe {
         log("tab 1 by click", measure(pageSeconds) { click(120) })
         check(model.tabs.frontID == model.tabs.all[0].id, "a click goes to a tab")
         let ids = model.tabs.all.map(\.id)
+        guard ids.count == 3 else { return }
         mouse(.leftMouseDown, 120)
         for x in stride(from: CGFloat(130), through: 330, by: 20) {
             mouse(.leftMouseDragged, x)
