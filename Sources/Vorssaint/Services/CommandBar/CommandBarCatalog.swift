@@ -277,44 +277,64 @@ enum CommandBarCatalog {
         let neverUsed = Set(AppFeature.neverSwitchedOn(
             isAvailable: \.isAvailable, boolFor: defaults.bool(forKey:), isSaved: { saved[$0] != nil }))
 
-        return AppFeature.allCases.compactMap { feature in
-            guard feature.isOffered, !neverUsed.contains(feature) else { return nil }
-            let isOn = feature.isOn
+        func entry(_ feature: AppFeature, id: String, name: String, isOn: Bool,
+                   flip: @escaping () -> Void) -> CommandBarEntry {
+            CommandBarEntry(
+                id: id, title: String(format: isOn ? bar.turnOffFormat : bar.turnOnFormat, name),
+                subtitle: groupTitle(feature.group, hub: hub), keywords: name,
+                icon: .symbol(feature.symbolName), isActive: isOn,
+                trouble: feature.permissions.contains(.accessibility) && !Permissions.shared.accessibility
+                    ? .needsPermission : nil,
+                run: { _ in
+                    flip()
+                    QuickToolHUD.show(icon: feature.symbolName, message: name)
+                })
+        }
+        /// One switch of a feature that has several, as Settings shows them.
+        func modeEntry(_ feature: AppFeature, key: String, name: String, id: String) -> CommandBarEntry {
+            let isOn = { feature.isAvailable && defaults.bool(forKey: key) }
+            return entry(feature, id: id, name: name, isOn: isOn()) {
+                let on = !isOn()
+                if on, !feature.isAvailable {
+                    FeatureRuntime.shared.setAvailable([feature], true, enablingFirstInstalls: false)
+                }
+                defaults.set(on, forKey: key)
+                FeatureRuntime.shared.syncSwitch(feature)
+                if on, !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
+            }
+        }
+
+        return AppFeature.allCases.flatMap { feature -> [CommandBarEntry] in
+            guard feature.isOffered, !neverUsed.contains(feature) else { return [] }
             let priorChoice = feature.wasSwitchedOn(saved: saved)
             let hasLegacyToggle = feature.enabledKeys.count == 1
                 || feature == .scrollInverter || feature == .mouseButtonShortcuts
             let hasSavedMode = feature.enabledKeys.contains { saved[$0] != nil }
             guard (feature.isAvailable && hasLegacyToggle && hasSavedMode)
-                || (priorChoice && (hasLegacyToggle || saved[feature.availabilityKey] != nil)) else { return nil }
+                || (priorChoice && (hasLegacyToggle || saved[feature.availabilityKey] != nil)) else { return [] }
 
-            let name = feature.hubTitle(s, hub: hub, language: language)
-            let id: String
-            let oldKeys: [String]
-            var keywords = name
-            switch feature {
-            case .scrollInverter:
-                id = "toggle.scrollInverter.vertical"
-                oldKeys = ["toggle.scrollInverter.horizontal"]
-                keywords += " " + s.invertVerticalScroll + " " + s.invertHorizontalScroll
-            case .mouseButtonShortcuts:
-                id = "toggle.mouseButtonShortcuts"
-                oldKeys = ["toggle.mouseButtonShortcuts.spacesGesture"]
-                keywords += " " + FeatureStrings.mouseButtons(language).spacesEnableLabel
-            default:
-                id = "toggle.\(feature.rawValue)"
-                oldKeys = []
+            if feature == .scrollInverter {
+                return [
+                    modeEntry(feature, key: DefaultsKey.scrollInverterEnabled,
+                              name: s.invertVerticalScroll, id: "toggle.scrollInverter.vertical"),
+                    modeEntry(feature, key: DefaultsKey.scrollInverterHorizontalEnabled,
+                              name: s.invertHorizontalScroll, id: "toggle.scrollInverter.horizontal"),
+                ]
             }
-            return CommandBarEntry(
-                id: id, title: String(format: isOn ? bar.turnOffFormat : bar.turnOnFormat, name),
-                subtitle: groupTitle(feature.group, hub: hub), keywords: keywords,
-                icon: .symbol(feature.symbolName), isActive: isOn,
-                trouble: feature.permissions.contains(.accessibility) && !Permissions.shared.accessibility
-                    ? .needsPermission : nil,
-                alternateKeys: oldKeys,
-                run: { _ in
-                    feature.turn(on: !feature.isOn)
-                    QuickToolHUD.show(icon: feature.symbolName, message: name)
-                })
+            if feature == .mouseButtonShortcuts {
+                return [
+                    modeEntry(feature, key: DefaultsKey.mouseButtonShortcutsEnabled,
+                              name: feature.hubTitle(s, hub: hub, language: language),
+                              id: "toggle.mouseButtonShortcuts"),
+                    modeEntry(feature, key: DefaultsKey.mouseSpacesGestureEnabled,
+                              name: FeatureStrings.mouseButtons(language).spacesEnableLabel,
+                              id: "toggle.mouseButtonShortcuts.spacesGesture"),
+                ]
+            }
+            return [entry(feature, id: "toggle.\(feature.rawValue)",
+                          name: feature.hubTitle(s, hub: hub, language: language), isOn: feature.isOn) {
+                feature.turn(on: !feature.isOn)
+            }]
         }
     }
 
