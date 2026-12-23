@@ -55,7 +55,10 @@ final class HotkeyManager: ObservableObject {
                 guard hotKeyID.signature == 0x5655_544C, hotKeyID.id == 1
                 else { return OSStatus(eventNotHandledErr) }
                 let manager = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
-                DispatchQueue.main.async { manager.onActivate?() }
+                DispatchQueue.main.async {
+                    manager.onActivate?()
+                    ToolUsage.record(.keepAwake)
+                }
                 return noErr
             }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
         }

@@ -363,6 +363,8 @@ final class WindowLayoutService: ObservableObject {
     private func finish(_ result: WindowLayoutResult) -> WindowLayoutResult {
         resultGeneration += 1
         lastResult = result
+        // Shortcuts, menus, gestures and edge snaps all end here.
+        if case .success = result { ToolUsage.record(.windowLayout) }
         return result
     }
 

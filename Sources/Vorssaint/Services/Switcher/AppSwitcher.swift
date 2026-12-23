@@ -2235,6 +2235,9 @@ final class AppSwitcher: ObservableObject {
                                      sourceWindowID: source?.isFullscreen == true || awaitsSourceDiscovery ? nil : source?.windowID,
                                      sourceWindowOwnerPID: source?.windowOwnerPID,
                                      windowServerSnapshot: windowServerSnapshot)
+            // A release commits while the event tap waits for its answer, so
+            // counting waits for a later turn of the main queue.
+            DispatchQueue.main.async { ToolUsage.record(.switcher) }
         }
         guard let quickCommit else { return }
         let next = routeLock.withLock { () -> SwitcherPendingSessionStart? in

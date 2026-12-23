@@ -816,7 +816,6 @@ final class RadialMenuService: ObservableObject {
 
     private func run(_ action: WindowLayoutAction) {
         guard AppFeature.windowLayout.isAvailable, ensureAccessibilityPermission() else { return }
-        ToolUsage.record(.windowLayout)
         // Let the non-activating wheel disappear before resolving the window
         // that was active behind it, matching the delay used by visual tools.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
