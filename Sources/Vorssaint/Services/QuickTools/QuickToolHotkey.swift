@@ -88,7 +88,11 @@ final class QuickToolHotkey {
             guard id.signature == 0x5655_5154,
                   let instance = QuickToolHotkey.instances[id.id]
             else { return OSStatus(eventNotHandledErr) }
-            DispatchQueue.main.async { instance.onPress?() }
+            let shortcutKey = instance.claimedKey
+            DispatchQueue.main.async {
+                instance.onPress?()
+                ToolUsage.record(ToolUsage.feature(shortcutKey: shortcutKey))
+            }
             return noErr
         }, 1, &spec, nil, &sharedHandler)
     }

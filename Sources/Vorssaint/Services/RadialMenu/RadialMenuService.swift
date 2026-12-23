@@ -720,6 +720,7 @@ final class RadialMenuService: ObservableObject {
     // MARK: - Actions
 
     private func run(_ item: RadialMenuItem) {
+        ToolUsage.record(.radialMenu)
         switch item.kind {
         case .app:
             let url = URL(fileURLWithPath: (item.payload as NSString).expandingTildeInPath)
@@ -763,6 +764,7 @@ final class RadialMenuService: ObservableObject {
 
     private func run(_ tool: RadialMenuTool) {
         guard tool.isRunnable() else { return }
+        ToolUsage.record(tool.feature)
         // The same beat the quick panel gives screen-touching tools, so the
         // wheel is really gone before anything captures or presents.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -795,6 +797,7 @@ final class RadialMenuService: ObservableObject {
 
     private func run(_ action: RadialMenuQuickToggle) {
         guard action.feature.isAvailable else { return }
+        ToolUsage.record(action.feature)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             let toggles = QuickTogglesService.shared
             switch action {
@@ -813,6 +816,7 @@ final class RadialMenuService: ObservableObject {
 
     private func run(_ action: WindowLayoutAction) {
         guard AppFeature.windowLayout.isAvailable, ensureAccessibilityPermission() else { return }
+        ToolUsage.record(.windowLayout)
         // Let the non-activating wheel disappear before resolving the window
         // that was active behind it, matching the delay used by visual tools.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {

@@ -3424,6 +3424,7 @@ final class CommandBarService: ObservableObject {
             UserDefaults.standard.set(CommandBarUsage.encode(next), forKey: DefaultsKey.commandBarUsage)
             usageCache = next
         }
+        ToolUsage.record(ToolUsage.feature(commandBarRow: entry.id))
         if entry.countsUsage, isVisible, !learningQuery.isEmpty {
             let prepared = CommandBarQueryHabits.prepare(
                 learningQuery, key: habitKey, cache: &preparedHabitQuery)

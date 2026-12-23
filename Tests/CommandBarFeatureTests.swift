@@ -2200,7 +2200,9 @@ enum CommandBarFeatureTests {
                "the command bar page follows its hub switch")
         suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarUsage)
                 && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarQueryHabits)
-                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarQueryHabitKey),
+                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarQueryHabitKey)
+                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.toolUsage)
+                && SettingsBackupSupport.machineStateKeys.contains(DefaultsKey.toolUsage),
                "what the person runs most never travels in a backup")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarShortcutEnabled)
                 && SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarShortcut)
@@ -3063,6 +3065,33 @@ enum CommandBarFeatureTests {
         suite.expect(categoryOrder == [
             "emoji.heart", "emoji.fire", "emoji.wave", "emoji.grin", "emoji.star",
         ], "empty categories lead with frequent and recent choices, then keep catalog order")
+        // MARK: Settings tool order
+
+        let toolUses = ["screenshot": CommandBarUse(count: 2, lastUsed: 10),
+                        "clipboardHistory": CommandBarUse(count: 2, lastUsed: 5),
+                        "pastePlain": CommandBarUse(count: 2, lastUsed: 6),
+                        "shelf": CommandBarUse(count: 3, lastUsed: 1)]
+        let toolOrder = ToolUsage.order([(id: "dock", features: [.dockClick]),
+                                         (id: "screenshot", features: [.screenshot]),
+                                         (id: "clipboard", features: [.clipboardHistory, .pastePlain]),
+                                         (id: "mixer", features: [.mixer]),
+                                         (id: "shelf", features: [.shelf])], usage: toolUses)
+        suite.expect(toolOrder == ["clipboard", "shelf", "screenshot", "dock", "mixer"],
+                     "a tool adds up its features once each, and unused tools keep their order")
+        suite.expect(ToolUsage.feature(shortcutKey: DefaultsKey.screenOCRShortcut) == .screenOCR
+                     && ToolUsage.feature(shortcutKey: "radialMenuProfiles.x") == nil
+                     && ToolUsage.feature(shortcutKey: nil) == nil,
+                     "a stored shortcut names the feature it runs")
+        let rowFeatures: [String: AppFeature] = [
+            "action.screenshot": .screenshot, "action.clipboardWindow": .clipboardHistory,
+            "action.layout.leftHalf": .windowLayout, "action.soundOutput.a.b": .soundOutputSwitcher,
+            "toggle.scrollInverter.vertical": .scrollInverter, "uninstall.browse": .uninstaller]
+        suite.expect(rowFeatures.allSatisfy { ToolUsage.feature(commandBarRow: $0.key) == $0.value },
+                     "Command Bar rows name the feature they run")
+        suite.expect(["app.com.apple.Safari", "action.openSettings", "settings.mouse", "answer.time", ""]
+                         .allSatisfy { ToolUsage.feature(commandBarRow: $0) == nil },
+                     "rows that run no tool of ours count for none")
+
         suite.expect(CommandBarUsage.categoryIDs(usage: [:],
                                            available: ["emoji.grin", "emoji.fire", "emoji.wave"])
                 == ["emoji.grin", "emoji.fire", "emoji.wave"],
