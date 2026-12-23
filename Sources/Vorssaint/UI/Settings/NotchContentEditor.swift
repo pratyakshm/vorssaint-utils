@@ -270,6 +270,7 @@ private struct NotchScratchpadStill: View {
 struct NotchSectionListRow: View {
     let module: NotchModule
     @Binding var included: Bool
+    var showsSwitch = true
     let available: Bool
     let selected: Bool
     @Binding var order: [NotchModule]
@@ -284,10 +285,12 @@ struct NotchSectionListRow: View {
         PanelReorderableItem(item: module, order: $order, dragging: $dragging) {
             HStack(spacing: DS.Space.small) {
                 // A section whose feature is off cannot show, whatever was chosen.
-                Toggle(title, isOn: available ? $included : .constant(false))
-                    .labelsHidden()
-                    .toggleStyle(.checkbox)
-                    .disabled(!available)
+                if showsSwitch {
+                    Toggle(title, isOn: available ? $included : .constant(false))
+                        .labelsHidden()
+                        .toggleStyle(.checkbox)
+                        .disabled(!available)
+                }
                 Button(action: select) {
                     HStack(spacing: DS.Space.small) {
                         NotchSectionTile(module: module, shown: included && available, side: 22)

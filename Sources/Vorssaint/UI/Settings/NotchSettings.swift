@@ -155,7 +155,134 @@ struct NotchSettings: View {
         return (stored + NotchModule.allCases).filter { seen.insert($0).inserted }
     }
 
+    enum Hosted {
+        case layout, sections, resting, reopening, frost, options(NotchModule)
+    }
+
+    private var hosted: Hosted?
+
+    init(_ hosted: Hosted? = nil) {
+        self.hosted = hosted
+    }
+
     var body: some View {
+        if let hosted {
+            VStack(alignment: .leading, spacing: DS.Space.large) {
+                switch hosted {
+                case .layout:
+                    canvas
+                    SettingsCard(title: text.size) { dimensions }
+                case .sections:
+                    HStack(alignment: .top, spacing: DS.Space.large) {
+                        sectionList.frame(width: 210, height: 460)
+                        preview(width: 280, limit: 300)
+                    }
+                case .resting: restingEditor
+                case .reopening: reopeningEditor
+                case .frost: glassSliders
+                case .options(let module): moduleOptions(module)
+                }
+            }
+            .onChange(of: configuration) { _, _ in sync() }
+            .onChange(of: accessData) { _, _ in NotchService.shared.syncWithPreferences() }
+            .onChange(of: browserCovers) { _, _ in NotchMusicService.shared.syncBrowserCovers() }
+        } else {
+            legacyPage
+        }
+    }
+
+    @ViewBuilder private var canvas: some View {
+        NotchLayoutEditor(configuration: access, size: $size, width: $customWidth, height: $customHeight) {
+            if hosted != nil {
+                router.request(FeatureSettingsDestination(notch: .module(.controls)))
+            } else {
+                selectedModule = .controls; tab = .content
+            }
+        }
+    }
+
+    @ViewBuilder private var dimensions: some View {
+        HStack(spacing: DS.Space.rowIconGap) {
+            choice(text.compact, symbol: "rectangle.compress.vertical", selected: size == NotchSize.compact.rawValue) { size = NotchSize.compact.rawValue }
+            choice(text.spacious, symbol: "rectangle.expand.vertical", selected: size == NotchSize.spacious.rawValue) { size = NotchSize.spacious.rawValue }
+            choice(text.custom, symbol: "arrow.up.left.and.arrow.down.right", selected: size == NotchSize.custom.rawValue) { size = NotchSize.custom.rawValue }
+        }
+        if size == NotchSize.custom.rawValue {
+            // One grid starts both sliders at the same edge in every language.
+            Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
+                dimensionSlider(text.width, value: $customWidth, range: NotchSize.widthRange, fallback: NotchSize.defaultWidth)
+                dimensionSlider(text.maximumHeight, value: $customHeight, range: NotchSize.heightRange, fallback: NotchSize.defaultHeight)
+            }
+        }
+    }
+
+    @ViewBuilder private var restingEditor: some View {
+        SettingsCard(title: editor.resting) {
+            HStack(alignment: .top, spacing: DS.Space.rowIconGap) {
+                // With the companion on, the island rests with it when it
+                // has nothing else to show, so that choice is the companion,
+                // unless it hides in the island when idle.
+                idleChoice(.none, title: restsWithMascot ? FeatureStrings.notchMascot(l10n.language).title : text.idleNone,
+                           symbol: "minus")
+                if PowerSampler.hasInternalBattery {
+                    idleChoice(.battery, title: text.battery, symbol: "battery.75percent",
+                               reason: AppFeature.monitorPower.enableReason(l10n)) { AppFeature.monitorPower.showInFeatures() }
+                }
+                idleChoice(.music, title: text.music, symbol: "music.note",
+                           reason: pageReason(.music, feature: nil), fix: pageAction(.music, feature: nil))
+                // Offered once the section is on, and kept while it is the
+                // saved choice, waiting like the others.
+                if NotchSupport.canRest(with: .agents) || idle == NotchIdleContent.agents.rawValue {
+                    idleChoice(.agents, title: FeatureStrings.notchAgents(l10n.language).restingTitle, symbol: "sparkles",
+                               reason: pageReason(.agents, feature: .notchAgents), fix: pageAction(.agents, feature: .notchAgents))
+                }
+            }
+            if restingChoice == .battery { lowBatteryControls }
+            switchRow("menubar.rectangle", text.coverMenus, caption: text.coverMenusHint, isOn: $coversMenus)
+        }
+    }
+
+    @ViewBuilder private var reopeningEditor: some View {
+        SettingsRow(symbol: "arrow.uturn.backward", title: editor.reopening) {
+            Picker(editor.reopening, selection: Binding(get: {
+                guard returnHome else { return "" }
+                return NotchModule(rawValue: homeModule) != nil
+                    || NotchReopeningDestination(rawValue: homeModule) != nil
+                    ? homeModule : NotchModule.controls.rawValue
+            }, set: { value in
+                returnHome = !value.isEmpty
+                if returnHome { homeModule = value }
+            })) {
+                Text(editor.lastPage).tag("")
+                Text(text.panel).tag(NotchReopeningDestination.appPanel.rawValue)
+                Text(text.sectionsTitle).tag(NotchReopeningDestination.explore.rawValue)
+                ForEach(NotchSupport.modules()) { module in
+                    Text(module.title(l10n.language)).tag(module.rawValue)
+                }
+                if let saved = NotchModule(rawValue: homeModule), !NotchSupport.modules().contains(saved) {
+                    Text(saved.title(l10n.language)).tag(homeModule).disabled(true)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+        }
+    }
+
+    @ViewBuilder private var glassSliders: some View {
+        if restingGlass {
+            // Transparency reads as the opposite of the stored tint.
+            restingGlassSlider(text.restingGlassTransparency,
+                               value: Binding(
+                                   get: { 1 - NotchRestingGlass.level(restingGlassTint, fallback: NotchRestingGlass.defaultTint) },
+                                   set: { restingGlassTint = 1 - NotchRestingGlass.level($0, fallback: 1 - NotchRestingGlass.defaultTint) }))
+            restingGlassSlider(text.restingGlassFrost,
+                               value: Binding(
+                                   get: { NotchRestingGlass.level(restingGlassFrost, fallback: NotchRestingGlass.defaultFrost) },
+                                   set: { restingGlassFrost = NotchRestingGlass.level($0, fallback: NotchRestingGlass.defaultFrost) }))
+        }
+    }
+
+    private var legacyPage: some View {
         VStack(alignment: .leading, spacing: DS.Space.xLarge) {
             HStack(alignment: .center) {
                 Text(text.title).font(.title2.bold())
@@ -232,22 +359,9 @@ struct NotchSettings: View {
 
     private var layoutPage: some View {
         VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-            NotchLayoutEditor(configuration: access, size: $size, width: $customWidth, height: $customHeight) {
-                selectedModule = .controls; tab = .content
-            }
+            canvas
             SettingsCard(title: text.size) {
-                HStack(spacing: DS.Space.rowIconGap) {
-                    choice(text.compact, symbol: "rectangle.compress.vertical", selected: size == NotchSize.compact.rawValue) { size = NotchSize.compact.rawValue }
-                    choice(text.spacious, symbol: "rectangle.expand.vertical", selected: size == NotchSize.spacious.rawValue) { size = NotchSize.spacious.rawValue }
-                    choice(text.custom, symbol: "arrow.up.left.and.arrow.down.right", selected: size == NotchSize.custom.rawValue) { size = NotchSize.custom.rawValue }
-                }
-                if size == NotchSize.custom.rawValue {
-                    // One grid starts both sliders at the same edge in every language.
-                    Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
-                        dimensionSlider(text.width, value: $customWidth, range: NotchSize.widthRange, fallback: NotchSize.defaultWidth)
-                        dimensionSlider(text.maximumHeight, value: $customHeight, range: NotchSize.heightRange, fallback: NotchSize.defaultHeight)
-                    }
-                }
+                dimensions
                 // Liquid Glass takes the open island's background when it is
                 // on and is already see-through, so the switch reads on and
                 // changes nothing then.
@@ -257,17 +371,7 @@ struct NotchSettings: View {
                     .disabled(liquidGlassIsOn)
                 switchRow("square.on.square.intersection.dashed", text.restingGlass,
                           caption: text.restingGlassHint, isOn: $restingGlass)
-                if restingGlass {
-                    // Transparency reads as the opposite of the stored tint.
-                    restingGlassSlider(text.restingGlassTransparency,
-                                       value: Binding(
-                                           get: { 1 - NotchRestingGlass.level(restingGlassTint, fallback: NotchRestingGlass.defaultTint) },
-                                           set: { restingGlassTint = 1 - NotchRestingGlass.level($0, fallback: 1 - NotchRestingGlass.defaultTint) }))
-                    restingGlassSlider(text.restingGlassFrost,
-                                       value: Binding(
-                                           get: { NotchRestingGlass.level(restingGlassFrost, fallback: NotchRestingGlass.defaultFrost) },
-                                           set: { restingGlassFrost = NotchRestingGlass.level($0, fallback: NotchRestingGlass.defaultFrost) }))
-                }
+                glassSliders
             }
             // Only a display without a camera can float the island.
             if NotchSupport.hasDisplayWithoutNotch {
@@ -380,7 +484,8 @@ struct NotchSettings: View {
                 ScrollView {
                     VStack(spacing: DS.Space.micro) {
                         ForEach(orderedModules) { module in
-                            NotchSectionListRow(module: module, included: moduleBinding(module), available: module.isAvailable(),
+                            NotchSectionListRow(module: module, included: moduleBinding(module),
+                                                showsSwitch: hosted == nil, available: module.isAvailable(),
                                                 selected: selectedModule == module,
                                                 order: Binding(get: { orderedModules },
                                                                set: { order = $0.map(\.rawValue).joined(separator: ",") }),
@@ -457,17 +562,19 @@ struct NotchSettings: View {
                 guard let choices = await NotchPreferredPlayer.loadInstalled(), !Task.isCancelled else { return }
                 preferredPlayers = choices
             }
-            SettingsFeatureSwitchRow(symbol: "text.quote", title: music.enableLyrics, isOn: $lyricsEnabled, feature: .notchLyrics)
-            if lyricsEnabled, AppFeature.notchLyrics.isAvailable {
-                switchRow("globe", music.online, caption: music.onlineHint, isOn: $lyricsOnline)
-                    .padding(.leading, settingsRowTextInset)
+            if hosted == nil {
+                SettingsFeatureSwitchRow(symbol: "text.quote", title: music.enableLyrics, isOn: $lyricsEnabled, feature: .notchLyrics)
+                if lyricsEnabled, AppFeature.notchLyrics.isAvailable {
+                    switchRow("globe", music.online, caption: music.onlineHint, isOn: $lyricsOnline)
+                        .padding(.leading, settingsRowTextInset)
+                }
+                switchRow("photo", music.browserCovers, caption: music.browserCoversHint, isOn: $browserCovers)
+                SettingsFeatureSwitchRow(symbol: "list.bullet", title: music.enableQueue, caption: music.queueDescription,
+                                         isOn: $queueEnabled, feature: .notchQueue)
+                SettingsFeatureSwitchRow(symbol: "waveform", title: music.liveEqualizer,
+                                         caption: NotchAudioLevelSupport.isSupported ? music.liveEqualizerHint : music.liveEqualizerUnavailable,
+                                         isOn: $liveEqualizer, feature: .notchLiveEqualizer, enabled: NotchAudioLevelSupport.isSupported)
             }
-            switchRow("photo", music.browserCovers, caption: music.browserCoversHint, isOn: $browserCovers)
-            SettingsFeatureSwitchRow(symbol: "list.bullet", title: music.enableQueue, caption: music.queueDescription,
-                                     isOn: $queueEnabled, feature: .notchQueue)
-            SettingsFeatureSwitchRow(symbol: "waveform", title: music.liveEqualizer,
-                                     caption: NotchAudioLevelSupport.isSupported ? music.liveEqualizerHint : music.liveEqualizerUnavailable,
-                                     isOn: $liveEqualizer, feature: .notchLiveEqualizer, enabled: NotchAudioLevelSupport.isSupported)
         case .notifications:
             let notifications = FeatureStrings.notchNotifications(l10n.language)
             switchRow("bell.slash", notifications.hideSystemBanner, caption: notifications.hideSystemBannerHint,
@@ -519,10 +626,10 @@ struct NotchSettings: View {
                 Button(l10n.s.permissionOpenSettings, action: permissions.openCameraSettings)
             }
         case .files:
-            destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable)
+            if hosted == nil { destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable) }
             if shelfWindow { switchRow("hand.draw", text.dragReveal, isOn: $dragReveal) }
         case .clipboard:
-            destination(FeatureStrings.clipboard(l10n.language).title, symbol: "doc.on.clipboard", value: $clipboardWindow, available: AppFeature.clipboardHistory.isAvailable)
+            if hosted == nil { destination(FeatureStrings.clipboard(l10n.language).title, symbol: "doc.on.clipboard", value: $clipboardWindow, available: AppFeature.clipboardHistory.isAvailable) }
             switchRow("doc.on.clipboard", text.clipboardActivity, caption: text.privacy, isOn: $clipboard)
             if clipboardWindow, AppFeature.clipboardHistory.isAvailable {
                 let size = FeatureStrings.notchClipboardSize(l10n.language)
@@ -556,29 +663,7 @@ struct NotchSettings: View {
 
     private var activityPage: some View {
         VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-            SettingsCard(title: editor.resting) {
-                HStack(alignment: .top, spacing: DS.Space.rowIconGap) {
-                    // With the companion on, the island rests with it when it
-                    // has nothing else to show, so that choice is the companion,
-                    // unless it hides in the island when idle.
-                    idleChoice(.none, title: restsWithMascot ? FeatureStrings.notchMascot(l10n.language).title : text.idleNone,
-                               symbol: "minus")
-                    if PowerSampler.hasInternalBattery {
-                        idleChoice(.battery, title: text.battery, symbol: "battery.75percent",
-                                   reason: AppFeature.monitorPower.enableReason(l10n)) { AppFeature.monitorPower.showInFeatures() }
-                    }
-                    idleChoice(.music, title: text.music, symbol: "music.note",
-                               reason: pageReason(.music, feature: nil), fix: pageAction(.music, feature: nil))
-                    // Offered once the section is on, and kept while it is the
-                    // saved choice, waiting like the others.
-                    if NotchSupport.canRest(with: .agents) || idle == NotchIdleContent.agents.rawValue {
-                        idleChoice(.agents, title: FeatureStrings.notchAgents(l10n.language).restingTitle, symbol: "sparkles",
-                                   reason: pageReason(.agents, feature: .notchAgents), fix: pageAction(.agents, feature: .notchAgents))
-                    }
-                }
-                if restingChoice == .battery { lowBatteryControls }
-                switchRow("menubar.rectangle", text.coverMenus, caption: text.coverMenusHint, isOn: $coversMenus)
-            }
+            restingEditor
             SettingsCard(title: editor.feedback) {
                 let volumeAvailable = AppFeature.mixer.isAvailable
                 let brightnessAvailable = AppFeature.brightness.isAvailable && brightnessControlEnabled
@@ -707,29 +792,7 @@ struct NotchSettings: View {
                             NotchSpringTunerPopover()
                         }
                 }
-                SettingsRow(symbol: "arrow.uturn.backward", title: editor.reopening) {
-                    Picker(editor.reopening, selection: Binding(get: {
-                        guard returnHome else { return "" }
-                        return NotchModule(rawValue: homeModule) != nil
-                            || NotchReopeningDestination(rawValue: homeModule) != nil
-                            ? homeModule : NotchModule.controls.rawValue
-                    }, set: { value in
-                        returnHome = !value.isEmpty
-                        if returnHome { homeModule = value }
-                    })) {
-                        Text(editor.lastPage).tag("")
-                        Text(text.panel).tag(NotchReopeningDestination.appPanel.rawValue)
-                        Text(text.sectionsTitle).tag(NotchReopeningDestination.explore.rawValue)
-                        ForEach(NotchSupport.modules()) { module in
-                            Text(module.title(l10n.language)).tag(module.rawValue)
-                        }
-                        if let saved = NotchModule(rawValue: homeModule), !NotchSupport.modules().contains(saved) {
-                            Text(saved.title(l10n.language)).tag(homeModule).disabled(true)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                }
+                reopeningEditor
                 switchRow("livephoto", editor.openActivity, caption: editor.openActivityHint, isOn: $opensActivity)
             }
             SettingsCard(title: text.display) {

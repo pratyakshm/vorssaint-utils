@@ -9,6 +9,8 @@ import SwiftUI
 struct NotchMascotSettings: View {
     /// Shown as a tab of the Dynamic Island page, which keeps its own margins.
     var embedded = false
+    enum Hosted { case picker, commandBar }
+    var hosted: Hosted? = nil
     @ObservedObject private var l10n = L10n.shared
     /// Redraws when the island or the Command Bar is installed or removed.
     @ObservedObject private var features = FeatureRuntime.shared
@@ -56,18 +58,32 @@ struct NotchMascotSettings: View {
     private var animation: Animation? { reduceMotion ? nil : .smooth(duration: 0.25) }
 
     var body: some View {
+        switch hosted {
+        case .picker: picker
+        case .commandBar: commandBarCard
+        case nil: legacyPage
+        }
+    }
+
+    private var legacyPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 header
                 if !islandOn { islandNote }
-                NotchMascotStageCard(look: look, side: restingSide, awake: enabled, canGreet: enabled && islandOn,
-                                     visits: visits, reactions: reactions, hides: hidesWhenIdle, text: text,
-                                     language: l10n.language)
-                appearance
-                behavior
+                picker
                 commandBarCard
             }
             .padding(embedded ? [.bottom] : .all, 22)
+        }
+    }
+
+    private var picker: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
+            NotchMascotStageCard(look: look, side: restingSide, awake: enabled, canGreet: enabled && islandOn,
+                                 visits: visits, reactions: reactions, hides: hidesWhenIdle, text: text,
+                                 language: l10n.language)
+            appearance
+            behavior
         }
     }
 
