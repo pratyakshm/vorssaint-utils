@@ -276,7 +276,7 @@ extension LaunchSettingsStrings {
         steppingAway: "Quand je m’absente",
         lockOnly: "Au verrouillage de l’écran",
         lockOrSleep: "Au verrouillage ou à la mise en veille",
-        trimTitleFormat: "Supprimer les éléments plus anciens (%d) ?",
+        trimTitleFormat: "Supprimer les éléments plus anciens (%d)\u{00A0}?",
         trimMessage: "Les éléments épinglés sont conservés. Cette action est irréversible.",
         itemsCountFormat: "%d éléments",
         finderLine: "Couper et coller, renommer avec une touche, créer des fichiers et installer des images disque."

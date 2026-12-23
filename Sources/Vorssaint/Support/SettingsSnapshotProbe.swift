@@ -299,7 +299,8 @@ enum SettingsSnapshotProbe {
             guard let root = window.contentView else { return }
             let frame = root.superview ?? root
             if let failure = capture(frame, cropping: frame.bounds, to: file) { failures.append("\(name): \(failure)") }
-            print("\(file.path)\t\(Int(total)) pt\t\(String(format: "%.1f", total / visible)) screens")
+            let screens = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), total / visible)
+            print("\(file.path)\t\(Int(total)) pt\t\(screens) screens")
             window.setContentSize(size)
             window.setFrameOrigin(origin)
         }

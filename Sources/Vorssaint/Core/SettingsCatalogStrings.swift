@@ -268,7 +268,7 @@ extension SettingsCatalogStrings {
     )
 
     static let fr = SettingsCatalogStrings(
-        ask: "Que voulez-vous modifier ?",
+        ask: "Que voulez-vous modifier\u{00A0}?",
         waitingFormat: "En attente de %@",
         allow: "Autoriser",
         more: "Plus",
@@ -278,7 +278,7 @@ extension SettingsCatalogStrings {
         offSinceToday: "Désactivé depuis aujourd’hui",
         onCountFormat: "%d activés",
         custom: "Personnalisé",
-        keysHint: "Flèches : bouger. Espace : basculer. Retour : ouvrir. Échap : effacer.",
+        keysHint: "Flèches\u{00A0}: bouger. Espace\u{00A0}: basculer. Retour\u{00A0}: ouvrir. Échap\u{00A0}: effacer.",
         inToolFormat: "Dans %@",
         open: "Ouvrir",
         newTab: "Nouvel onglet",
