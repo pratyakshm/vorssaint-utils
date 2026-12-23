@@ -2095,8 +2095,11 @@ final class CommandBarService: ObservableObject {
         }
         // On the empty bar there is no ranking to respect, so what the person
         // pinned leads, in the order they pinned it.
-        let byKey = Dictionary(offerable.flatMap { entry in entry.preferenceKeys.map { ($0, entry) } },
+        var byKey = Dictionary(offerable.map { ($0.stableKey, $0) },
                                uniquingKeysWith: { first, _ in first })
+        for entry in offerable {
+            for key in entry.alternateKeys where byKey[key] == nil { byKey[key] = entry }
+        }
         var pinnedRowIDs = Set<String>()
         let pinnedRows = CommandBarPreferences.leadingPins(pinOrderCache, available: Set(byKey.keys))
             .compactMap { byKey[$0] }.filter { pinnedRowIDs.insert($0.id).inserted }
@@ -2437,9 +2440,13 @@ final class CommandBarService: ObservableObject {
             let folded = normalizedByID[entry.id]
             // A name the person gave outranks every title in the catalog:
             // that is the whole point of giving it.
-            let aliasBoost = entry.preferenceKeys.compactMap { key in
-                names[key].flatMap { CommandBarPreferences.aliasHit($0, normalizedQuery: foldedQuery)?.rawValue }
-            }.max() ?? 0
+            var aliasBoost = names[entry.stableKey]
+                .flatMap { CommandBarPreferences.aliasHit($0, normalizedQuery: foldedQuery)?.rawValue } ?? 0
+            for key in entry.alternateKeys {
+                if let name = names[key], let hit = CommandBarPreferences.aliasHit(name, normalizedQuery: foldedQuery) {
+                    aliasBoost = max(aliasBoost, hit.rawValue)
+                }
+            }
             let habitPriority = entry.countsUsage
                 ? CommandBarQueryHabits.boost(for: entry.id,
                                               preparedQuery: habitQuery,
