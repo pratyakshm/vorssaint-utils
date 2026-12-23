@@ -143,12 +143,14 @@ struct KeepAwakeAutomationEditor: View {
                     ? activeTint.opacity(colorScheme == .light ? 0.12 : 0.18)
                     : PanelSurface.tileFill(for: colorScheme))
             )
-            .overlay(
-                shape.strokeBorder(
-                    selected ? activeTint.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
-                    lineWidth: selected ? 1.0 : 0.7
-                )
-            )
+            .overlay(alignment: .trailing) {
+                if compact {
+                    shape.strokeBorder(
+                        selected ? activeTint.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
+                        lineWidth: selected ? 1.0 : 0.7
+                    )
+                }
+            }
             .contentShape(shape)
         }
         .buttonStyle(TactilePressStyle())

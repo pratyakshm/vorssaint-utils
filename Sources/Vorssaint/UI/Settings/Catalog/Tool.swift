@@ -90,7 +90,9 @@ struct Setting: Identifiable {
     let section: String?
     /// Optional monochrome SF Symbol, used only on section navigation rows (such as Island parts).
     let icon: String?
-    /// One plain line under the title. Read each time the row is drawn.
+    /// Routine explanation for hover and assistive technology.
+    let help: String?
+    /// Current status or important context that must remain visible.
     let note: () -> String?
     /// Same place, in orange: why this does not work right now.
     let warning: () -> String?
@@ -108,7 +110,7 @@ struct Setting: Identifiable {
 
     init(_ id: String, _ title: String, _ control: Control, tier: Tier = .more,
          section: String? = nil, icon: String? = nil,
-         note: @escaping @autoclosure () -> String? = nil,
+         help: String? = nil, note: @escaping @autoclosure () -> String? = nil,
          warning: @escaping @autoclosure () -> String? = nil,
          keywords: [String] = [], feature: AppFeature? = nil,
          links: [FeatureSettingsDestination] = [], worksWhileOff: Bool = false,
@@ -121,6 +123,7 @@ struct Setting: Identifiable {
         self.tier = tier
         self.section = section
         self.icon = icon
+        self.help = help
         self.note = note
         self.warning = warning
         self.keywords = keywords

@@ -73,7 +73,7 @@ extension Catalog {
                         section: s.shortcutsPageTitle, changed: sync),
                 Setting("switcher.allWindows", allWindows.allWindows,
                         .toggle(DefaultsKey.switcherAllWindowsShortcutEnabled),
-                        section: s.shortcutsPageTitle, note: allWindows.allWindowsCaption, changed: sync),
+                        section: s.shortcutsPageTitle, help: allWindows.allWindowsCaption, changed: sync),
                 Setting("switcher.allWindowsShortcut", allWindows.allWindows, .shortcut(.switcherAllWindows),
                         section: s.shortcutsPageTitle,
                         visible: defaults.bool(forKey: DefaultsKey.switcherAllWindowsShortcutEnabled),
@@ -84,7 +84,7 @@ extension Catalog {
                             || defaults.bool(forKey: DefaultsKey.switcherIconRowMode)),
 
                 Setting("switcher.mergeTabs", s.switcherMergeTabs, .toggle(DefaultsKey.switcherMergeTabs),
-                        section: s.switcherShortcutHintWindows, note: s.switcherMergeTabsCaption),
+                        section: s.switcherShortcutHintWindows, help: s.switcherMergeTabsCaption),
                 Setting("switcher.fullscreen", s.switcherShowFullscreenWindows,
                         .toggle(DefaultsKey.switcherShowFullscreenWindows),
                         section: s.switcherShortcutHintWindows, changed: sync),
@@ -122,7 +122,7 @@ extension Catalog {
                 Setting("switcher.currentDisplay", s.switcherCurrentDisplayOnly,
                         .toggle(DefaultsKey.switcherCurrentDisplayOnly),
                         section: FeatureStrings.brightness(c.language).pageTitle,
-                        note: s.switcherCurrentDisplayOnlyCaption),
+                        help: s.switcherCurrentDisplayOnlyCaption),
                 // One step below the range stands for Auto, saved as 0.
                 Setting("switcher.columns", s.switcherMaxColumns,
                         .slider(Double(SwitcherSupport.maxColumnsRange.lowerBound - 1)
@@ -139,12 +139,12 @@ extension Catalog {
 
                 Setting("switcher.instant", s.switcherInstantSelection,
                         .toggle(DefaultsKey.switcherInstantSelection), section: s.keepAwakeOptions,
-                        note: s.switcherInstantSelectionCaption),
+                        help: s.switcherInstantSelectionCaption),
                 Setting("switcher.ignoreHover", s.switcherIgnoreHoverSelection,
                         .toggle(DefaultsKey.switcherIgnoreHoverSelection), section: s.keepAwakeOptions),
                 Setting("switcher.pinSearch", s.switcherSearchPin,
                         .toggle(DefaultsKey.switcherSearchPinEnabled), section: s.keepAwakeOptions,
-                        note: s.switcherSearchPinCaption),
+                        help: s.switcherSearchPinCaption),
                 // Rules can be prepared while the switcher is off, as before.
                 Setting("switcher.rules", rules.listTitle,
                         .apps(AppListSpec(
@@ -173,10 +173,10 @@ extension Catalog {
                         section: previews.sectionTitle, changed: sync),
                 Setting("switcher.minimalPreviews", s.minimalWindowPreviews,
                         .toggle(DefaultsKey.minimalWindowPreviews), section: previews.sectionTitle,
-                        note: s.minimalWindowPreviewsCaption),
+                        help: s.minimalWindowPreviewsCaption),
                 Setting("switcher.excluded", previews.listTitle,
                         .apps(DefaultsKey.switcherPreviewExcludedApps, reachesEveryApp: true, acceptsExecutables: true),
-                        section: previews.sectionTitle, note: previews.caption),
+                        section: previews.sectionTitle, help: previews.caption),
             ])
     }
 

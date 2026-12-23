@@ -15,6 +15,11 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 22:12 — Settings help and spacing
+
+- Catalog and SettingRow move routine explanations to hover and accessibility help. Live notes, safety information and warnings stay visible.
+- Keep Awake editors, MonitorAlertsControls and MonitorSettings use inset grids without nested surfaces. Settings groups, buttons, keycaps and menus use fills. Switches retain 38 × 24 hit areas. Focus rings and row separators remain.
+
 ### 2026-12-23 21:45 — Settings title and motion
 
 - SettingsRoot.swift joins title and chevron in one Back button. Pointer navigation moves only the heading. SettingsControls.swift keeps keyboard switching instant. ToolRow.swift reuses active state.

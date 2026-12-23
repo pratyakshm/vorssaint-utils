@@ -93,7 +93,7 @@ extension Catalog {
                 Setting("scrolling.smoothExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.smoothScroll.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.smoothScrollName, note: ex.captionSmoothScroll,
+                        section: s.smoothScrollName, help: ex.captionSmoothScroll,
                         feature: .smoothScroll, changed: reloadExceptions),
 
                 Setting("scrolling.horizontalModifier", s.scrollHorizontalModifierLabel,
@@ -101,7 +101,7 @@ extension Catalog {
                         section: s.scrollHorizontalName, feature: .scrollHorizontal, changed: syncScroll),
 
                 Setting("scrolling.linear", s.linearScrollName,
-                        .feature(.linearScroll), section: s.linearScrollName, note: s.linearScrollCaption),
+                        .feature(.linearScroll), section: s.linearScrollName, help: s.linearScrollCaption),
                 Setting("scrolling.linearLines", s.linearScrollLinesLabel,
                         .slider(Double(ScrollWheelSupport.linesPerNotchRange.lowerBound)
                                     ... Double(ScrollWheelSupport.linesPerNotchRange.upperBound),
@@ -115,11 +115,11 @@ extension Catalog {
                 Setting("scrolling.linearExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.linearScroll.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.linearScrollName, note: ex.captionLinearScroll,
+                        section: s.linearScrollName, help: ex.captionLinearScroll,
                         feature: .linearScroll, changed: reloadExceptions),
 
                 Setting("scrolling.speed", s.scrollSpeedName,
-                        .feature(.scrollSpeed), section: s.scrollSpeedName, note: s.scrollSpeedCaption),
+                        .feature(.scrollSpeed), section: s.scrollSpeedName, help: s.scrollSpeedCaption),
                 Setting("scrolling.speedModifier", s.scrollHorizontalModifierLabel,
                         .choice(DefaultsKey.scrollSpeedModifier, modifiers),
                         section: s.scrollSpeedName, feature: .scrollSpeed, changed: syncScroll),
@@ -136,13 +136,13 @@ extension Catalog {
                 Setting("scrolling.speedExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.scrollSpeed.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.scrollSpeedName, note: ex.captionScrollSpeed,
+                        section: s.scrollSpeedName, help: ex.captionScrollSpeed,
                         feature: .scrollSpeed, changed: reloadExceptions),
 
                 Setting("scrolling.directionExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.scrollDirection.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.scrollSection, note: ex.captionScrollDirection,
+                        section: s.scrollSection, help: ex.captionScrollDirection,
                         visible: AppFeature.scrollInverter.isOn
                             || AppFeature.scrollHorizontal.isOn
                             || AppFeature.scrollZoom.isOn,
@@ -255,19 +255,19 @@ extension Catalog {
                             defaults.set(on, forKey: DefaultsKey.mouseSpacesGestureEnabled)
                             if on, !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
                         }),
-                        section: mb.spacesEnableLabel, note: mb.spacesEnableCaption,
+                        section: mb.spacesEnableLabel, help: mb.spacesEnableCaption,
                         changed: syncButtons),
                 Setting("mouseButtons.spacesButton", mb.spacesPickButton,
                         .custom { MouseSpacesButtonHost() },
                         section: mb.spacesEnableLabel, visible: spacesOn()),
                 Setting("mouseButtons.spacesFollowsDrag", mb.spacesFollowsDragLabel,
                         .toggle(DefaultsKey.mouseSpacesGestureFollowsDrag),
-                        section: mb.spacesEnableLabel, note: mb.spacesFollowsDragCaption,
+                        section: mb.spacesEnableLabel, help: mb.spacesFollowsDragCaption,
                         visible: spacesOn()),
                 Setting("mouseButtons.shortcutsExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.buttonShortcuts.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: mb.spacesEnableLabel, note: ex.captionButtonShortcuts,
+                        section: mb.spacesEnableLabel, help: ex.captionButtonShortcuts,
                         visible: buttonsOn() || spacesOn(), changed: reloadExceptions),
 
                 Setting("mouseButtons.middleClickTap", s.middleClickTapPicker,
@@ -287,7 +287,7 @@ extension Catalog {
                 Setting("mouseButtons.middleClickExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.middleClick.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.middleClickSection, note: ex.captionMiddleClick,
+                        section: s.middleClickSection, help: ex.captionMiddleClick,
                         feature: .middleClick, changed: reloadExceptions),
 
                 Setting("mouseButtons.clickDebounceWindow", mcd.windowLabel,
@@ -299,14 +299,14 @@ extension Catalog {
                                     defaults.integer(forKey: DefaultsKey.mouseClickDebounceWindowMs))) },
                                 set: { defaults.set(Defaults.sanitizedMouseClickDebounceWindow(Int($0.rounded())),
                                                     forKey: DefaultsKey.mouseClickDebounceWindowMs) }),
-                        section: mcd.title, note: mcd.windowCaption,
+                        section: mcd.title, help: mcd.windowCaption,
                         feature: .mouseClickDebounce,
                         changed: { MouseClickDebounceService.shared.syncWithPreferences() }),
 
                 Setting("mouseButtons.navigationExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.navigation.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.mouseNavigationSection, note: ex.captionNavigation,
+                        section: s.mouseNavigationSection, help: ex.captionNavigation,
                         feature: .mouseNavigation, changed: reloadExceptions),
             ])
     }
@@ -334,12 +334,12 @@ extension Catalog {
             active: pointerDisplayOn,
             settings: [
                 Setting("pointer.acceleration", s.mouseAccelerationName,
-                        .feature(.mouseAcceleration), tier: .core, note: s.mouseAccelerationCaption),
+                        .feature(.mouseAcceleration), tier: .core, help: s.mouseAccelerationCaption),
                 Setting("pointer.focusFollowsMouse", s.focusFollowsMouseName,
                         .feature(.focusFollowsMouse), tier: .core),
                 Setting("pointer.nextDisplay", pd.title,
                         .toggle(DefaultsKey.pointerDisplayEnabled),
-                        tier: .core, note: pd.caption,
+                        tier: .core, help: pd.caption,
                         changed: { PointerDisplayService.shared.syncWithPreferences() }),
                 Setting("pointer.nextDisplayShortcut", s.shelfHotkeyLabel,
                         .shortcut(.pointerNextDisplay), tier: .core,
@@ -390,7 +390,7 @@ extension Catalog {
                 Setting("pointer.focusExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.focusFollowsMouse.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        section: s.focusFollowsMouseName, note: ex.captionFocusFollowsMouse,
+                        section: s.focusFollowsMouseName, help: ex.captionFocusFollowsMouse,
                         feature: .focusFollowsMouse,
                         changed: { MouseAppExceptions.shared.reload() }),
             ])
@@ -437,7 +437,7 @@ extension Catalog {
                 Setting("superKey.exceptions", ex.listTitle,
                         .apps(MouseExceptionScope.superKey.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
-                        note: ex.captionSuperKey,
+                        help: ex.captionSuperKey,
                         changed: { MouseAppExceptions.shared.reload() }),
             ])
     }

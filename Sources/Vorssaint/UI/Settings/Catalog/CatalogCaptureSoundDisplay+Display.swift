@@ -118,7 +118,7 @@ extension Catalog {
                             ? s.shortcutUnavailable : nil,
                         changed: { HotkeyManager.shared.setEnabled(hotkeyOn()) }),
                 Setting("keepAwake.automation", auto.automationSection,
-                        .custom { KeepAwakeAutomationEditor() },
+                        .custom { KeepAwakeAutomationEditor().padding(.vertical, DS.Space.rowGap) },
                         section: auto.automationSection,
                         keywords: [
                             auto.externalDisplayToggle, auto.powerToggle, auto.runningAppsToggle,
@@ -127,7 +127,7 @@ extension Catalog {
                 Setting("keepAwake.pauseWhenLocked", auto.pauseWhenLockedToggle,
                         .toggle(DefaultsKey.keepAwakePauseWhenLocked),
                         section: auto.automationSection,
-                        note: auto.pauseWhenLockedCaption),
+                        help: auto.pauseWhenLockedCaption),
 
                 // More — Options
                 Setting("keepAwake.dimOnLidClose", s.dimScreenOnLidCloseTitle,
@@ -143,11 +143,11 @@ extension Catalog {
                 Setting("keepAwake.autoStart", s.keepAwakeAutoStart,
                         .toggle(DefaultsKey.keepAwakeAutoStart),
                         section: s.keepAwakeOptions,
-                        note: s.keepAwakeAutoStartCaption),
+                        help: s.keepAwakeAutoStartCaption),
                 Setting("keepAwake.rightClickToggle", s.keepAwakeRightClickToggle,
                         .toggle(DefaultsKey.keepAwakeRightClickToggle),
                         section: s.keepAwakeOptions,
-                        note: s.keepAwakeRightClickToggleCaption),
+                        help: s.keepAwakeRightClickToggleCaption),
                 Setting("keepAwake.batteryLimit", s.batteryDisableBelow,
                         .choice(options: { [
                             Choice("0", s.batteryNever),
@@ -165,12 +165,12 @@ extension Catalog {
                             }
                         }),
                         section: s.keepAwakeOptions,
-                        note: s.batteryProtectionCaption,
+                        help: s.batteryProtectionCaption,
                         visible: PowerSampler.hasInternalBattery),
                 Setting("keepAwake.mouseJiggle", s.keepAwakeMouseJiggle,
                         .toggle(DefaultsKey.keepAwakeMouseJiggleEnabled),
                         section: s.keepAwakeOptions,
-                        note: s.keepAwakeMouseJiggleCaption),
+                        help: s.keepAwakeMouseJiggleCaption),
                 Setting("keepAwake.mouseJiggleInterval", s.keepAwakeMouseJiggleInterval,
                         .choice(options: {
                             Defaults.allowedKeepAwakeMouseJiggleIntervals.map { minutes in
@@ -193,7 +193,7 @@ extension Catalog {
                         .toggle(DefaultsKey.showCountdown),
                         section: s.menuBarSection),
                 Setting("keepAwake.iconPicker", s.keepAwakeActiveIconLabel,
-                        .custom { KeepAwakeIconPickerHost() },
+                        .custom { KeepAwakeIconPickerHost().padding(.vertical, DS.Space.rowGap) },
                         section: s.menuBarSection,
                         keywords: [s.keepAwakeIconTintLabel, s.keepAwakeActiveIconCoffee, s.keepAwakeActiveIconEye]),
             ])
@@ -282,7 +282,7 @@ extension Catalog {
                             syncBrightness()
                         }),
                         section: s.shortcutsPageTitle,
-                        note: bright.keyStepCaption),
+                        help: bright.keyStepCaption),
                 Setting("displays.shortcutsEnabled", bright.displayBrightnessShortcuts,
                         .toggle(DefaultsKey.displayBrightnessShortcutsEnabled),
                         section: s.shortcutsPageTitle,

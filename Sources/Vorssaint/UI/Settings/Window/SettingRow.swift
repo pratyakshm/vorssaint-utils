@@ -63,6 +63,7 @@ struct SettingState: Equatable {
     }
 
     let title: String
+    let help: String?
     let note: String?
     let warning: String?
     let isEnabled: Bool
@@ -70,6 +71,7 @@ struct SettingState: Equatable {
 
     init(_ setting: Setting, of tool: Tool, parentEnabled: Bool = true) {
         title = setting.title
+        help = setting.help
         note = setting.note()
         warning = setting.warning()
         isEnabled = parentEnabled && tool.allows(setting)
@@ -128,7 +130,13 @@ struct SettingRow: View, Equatable {
     }
 
     var body: some View {
-        content
+        Group {
+            if let help = state.help {
+                content.help(help).accessibilityHint(Text(help))
+            } else {
+                content
+            }
+        }
             .disabled(!state.isEnabled)
             .opacity(state.isEnabled ? 1 : 0.46)
             .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)

@@ -141,12 +141,3 @@ struct MonitorTokenOption: View {
 /// takes the same column width.
 let monitorTokenColumns = [GridItem(.adaptive(minimum: 196), spacing: DS.Space.small)]
 let monitorLargeTokenColumns = [GridItem(.adaptive(minimum: 210), spacing: DS.Space.rowIconGap)]
-
-extension View {
-    /// The inset box that holds one group of labels.
-    func monitorTokenGroup() -> some View {
-        padding(DS.Space.rowIconGap)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
-    }
-}

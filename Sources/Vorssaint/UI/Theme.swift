@@ -190,17 +190,15 @@ enum DS {
         /// System/user accent for active switches, chosen controls, and focus.
         static let accent = Color.accentColor
         static let onAccent = Color.white
-        /// Outline and dot of a switch that is off.
-        static let off = color(light: 0x7C7F87, dark: 0x85888F)
+        /// Neutral switch track behind the white knob.
+        static let off = color(light: 0x94969E, dark: 0x646770)
         /// Keys, chips and quiet buttons.
         static let fill = color(light: 0xEAEAEF, dark: 0x2E3037)
-        static let capEdge = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.12)
         static let track = color(light: 0xD2D4DA, dark: 0x45474F)
         static let warn = color(light: 0xC44808, dark: 0xFF9E4A)
         static let ok = color(light: 0x15803D, dark: 0x34D399)
         static let rule = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.08)
         static let hover = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.048)
-        static let groupEdge = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.075)
         static let sheetEdge = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.12)
         static let groupShadow = color(light: 0x000000, dark: 0x000000, alpha: 0.06)
 

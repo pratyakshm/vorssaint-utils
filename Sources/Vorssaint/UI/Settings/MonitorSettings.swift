@@ -25,7 +25,7 @@ struct MenuBarMetricTiles: View {
                     }
                 }
             }
-            .monitorTokenGroup()
+            .padding(.vertical, DS.Space.rowGap)
         }
         .onAppear { order = MenuBarMetric.order(in: .standard) }
         .onChange(of: order) { _, order in

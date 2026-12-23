@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// The switch: solid when on, an outline with a dot when off, so its state
+/// The switch: filled track with a sliding knob, so its state
 /// reads without color. Trailing on the right so every control aligns.
 struct SettingsToggleStyle: ToggleStyle {
     /// Off where the label is a row of its own with an independent tap target.
@@ -35,24 +35,19 @@ struct SettingsToggleStyle: ToggleStyle {
 
 private struct SwitchArt: View {
     let isOn: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         ZStack {
             Capsule()
-                .fill(DS.Settings.accent)
+                .fill(isOn ? DS.Settings.accent : (contrast == .increased ? DS.Settings.ink2 : DS.Settings.off))
                 .frame(width: 36, height: 22)
-                .opacity(isOn ? 1 : 0)
-            // Inset inside a 38x24 frame so the 1.5pt stroke never clips flat at the caps.
-            Capsule().strokeBorder(DS.Settings.off, lineWidth: 1.5)
-                .frame(width: 36, height: 22)
-                .opacity(isOn ? 0 : 1)
             Circle()
-                .fill(isOn ? DS.Settings.onAccent : DS.Settings.off)
-                .frame(width: 12, height: 12)
-                .shadow(color: .black.opacity(isOn ? 0.28 : 0), radius: 1.5, y: 1)
-                .scaleEffect(isOn ? 16.0 / 12 : 1)
+                .fill(DS.Settings.onAccent)
+                .frame(width: 16, height: 16)
+                .shadow(color: .black.opacity(0.22), radius: 1.5, y: 1)
                 .offset(x: isOn ? 7 : -7)
         }
         .frame(width: 38, height: 24)
@@ -79,7 +74,7 @@ struct SettingsPillStyle: ButtonStyle {
     }
 }
 
-/// Every other button, with a crisp edge and subtle key-cap lift.
+/// Every other button, with a raised fill.
 struct SettingsQuietStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -90,10 +85,6 @@ struct SettingsQuietStyle: ButtonStyle {
             .padding(.horizontal, 10)
             .frame(minHeight: DS.Settings.capHeight)
             .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous)
-                    .strokeBorder(DS.Settings.capEdge, lineWidth: 1)
-            )
             .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.72 : isEnabled ? 1 : 0.42)
@@ -288,10 +279,6 @@ struct SettingsTiles: View {
                             .frame(height: 70)
                             .background(isChosen ? DS.Settings.accent : DS.Settings.fill,
                                         in: RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous)
-                                    .strokeBorder(isChosen ? Color.clear : DS.Settings.groupEdge, lineWidth: 1)
-                            )
                             .shadow(color: .black.opacity(isChosen ? 0.22 : 0), radius: 6, y: 3)
                             .accessibilityHidden(true)
                         Text(option.title)

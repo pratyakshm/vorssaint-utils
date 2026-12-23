@@ -36,7 +36,7 @@ extension Catalog {
                         links: [FeatureSettingsDestination(.dock, sectionAnchor: .dock)]),
                 Setting("dockPreview.currentSpace", s.switcherCurrentSpaceOnly,
                         .toggle(DefaultsKey.dockPreviewCurrentSpaceOnly), tier: .core,
-                        note: s.dockPreviewCurrentSpaceOnlyCaption, changed: sync),
+                        help: s.dockPreviewCurrentSpaceOnlyCaption, changed: sync),
                 Setting("dockPreview.openDelay", s.dockPreviewOpenDelay,
                         .slider(Double(DockPreviewSupport.openDelayMillisecondsRange.lowerBound)
                                     ... Double(DockPreviewSupport.openDelayMillisecondsRange.upperBound),
@@ -64,7 +64,7 @@ extension Catalog {
                         enabled: !isGlass()),
                 Setting("dockPreview.orderByCreation", s.dockPreviewOrderByCreation,
                         .toggle(DefaultsKey.dockPreviewOrderByCreation),
-                        section: previews.sectionTitle, note: s.dockPreviewOrderByCreationCaption),
+                        section: previews.sectionTitle, help: s.dockPreviewOrderByCreationCaption),
                 Setting("dockPreview.keepDockVisible", s.dockPreviewKeepDockVisible,
                         .toggle(DefaultsKey.dockPreviewKeepDockVisible),
                         section: previews.sectionTitle, note: s.dockPreviewKeepDockVisibleCaption,
@@ -90,7 +90,7 @@ extension Catalog {
                         changed: sync),
                 Setting("dockPreview.excluded", previews.listTitle,
                         .apps(DefaultsKey.windowPreviewExcludedApps, reachesEveryApp: true, acceptsExecutables: true),
-                        section: qp.appScope, note: previews.caption),
+                        section: qp.appScope, help: previews.caption),
             ])
     }
 
@@ -145,9 +145,9 @@ extension Catalog {
                             }
                             defaults.set(on, forKey: DefaultsKey.dockClickCycleWindows)
                         }),
-                        tier: .core, note: s.dockClickCycleWindowsCaption, changed: syncClick),
+                        tier: .core, help: s.dockClickCycleWindowsCaption, changed: syncClick),
                 Setting("dockClick.spacesOrder", s.spacesOrderName,
-                        .feature(.spacesOrder), tier: .core, note: s.spacesOrderCaption),
+                        .feature(.spacesOrder), tier: .core, help: s.spacesOrderCaption),
             ])
     }
 
@@ -218,7 +218,7 @@ extension Catalog {
                         visible: defaults.bool(forKey: DefaultsKey.windowEdgeSnapEnabled)),
                 Setting("windowLayout.edgeSnapRestore", restore.title,
                         .toggle(DefaultsKey.windowEdgeSnapRestoreOnDrag),
-                        section: wl.edgeSnapEnable, note: restore.caption,
+                        section: wl.edgeSnapEnable, help: restore.caption,
                         visible: defaults.bool(forKey: DefaultsKey.windowEdgeSnapEnabled)),
 
                 Setting("windowLayout.gestureModifiers", wl.gestureModifiers,
@@ -232,7 +232,7 @@ extension Catalog {
 
                 Setting("windowLayout.directional", directional.title,
                         .toggle(DefaultsKey.windowDirectionalEnabled),
-                        section: wl.shortcuts, note: directional.caption, changed: sync),
+                        section: wl.shortcuts, help: directional.caption, changed: sync),
                 Setting("windowLayout.directionalShortcut", s.shelfHotkeyLabel,
                         .custom { WindowDirectionalTriggerHost() },
                         section: wl.shortcuts,
@@ -311,7 +311,7 @@ extension Catalog {
         result.append(
             Setting("windowLayout.sideRepeat", wl.sideRepeatCycle,
                     .toggle(DefaultsKey.windowLayoutSideRepeatCyclesThirds),
-                    section: w.commonLayouts, note: wl.sideRepeatCycleCaption)
+                    section: w.commonLayouts, help: wl.sideRepeatCycleCaption)
         )
         result += rows(thirds, section: wl.thirds)
         result += rows(quarterColumns, section: wl.quarterColumns)

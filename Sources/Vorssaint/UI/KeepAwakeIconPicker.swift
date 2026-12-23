@@ -96,12 +96,20 @@ struct KeepAwakeIconPicker: View {
                     ? activeTint.opacity(colorScheme == .light ? 0.14 : 0.20)
                     : PanelSurface.tileFill(for: colorScheme))
             )
-            .overlay(
-                shape.strokeBorder(
-                    selected ? activeTint.opacity(0.75) : PanelSurface.tileBorder(for: colorScheme),
-                    lineWidth: selected ? 1.2 : 0.7
-                )
-            )
+            .overlay(alignment: .trailing) {
+                if compact {
+                    shape.strokeBorder(
+                        selected ? activeTint.opacity(0.75) : PanelSurface.tileBorder(for: colorScheme),
+                        lineWidth: selected ? 1.2 : 0.7
+                    )
+                } else if selected {
+                    Image(systemName: "checkmark")
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(DS.Settings.ink)
+                        .padding(.trailing, DS.Space.small)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(shape)
         }
         .buttonStyle(TactilePressStyle())
@@ -154,12 +162,20 @@ struct KeepAwakeIconPicker: View {
                     ? activeTint.opacity(colorScheme == .light ? 0.14 : 0.20)
                     : PanelSurface.tileFill(for: colorScheme))
             )
-            .overlay(
-                shape.strokeBorder(
-                    selected ? activeTint.opacity(0.75) : PanelSurface.tileBorder(for: colorScheme),
-                    lineWidth: selected ? 1.2 : 0.7
-                )
-            )
+            .overlay(alignment: .trailing) {
+                if compact {
+                    shape.strokeBorder(
+                        selected ? activeTint.opacity(0.75) : PanelSurface.tileBorder(for: colorScheme),
+                        lineWidth: selected ? 1.2 : 0.7
+                    )
+                } else if selected {
+                    Image(systemName: "checkmark")
+                        .font(DS.Font.panelFloorEmphasis)
+                        .foregroundStyle(DS.Settings.ink)
+                        .padding(.trailing, DS.Space.small)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(shape)
         }
         .buttonStyle(TactilePressStyle())

@@ -366,11 +366,6 @@ final class RecorderButton: NSButton {
                 NSColor(DS.Settings.fill).setFill()
             }
             shape.fill()
-            if !isRecording {
-                shape.lineWidth = 1
-                NSColor(DS.Settings.capEdge).setStroke()
-                shape.stroke()
-            }
             let text = NSAttributedString(string: cap, attributes: [
                 .font: Self.capFont,
                 .foregroundColor: isRecording

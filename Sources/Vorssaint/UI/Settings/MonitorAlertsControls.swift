@@ -64,7 +64,7 @@ struct MonitorAlertsControls: View {
     }
 
     private var tiles: some View {
-        VStack(alignment: .leading, spacing: DS.Space.medium) {
+        VStack(alignment: .leading, spacing: DS.Space.cardStack) {
             LazyVGrid(columns: monitorTokenColumns, spacing: DS.Space.small) {
                 if AppFeature.monitorCPU.isAvailable {
                     alertToken(text.cpu, symbol: "cpu", isOn: $alertCPU,
@@ -92,11 +92,14 @@ struct MonitorAlertsControls: View {
                                             range: 5...50, step: 5, formatValue: { "\($0)%" }))
                 }
             }
-            .monitorTokenGroup()
             SettingsRow(symbol: "bell.badge", title: text.cooldown) {
-                cooldownPicker
-                    .labelsHidden()
-                    .fixedSize()
+                SettingsChoice(title: text.cooldown, options: [
+                    Choice("2", text.cooldown2), Choice("5", text.cooldown5),
+                    Choice("15", text.cooldown15), Choice("30", text.cooldown30),
+                    Choice("60", text.cooldown60)
+                ], chosen: String(alertCooldown), custom: text.cooldown) { value in
+                    if let minutes = Int(value) { alertCooldown = minutes }
+                }
             }
             .disabled(!repeatSettingApplies)
             if notificationsDenied, anyAlertEnabled {
@@ -106,6 +109,7 @@ struct MonitorAlertsControls: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(.vertical, DS.Space.rowGap)
     }
 
     private struct Limit {

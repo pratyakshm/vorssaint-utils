@@ -29,8 +29,6 @@ struct GroupSurface: ViewModifier {
                 shape
                     .fill(DS.Settings.group)
                     .shadow(color: DS.Settings.groupShadow, radius: 4, y: 1)
-                shape
-                    .strokeBorder(DS.Settings.groupEdge, lineWidth: 1)
             }
     }
 }
@@ -47,9 +45,6 @@ struct GroupRowChrome: ViewModifier {
         content
             .background {
                 shape.fill(DS.Settings.group)
-            }
-            .overlay {
-                shape.strokeBorder(DS.Settings.groupEdge, lineWidth: 0.75)
             }
             .overlay(alignment: .bottom) {
                 if hasSeparator {
