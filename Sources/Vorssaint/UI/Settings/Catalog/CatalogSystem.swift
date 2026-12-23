@@ -77,7 +77,7 @@ extension Catalog {
         let fan = FeatureStrings.fanControl(c.language)
         return Tool("fanControl", .system, fan.title, fan.settingsCaption, features: [.fanControl], settings: [
             Setting("fanControl.panel", fan.showInPanel, .toggle(DefaultsKey.panelShowFanControl),
-                    tier: .core, note: c.s.betaFeatureWarning,
+                    tier: .core, help: c.s.betaFeatureWarning,
                     links: [FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl)])
         ])
     }
@@ -116,7 +116,7 @@ extension Catalog {
                 ([0] + CleanerPolicy.screenshotAgeChoices).map { days in
                     Choice(String(days), days == 0 ? s.cleanerScheduleOff :
                         String(format: s.cleanerScreenshotsAfterFormat, days))
-                }), tier: .core, note: s.cleanerScreenshotsSettingCaption),
+                }), tier: .core, help: s.cleanerScreenshotsSettingCaption),
             Setting("cleaner.whatsApp", wa.title, .editor { WhatsAppDownloadsSettings(embedded: true) }, tier: .core)
         ])
     }

@@ -18,8 +18,8 @@ struct HomeTiles: View {
         let rows = (shown.count + Self.columns - 1) / Self.columns
         let asks = model.waitingPermissions.count
         // Every tile fits a new window (600 points) without scrolling.
-        let room = 436 - CGFloat(asks) * 58 - CGFloat(rows - 1) * Self.gap
-        let height = min(112, max(64, (room / CGFloat(max(1, rows))).rounded(.down)))
+        let room = 416 - CGFloat(asks) * 58 - CGFloat(rows - 1) * Self.gap
+        let height = min(112, max(60, (room / CGFloat(max(1, rows))).rounded(.down)))
         VStack(spacing: Self.gap) {
             PermissionPrompts(model: model)
             Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {

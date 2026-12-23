@@ -183,7 +183,7 @@ enum SettingsTimingProbe {
     private static func checkNavigation(_ window: NSWindow, model: SettingsModel, failures: inout [String]) {
         func click(_ x: CGFloat, expecting place: SettingsModel.Place) {
             let location = NSPoint(x: (window.frame.width - DS.Settings.column) / 2 + x,
-                                   y: window.frame.height - 62)
+                                   y: window.frame.height - 82)
             // Flush launch and focus events before posting the first click.
             while let event = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
                 NSApp.sendEvent(event)
@@ -202,6 +202,7 @@ enum SettingsTimingProbe {
             if model.place != place { failures.append("click at \(x) expected \(place), got \(model.place)") }
         }
         model.push(.place(.windows))
+        model.showMore()
         SettingsSnapshotProbe.advance(0.35)
         guard let list = SettingsSnapshotProbe.scroller(in: window) else {
             failures.append("missing All tools scroll view")

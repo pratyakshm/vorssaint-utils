@@ -134,7 +134,7 @@ struct CleanerView: View {
 
     var body: some View {
         if scheduleOnly {
-            fullScheduleCard
+            settingsSchedule
         } else {
             workspace
         }
@@ -603,6 +603,30 @@ struct CleanerView: View {
         } else {
             fullScheduleCard
         }
+    }
+
+    /// The same schedule as a setting among others in Settings.
+    private var settingsSchedule: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: DS.Space.medium) {
+                Text(l10n.s.cleanerScheduleTitle).font(DS.Settings.control).foregroundStyle(DS.Settings.ink)
+                Spacer(minLength: 0)
+                SettingsChoice(title: l10n.s.cleanerScheduleTitle, options: [
+                    Choice(CleanerSchedule.Frequency.off.rawValue, l10n.s.cleanerScheduleOff),
+                    Choice(CleanerSchedule.Frequency.daily.rawValue, l10n.s.cleanerScheduleDaily),
+                    Choice(CleanerSchedule.Frequency.weekly.rawValue, l10n.s.cleanerScheduleWeekly),
+                ], chosen: scheduleFrequencyRaw, custom: "") { scheduleFrequencyRaw = $0 }
+            }
+            .frame(minHeight: DS.Settings.controlHeight)
+            .help(l10n.s.cleanerScheduleCaption)
+            scheduleDetails
+        }
+        .modifier(ScheduleChangeSync(notify: $scheduleNotify,
+                                     frequency: $scheduleFrequencyRaw,
+                                     hour: $scheduleHour,
+                                     minute: $scheduleMinute,
+                                     weekday: $scheduleWeekday,
+                                     refresh: refreshNotificationStatus))
     }
 
     private var fullScheduleCard: some View {

@@ -128,9 +128,9 @@ enum SettingsSearchCoverageTests {
                      && toolRowSource.contains("state.needButton"),
                      "Window tool rows surface missing required permission text and action buttons")
         suite.expect(catalogAppSource.contains("PermissionsPortalSections(")
-                     && catalogAppSource.contains("AppPermission.allCases")
-                     && catalogAppSource.contains(".permission(permission)"),
-                     "CatalogApp hosts PermissionsPortalSections and every AppPermission control")
+                     && catalogAppSource.contains("visiblePermissions: AppPermission.allCases")
+                     && catalogAppSource.contains("keywords: AppPermission.allCases.map { $0.name(c.hub) }"),
+                     "CatalogApp hosts every permission and search finds each one by name")
 
         // Verify Command Bar alias projection and uniqueness through the
         // extracted production catalogSettingsEntries helper.

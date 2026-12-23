@@ -370,7 +370,7 @@ extension Catalog {
                 Setting("bluetoothSleep.restoreOnWake", bt.restoreToggle,
                         .toggle(DefaultsKey.bluetoothSleepRestoreOnWake),
                         tier: .core,
-                        note: bt.restoreCaption,
+                        help: bt.restoreCaption,
                         visible: BluetoothSleepService.isSupported),
             ])
     }

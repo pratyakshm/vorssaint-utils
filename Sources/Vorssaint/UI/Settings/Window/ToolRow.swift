@@ -80,7 +80,7 @@ struct ToolState: Equatable {
     let unavailableText: String?
     let opensWindow: Bool
 
-    init(_ tool: Tool, model: SettingsModel, recentlyOff: [String: Date]) {
+    init(_ tool: Tool, model: SettingsModel, recentlyOff: [String: Date], hasFact: Bool = true) {
         let t = model.catalog.context.t
         title = tool.title
         line = tool.line
@@ -101,7 +101,7 @@ struct ToolState: Equatable {
         permission = need?.permission
         needText = need?.text
         needButton = need?.button
-        if need != nil {
+        if need != nil || !hasFact {
             readout = nil
         } else if let off = recentlyOff[tool.id], !counts, Calendar.current.isDateInToday(off) {
             readout = t.offSinceToday
@@ -115,8 +115,8 @@ struct ToolState: Equatable {
 }
 
 /// A tool as one big line: icon and name on the left, one fact and the switch
-/// on the right. The line itself opens the tool; only one with nothing to
-/// switch or press there says so with an arrow.
+/// on the right. An arrow after the name says the line opens a page; the
+/// right side stays free for what is used there.
 struct ToolRow: View, Equatable {
     enum Style: Equatable {
         case plain
@@ -143,6 +143,7 @@ struct ToolRow: View, Equatable {
     private var match: String { if case .found(let match) = style { return match } else { return "" } }
     private var hasLine: Bool { style != .plain }
     private var isOff: Bool { !state.counts && !tool.features.isEmpty }
+    private var opens: Bool { hasLine || model.opens(tool) }
     private var icon: CGFloat { hasLine ? 28 : DS.Settings.bigIcon }
     private var hasControls: Bool { state.needButton != nil || state.opensWindow || state.isOn != nil }
 
@@ -150,6 +151,8 @@ struct ToolRow: View, Equatable {
         HStack(spacing: 0) {
             Button { model.activate(tool) } label: { label }
                 .buttonStyle(RowPressStyle())
+                .allowsHitTesting(opens)
+                .accessibilityRemoveTraits(opens ? [] : .isButton)
                 .accessibilityLabel(state.title)
                 .accessibilityValue([hasLine ? state.line : nil, state.needText ?? state.readout]
                     .compactMap { $0 }.joined(separator: ", "))
@@ -188,7 +191,7 @@ struct ToolRow: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
-        .onHover { inside in isHovered = inside }
+        .onHover { inside in isHovered = inside && opens }
         .opensInTab(model.page(of: .tool(tool.id)), model)
     }
 
@@ -208,6 +211,14 @@ struct ToolRow: View, Equatable {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
 
+            if !hasLine, model.opensPage(tool) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(DS.Settings.ink2.opacity(isHovered || isSelected ? 1 : 0.6))
+                    .padding(.leading, -6)
+                    .accessibilityHidden(true)
+            }
+
             Spacer(minLength: 0)
 
             if let need = state.needText {
@@ -218,12 +229,6 @@ struct ToolRow: View, Equatable {
                     .multilineTextAlignment(.trailing)
             }
 
-            if !hasControls {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(DS.Settings.ink2.opacity(isHovered || isSelected ? 1 : 0.6))
-                    .accessibilityHidden(true)
-            }
         }
         .padding(.vertical, 8)
         .padding(.leading, DS.Settings.bigInset)

@@ -319,6 +319,20 @@ final class SettingsModel: ObservableObject {
         return (offered(order.prefix(homeCount)), offered(order.dropFirst(homeCount)))
     }
 
+    /// Editors that fill a page however few settings they are.
+    private static let fullPages: Set = ["radialMenu"]
+
+    /// A tool with three settings or fewer has no page: they stand under its
+    /// row in its place, while it is on.
+    func isInline(_ tool: Tool) -> Bool {
+        tool.group != .app && tool.settings.count <= 3 && !Self.fullPages.contains(tool.id)
+    }
+
+    func inlineSettings(of tool: Tool) -> [Setting] {
+        guard isInline(tool), tool.unavailableNote?() == nil, tool.main?.isOn ?? true else { return [] }
+        return tool.settings.filter(tool.shows)
+    }
+
     /// What Home or a place asks for once, on top of its tiles or rows.
     var waitingPermissions: [AppPermission] {
         let shown: [Tool]
@@ -391,7 +405,9 @@ final class SettingsModel: ObservableObject {
         } else {
             hasMore = false
         }
-        return shownTools.map { .tool($0.id) } + (hasMore ? [.more] : [])
+        return shownTools.flatMap { tool in
+            [.tool(tool.id)] + inlineSettings(of: tool).map { .setting(tool: tool.id, id: $0.id) }
+        } + (hasMore ? [.more] : [])
     }
 
     // MARK: - What a tool needs
@@ -503,15 +519,20 @@ final class SettingsModel: ObservableObject {
 
     /// A click or Return on a place. One tool alone opens straight away.
     func activate(_ place: ToolPlace) {
+        if let tool = onlyTool(in: place) { activate(tool) } else { push(.place(place.id)) }
+    }
+
+    /// The one tool of a place, unless it lives on the place's own page.
+    private func onlyTool(in place: ToolPlace) -> Tool? {
         let tools = tools(in: place)
-        if tools.count == 1 { activate(tools[0]) } else { push(.place(place.id)) }
+        return tools.count == 1 && !isInline(tools[0]) ? tools[0] : nil
     }
 
     /// A click or Return on a tool's row.
     func activate(_ tool: Tool) {
-        if !opensPage(tool) {
+        if !opensPage(tool), case .window = tool.opens {
             openWindow(of: tool)
-        } else if isSearching {
+        } else if isSearching || !opensPage(tool) {
             show(tool, setting: nil, newTab: isCommandClick)
         } else {
             push(.page(tool: tool.id, setting: nil))
@@ -548,8 +569,9 @@ final class SettingsModel: ObservableObject {
     /// blocked ancestor so the user can enable it first.
     func show(_ tool: Tool, setting: Catalog.Found?, newTab: Bool = false) {
         let (path, target) = way(to: tool, setting: setting)
+        let landing = target.map { Item.setting(tool: tool.id, id: $0.id) } ?? (isInline(tool) ? .tool(tool.id) : nil)
         if newTab {
-            openTab(path, selection: target.map { .setting(tool: tool.id, id: $0.id) })
+            openTab(path, selection: landing)
             ToolUsage.record(tool.id)
             return
         }
@@ -559,11 +581,12 @@ final class SettingsModel: ObservableObject {
         stack = path
         refreshNotices(for: tool)
         ToolUsage.record(tool.id)
+        selection = landing
+        showSelection()
         guard let target else {
             focusRequest += 1
             return
         }
-        selection = .setting(tool: tool.id, id: target.id)
         highlightSerial += 1
         let serial = highlightSerial
         highlight = target.id
@@ -578,6 +601,11 @@ final class SettingsModel: ObservableObject {
         }
     }
 
+    /// A tool that is off may stand behind Add.
+    private func showSelection() {
+        if let selection, case .place = place, !items.contains(selection) { showMore() }
+    }
+
     /// The places from Home to a tool, or to the page one of its controls is
     /// on, and the control to land on there.
     private func way(to tool: Tool, setting: Catalog.Found?) -> (stack: [Place], target: Setting?) {
@@ -587,19 +615,23 @@ final class SettingsModel: ObservableObject {
             landedSetting = setting.path[blockedIndex]
             landedOuter = blockedIndex > 0 ? setting.path[blockedIndex - 1] : nil
         }
-        var stack = path(to: tool) + [.page(tool: tool.id, setting: nil)]
+        var stack = path(to: tool) + (isInline(tool) ? [] : [.page(tool: tool.id, setting: nil)])
         for ancestor in setting?.path ?? [] {
             guard landedOuter != nil else { break }
             stack.append(.page(tool: tool.id, setting: ancestor.id))
             if ancestor.id == landedOuter?.id { break }
         }
-        return (stack, landedSetting.flatMap { tool.shows($0) ? $0 : nil })
+        // Under a row there are settings only while the tool is on.
+        let isThere = { (setting: Setting) in
+            stack.count > 2 || !self.isInline(tool) || self.inlineSettings(of: tool).contains { $0.id == setting.id }
+        }
+        return (stack, landedSetting.flatMap { tool.shows($0) && isThere($0) ? $0 : nil })
     }
 
     /// The way back from a tool: Home, then its place unless it is alone there.
     private func path(to tool: Tool) -> [Place] {
         if tool.group == .app { return [.home, .app] }
-        guard let place = ToolPlace.of(tool), tools(in: place).count > 1 else { return [.home] }
+        guard let place = ToolPlace.of(tool), onlyTool(in: place) == nil else { return [.home] }
         return [.home, .place(place.id)]
     }
 
@@ -709,8 +741,7 @@ final class SettingsModel: ObservableObject {
         switch item {
         case .more: return nil
         case .place(let id):
-            let tools = tools(in: .with(id))
-            return tools.count == 1 ? page(of: .tool(tools[0].id)) : .place(id)
+            return onlyTool(in: .with(id)).map { .page(tool: $0.id, setting: nil) } ?? .place(id)
         case .tool(let id):
             guard let tool = catalog.tool(id), opensPage(tool) else { return nil }
             let page = Place.page(tool: id, setting: nil)
@@ -728,9 +759,12 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    private func opensPage(_ tool: Tool) -> Bool {
-        if case .window = tool.opens { return !tool.settings.isEmpty }
-        return true
+    func opensPage(_ tool: Tool) -> Bool { !isInline(tool) }
+
+    /// Whether a click on a tool's row leads anywhere.
+    func opens(_ tool: Tool) -> Bool {
+        if case .window = tool.opens { return true }
+        return opensPage(tool) || isSearching
     }
 
     private func changeTabs(_ change: (inout Tabs) -> Void) {
@@ -769,6 +803,7 @@ final class SettingsModel: ObservableObject {
         stack = tab.stack
         pointerNavigation = false
         selection = tab.selection
+        showSelection()
         scrollOffsets = tab.offsets
         highlight = nil
         highlightSerial += 1
@@ -789,7 +824,8 @@ final class SettingsModel: ObservableObject {
         let saved = UserDefaults.standard.data(forKey: DefaultsKey.settingsTabs)
         guard let saved, let restored = Tabs(saved: saved, exists: { [catalog] place in
             guard case .page(let id, let setting) = place else { return true }
-            return catalog.tool(id)?.isOffered == true
+            guard let tool = catalog.tool(id), setting != nil || self.opensPage(tool) else { return false }
+            return tool.isOffered
                 && (setting == nil || catalog.settings.contains { $0.setting.id == setting && $0.tool.id == id })
         }) else {
             goHome()
@@ -1050,6 +1086,7 @@ final class SettingsModel: ObservableObject {
         case .tool(let id):
             guard let tool = catalog.tool(id) else { return false }
             if case .page(id, _) = place, !isSearching { return flip(item) }
+            if !opens(tool) { return flip(item) }
             activate(tool)
         case .setting(let id, let settingID):
             guard let tool = catalog.tool(id),

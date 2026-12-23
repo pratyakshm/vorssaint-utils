@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// A place: its live thing, the tools that are on, and one line to add more.
+/// A place: the tools that are on, and one line to add more.
 struct PlacePage: View {
     let place: ToolPlace
     @ObservedObject var model: SettingsModel
@@ -11,13 +11,10 @@ struct PlacePage: View {
     var body: some View {
         let (on, off) = model.split(place)
         let all = model.showsMore || on.isEmpty
-        VStack(alignment: .leading, spacing: 18) {
-            PlaceHero(id: place.id, model: model)
+        VStack(alignment: .leading, spacing: 12) {
             PermissionPrompts(model: model)
-            if !on.isEmpty { ToolRows(tools: on, model: model) }
-            if all, !off.isEmpty {
-                ToolRows(tools: off, model: model)
-            } else if !off.isEmpty {
+            ForEach(all ? on + off : on) { ToolCard(tool: $0, model: model) }
+            if !all, !off.isEmpty {
                 SettingsLink(title: SettingsPlaceStrings.localized(model.catalog.context.language).add,
                              icon: "plus", isSelected: model.selection == .more) { model.showMore() }
                     .id(SettingsModel.Item.more.id)
@@ -27,19 +24,40 @@ struct PlacePage: View {
     }
 }
 
-/// The live thing on top of a place. A place without one starts at its tools.
-struct PlaceHero: View {
-    let id: ToolPlace.ID
-    @ObservedObject var model: SettingsModel
+/// A tool as a big row, and its few settings under its name while it is on.
+private struct ToolCard: View {
+    let tool: Tool
+    let model: SettingsModel
 
     var body: some View {
-        switch id {
-        default: EmptyView()
+        let settings = model.inlineSettings(of: tool)
+        // The fact would only repeat a setting right under it.
+        let state = ToolState(tool, model: model, recentlyOff: [:], hasFact: settings.isEmpty)
+        VStack(spacing: 0) {
+            ToolRow(tool: tool, state: state.permission == nil ? state : state.withoutPrompt,
+                    groupPosition: GroupPosition(isFirst: true, isLast: settings.isEmpty),
+                    isSelected: model.selection == .tool(tool.id), model: model)
+                .equatable()
+                .id(SettingsModel.Item.tool(tool.id).id)
+            if !settings.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(settings) { setting in
+                        SettingRow(tool: tool, setting: setting, state: SettingState(setting, of: tool),
+                                   isSelected: model.selection == .setting(tool: tool.id, id: setting.id),
+                                   isHighlighted: model.highlight == setting.id, model: model)
+                            .equatable()
+                    }
+                }
+                .padding(.leading, DS.Settings.bigInset + DS.Settings.bigIcon + DS.Settings.bigGap)
+                .padding(.trailing, DS.Settings.bigInset)
+                .padding(.vertical, 10)
+            }
         }
+        .background(DS.Settings.group, in: RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
     }
 }
 
-/// Tools as one raised group of big rows.
+/// App settings: one raised group of big rows.
 struct ToolRows: View {
     let tools: [Tool]
     @ObservedObject var model: SettingsModel
@@ -47,8 +65,7 @@ struct ToolRows: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(tools.enumerated()), id: \.element.id) { index, tool in
-                let state = ToolState(tool, model: model, recentlyOff: [:])
-                ToolRow(tool: tool, state: state.permission == nil ? state : state.withoutPrompt,
+                ToolRow(tool: tool, state: ToolState(tool, model: model, recentlyOff: [:]),
                         groupPosition: GroupPosition(isFirst: index == 0, isLast: index == tools.count - 1),
                         isSelected: model.selection == .tool(tool.id), model: model)
                     .equatable()

@@ -51,7 +51,7 @@ struct SettingsRoot: View {
         .padding(.trailing, 38)
         .padding(.horizontal, 2)
         .modifier(HeaderMotion(depth: model.stack.count, pointer: model.pointerNavigation))
-        .padding(.top, 42)
+        .padding(.top, 62)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
     }
