@@ -10,6 +10,11 @@ if let command = SettingsBackupSupport.command(in: CommandLine.arguments) {
 }
 
 SuperKeyMappingGuard.runIfRequestedAndExit()
+#if VORSSAINT_DEVELOPMENT
+// Ahead of the launch steps below: they may write preferences or restore input
+// settings that belong to the installed Developer app running beside the probe.
+SettingsSnapshotProbe.runIfRequestedAndExit()
+#endif
 Defaults.register()
 let configuredFeatureKeys = SettingsBackup.applyConfigFileAtLaunch()
 NotchControlItem.keyboardLightIsSupported = { BrightnessService.keyboardLightIsSupported }
