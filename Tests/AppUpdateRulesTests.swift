@@ -262,7 +262,8 @@ enum AppUpdateRulesContract {
                      "apps named as not compared get their own note and keep an empty list from reading as current")
 
         // Settings work window hosts the full list, Catalog hosts the rules-only
-        // view, and the menu bar panel hosts the compact one.
+        // view, and the menu bar panel hosts the compact one. Only the compact
+        // rows drop the visible menu, for want of width.
         let settings = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/AppUpdatesSettings.swift",
                                     encoding: .utf8)) ?? ""
         let catalogSystem = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogSystem.swift",
@@ -274,7 +275,7 @@ enum AppUpdateRulesContract {
         let glyph = "Image(systemName: \"ellipsis.circle\")"
         let gated = row.components(separatedBy: "if !compact, item.bundleID != nil {")
         suite.expect(source.contains("var compact = false")
-                     && settings.contains("AppUpdatesListView()")
+                     && settings.contains("AppUpdatesListView(showsRules: false)")
                      && catalogSystem.contains("AppUpdatesListView(rulesOnly: true)")
                      && panel.contains("AppUpdatesListView(compact: true)")
                      && gated.count == 2 && !gated[0].contains(glyph) && gated[1].contains(glyph)

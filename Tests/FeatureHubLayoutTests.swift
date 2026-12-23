@@ -47,6 +47,15 @@ enum FeatureHubLayoutTests {
     }
 
     private static func checkRestartFooter(_ suite: TestSuite) {
+        // SwiftUI creates accessibility nodes lazily. Enable them only in this
+        // process and restore the previous value when the checks end.
+        let attribute = "AXEnhancedUserInterface"
+        let getter = NSSelectorFromString("accessibilityAttributeValue:")
+        let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        let previous = NSApp.perform(getter, with: attribute)?.takeUnretainedValue() as? NSNumber ?? false
+        NSApp.perform(setter, with: true, with: attribute)
+        defer { NSApp.perform(setter, with: previous, with: attribute) }
+
         let runtime = FeatureRuntime.shared
         runtime.needsRestartToUnload = false
         runtime.relaunches = 0
@@ -71,7 +80,8 @@ enum FeatureHubLayoutTests {
 
         model.showMore()
         TestLayout.settle(host)
-        suite.expect(!visibleStrings(in: host).contains(t.more), "SettingsRoot footer drops More once every place shows")
+        let textsAll = visibleStrings(in: host)
+        suite.expect(textsAll.contains(t.appSettings) && !textsAll.contains(t.more), "SettingsRoot footer drops More once every place shows")
 
         runtime.needsRestartToUnload = true
         TestLayout.settle(host)
@@ -93,32 +103,34 @@ enum FeatureHubLayoutTests {
     }
 
     private static func checkSwitchLayout(_ suite: TestSuite) {
-        // Off-switch border must inset its stroke with strokeBorder so left and
-        // right caps are never clipped flat against the 36x22 frame.
+        // The switch is a filled capsule without an outline. Its frame leaves a
+        // point around it, so neither cap is ever clipped flat.
         let controlsSource = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/Window/SettingsControls.swift",
                                           encoding: .utf8)) ?? ""
         let switchArtSource = controlsSource
             .components(separatedBy: "private struct SwitchArt: View {").dropFirst().first?
             .components(separatedBy: "\n}\n").first ?? ""
-        suite.expect(switchArtSource.contains("Capsule().strokeBorder(")
-                     && !switchArtSource.contains("Capsule().stroke("),
-                     "SwitchArt uses Capsule().strokeBorder so the off-switch outline never clips flat at its ends")
+        suite.expect(!switchArtSource.isEmpty && !switchArtSource.contains(".stroke("),
+                     "SwitchArt draws no centered outline that its frame could clip flat at the ends")
 
-        // Render SwitchArt off and on into off-screen bitmaps at exact 36x22
+        // Render SwitchArt off and on into off-screen bitmaps at its own 38x24
         // bounds and verify rounded ends + state contrast.
-        if let offRep = render(SwitchArt(isOn: false), size: NSSize(width: 36, height: 22)),
-           let onRep = render(SwitchArt(isOn: true), size: NSSize(width: 36, height: 22)) {
-            let cornerAlpha = alpha(in: offRep, x: 0, y: 0)
-            let leftEdgeMidAlpha = alpha(in: offRep, x: 1, y: 11)
-            let rightEdgeMidAlpha = alpha(in: offRep, x: 34, y: 11)
-            let centerAlpha = alpha(in: offRep, x: 18, y: 11)
-            suite.expect(cornerAlpha < 0.05 && leftEdgeMidAlpha > 0.2 && rightEdgeMidAlpha > 0.2,
-                         "off-switch renders rounded transparent corners with visible left and right capsule caps")
-            suite.expect(centerAlpha < 0.05,
-                         "off-switch interior stays hollow between the dot and trailing cap")
-            let onCenterAlpha = alpha(in: onRep, x: 18, y: 11)
-            suite.expect(onCenterAlpha > 0.8,
-                         "on-switch renders a solid filled capsule")
+        if let offRep = render(SwitchArt(isOn: false), size: NSSize(width: 38, height: 24)),
+           let onRep = render(SwitchArt(isOn: true), size: NSSize(width: 38, height: 24)) {
+            for (rep, state) in [(offRep, "off"), (onRep, "on")] {
+                let outside = [(0, 12), (37, 12), (2, 2), (35, 2), (2, 21), (35, 21), (1, 7), (36, 7)]
+                let caps = [(1, 12), (36, 12), (18, 2), (18, 21)]
+                suite.expect(outside.allSatisfy { alpha(in: rep, x: $0.0, y: $0.1) < 0.05 }
+                             && caps.allSatisfy { alpha(in: rep, x: $0.0, y: $0.1) > 0.8 },
+                             "\(state)-switch renders rounded transparent corners with whole left and right capsule caps")
+            }
+            // The knob sits left when off and right when on, on a track that
+            // stays neutral while off.
+            suite.expect(isWhite(offRep, x: 12, y: 12) && !isWhite(offRep, x: 28, y: 12)
+                         && (color(in: offRep, x: 28, y: 12)?.saturationComponent ?? 1) < 0.15,
+                         "off-switch keeps a neutral track between the knob and trailing cap")
+            suite.expect(isWhite(onRep, x: 26, y: 12) && !isWhite(onRep, x: 10, y: 12),
+                         "on-switch moves the knob to the trailing end of its filled capsule")
         } else {
             suite.expect(false, "SwitchArt renders to a bitmap for layout inspection")
         }
@@ -128,8 +140,8 @@ enum FeatureHubLayoutTests {
         let bareSize = NSHostingController(rootView: Toggle(isOn: .constant(false)) { Text("Bare") }
             .toggleStyle(SettingsToggleStyle(showsLabel: false)))
             .sizeThatFits(in: CGSize(width: 200, height: 200))
-        suite.expect(abs(bareSize.width - 36) <= 1 && abs(bareSize.height - 22) <= 1,
-                     "bare SettingsToggleStyle measures exactly 36x22 (\(Int(bareSize.width))x\(Int(bareSize.height)))")
+        suite.expect(bareSize == CGSize(width: 38, height: 24),
+                     "bare SettingsToggleStyle measures exactly 38x24, the whole switch and its margin (\(Int(bareSize.width))x\(Int(bareSize.height)))")
 
         let shortToggle = Toggle(isOn: .constant(true)) { Text("Short label") }
             .toggleStyle(SettingsToggleStyle(showsLabel: true))
@@ -190,47 +202,32 @@ enum FeatureHubLayoutTests {
         return rep
     }
 
-    private static func alpha(in rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat {
-        let px = min(max(Int(round(Double(x) * Double(rep.pixelsWide) / Double(rep.size.width))), 0), rep.pixelsWide - 1)
-        let py = min(max(Int(round(Double(y) * Double(rep.pixelsHigh) / Double(rep.size.height))), 0), rep.pixelsHigh - 1)
-        return rep.colorAt(x: px, y: py)?.alphaComponent ?? 0
+    private static func isWhite(_ rep: NSBitmapImageRep, x: Int, y: Int) -> Bool {
+        guard let color = color(in: rep, x: x, y: y) else { return false }
+        return color.brightnessComponent > 0.95 && color.saturationComponent < 0.05
     }
 
-    private static func visibleStrings(in view: NSView) -> Set<String> {
-        var found = Set<String>()
-        func walk(_ element: Any) {
-            if let nsView = element as? NSView {
-                if let field = nsView as? NSTextField, !field.stringValue.isEmpty {
-                    found.insert(field.stringValue)
-                }
-                if let button = nsView as? NSButton, !button.title.isEmpty {
-                    found.insert(button.title)
-                }
-                if let value = nsView.accessibilityValue() as? String, !value.isEmpty {
-                    found.insert(value)
-                }
-                if let title = nsView.accessibilityTitle(), !title.isEmpty {
-                    found.insert(title)
-                }
-                if let label = nsView.accessibilityLabel(), !label.isEmpty {
-                    found.insert(label)
-                }
-                for child in nsView.subviews { walk(child) }
-                for child in (nsView.accessibilityChildren() ?? []) { walk(child) }
-            } else if let ax = element as? NSAccessibilityElement {
-                if let value = ax.accessibilityValue() as? String, !value.isEmpty {
-                    found.insert(value)
-                }
-                if let title = ax.accessibilityTitle(), !title.isEmpty {
-                    found.insert(title)
-                }
-                if let label = ax.accessibilityLabel(), !label.isEmpty {
-                    found.insert(label)
-                }
-                for child in (ax.accessibilityChildren() ?? []) { walk(child) }
-            }
+    private static func alpha(in rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat {
+        color(in: rep, x: x, y: y)?.alphaComponent ?? 0
+    }
+
+    private static func color(in rep: NSBitmapImageRep, x: Int, y: Int) -> NSColor? {
+        let px = min(max(Int(round(Double(x) * Double(rep.pixelsWide) / Double(rep.size.width))), 0), rep.pixelsWide - 1)
+        let py = min(max(Int(round(Double(y) * Double(rep.pixelsHigh) / Double(rep.size.height))), 0), rep.pixelsHigh - 1)
+        return rep.colorAt(x: px, y: py)?.usingColorSpace(.sRGB)
+    }
+
+    // SwiftUI's nodes expose the selectors without inheriting from
+    // NSAccessibilityElement or declaring NSAccessibilityProtocol.
+    private static func visibleStrings(in element: AnyObject) -> Set<String> {
+        var found = Set(["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { name -> String? in
+            let selector = NSSelectorFromString(name)
+            guard let object = element as? NSObject, object.responds(to: selector) else { return nil }
+            return object.perform(selector)?.takeUnretainedValue() as? String
+        })
+        for child in element.accessibilityChildren?() ?? [] {
+            found.formUnion(visibleStrings(in: child as AnyObject))
         }
-        walk(view)
         return found
     }
 }

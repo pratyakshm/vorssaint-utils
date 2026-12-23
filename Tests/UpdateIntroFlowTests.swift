@@ -240,14 +240,17 @@ enum UpdateIntroFlowTests {
 
         let withSettings = reset("3.4.3")
         withSettings.showWhatsNew(from: "3.4.2", isReview: true)
-        withSettings.settingsWindow = NSWindow()
+        let settings = NSWindow()
+        withSettings.settingsWindow = settings
         withSettings.settingsKeepsAppRegular = true
         WindowActivationPolicy.retain()
-        withSettings.settingsWindow!.level = .floating
+        settings.level = .floating
         withSettings.settingsFloatsForWhatsNew = true
-        close(withSettings.settingsWindow, withSettings)
+        close(settings, withSettings)
+        // Closing lets the window go, so its level is read from the window itself.
         suite.expect(WindowActivationPolicy.retention.count == 1
-                        && withSettings.settingsWindow?.level == .normal,
+                        && settings.level == .normal && !withSettings.settingsFloatsForWhatsNew
+                        && withSettings.settingsWindow == nil,
                      "closing Settings restores its level without removing the tour from Command Tab")
         withSettings.isTerminating = true
         close(withSettings.whatsNewWindow, withSettings)

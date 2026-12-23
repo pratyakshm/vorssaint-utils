@@ -2525,16 +2525,23 @@ enum PointerInputFeatureTests {
         let menuPanelCode = menuPanelLines.filter(isCodeLine).joined()
             .filter { !$0.isWhitespace }
         suite.expect(!panelShortcutProperty.isEmpty && !panelSpacesProperty.isEmpty
-                && menuPanelCode.contains("case.mouseButtonShortcuts:return\(panelShortcutProperty)"
-                    + "||\(panelSpacesProperty)"),
+                && menuPanelCode.contains("case.mouseButtonShortcuts:returnitem.feature.isAvailable"
+                    + "&&(\(panelShortcutProperty)||\(panelSpacesProperty))"),
                "the panel category count treats either mouse-button switch as engaged")
         // The defect this pins is not the operator, it is three arguments on
         // one row disagreeing: widening `needsAttention` alone leaves the row
         // asking for a grant while `permissionAction` returns nil and the
         // caption stays silent. So assert the three read ONE name, and that
         // the name is defined from both switches -- naming the expression is
-        // what makes disagreeing impossible, and pinning the spelling of
-        // `a || b` here would go red on a rename that broke nothing.
+        // what makes disagreeing impossible. The name is the feature's shared
+        // on state, which is any of its switches; the check above pins that
+        // both switches are among them.
+        let featureIsOnCode = ((try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/FeatureSwitch.swift",
+            encoding: .utf8)) ?? "").components(separatedBy: "\n").filter(isCodeLine).joined()
+            .filter { !$0.isWhitespace }
+        let isOnReadsEverySwitch = featureIsOnCode.contains("varisOn:Bool{isAvailable&&(enabledKeys.isEmpty"
+            + "||enabledKeys.contains{UserDefaults.standard.bool(forKey:$0)})}")
         let panelButtonRow = menuPanelLines.firstIndex {
             isCodeLine($0) && $0.contains("PanelToggleRow(title: buttonStrings.pageTitle,")
         }.map {
@@ -2550,11 +2557,32 @@ enum PointerInputFeatureTests {
                 && panelButtonRow.contains("needsAccessibility:\(engagedName)")
                 && panelButtonRow.contains("permissionAction:accessibilityPermissionAction(\(engagedName))")
                 && panelButtonRow.contains("accessoryTitle:\(engagedName)?")
-                && !panelShortcutProperty.isEmpty && !panelSpacesProperty.isEmpty
-                && engagedDefinition.contains(panelShortcutProperty)
-                && engagedDefinition.contains(panelSpacesProperty),
+                && engagedDefinition.trimmingCharacters(in: .whitespaces) == "let \(engagedName) = item.feature.isOn"
+                && isOnReadsEverySwitch,
                "the panel mouse-button row's caption, attention state, grant button and "
                    + "Manage link all read one engaged flag built from both switches")
+
+        // Every row that needs Accessibility opens its pane when it is switched
+        // on, not only the macOS prompt, which shows once. Super Key and Key
+        // Debounce open it from the shared switch, Radial Menu only for wheels
+        // that press keys.
+        let panelRowCode = menuPanelLines.filter(isCodeLine).joined(separator: "\n")
+            .components(separatedBy: "private func itemView(_ item: ControlPanelItem").dropFirst().first ?? ""
+        func panelRow(_ item: String) -> String {
+            (panelRowCode.components(separatedBy: "\n        case .\(item):\n").dropFirst().first ?? "")
+                .components(separatedBy: "\n        case .").first?.filter { !$0.isWhitespace } ?? ""
+        }
+        let rowsMissingPane = ["mouseScroll", "smoothScroll", "linearScroll", "focusFollowsMouse", "mouseNavigation",
+                               "middleClick", "textSnippets", "mouseButtonShortcuts", "mouseClickDebounce",
+                               "radialMenu"].filter { !panelRow($0).contains("openAccessibilityPaneIfNeeded") }
+            + ["cutPaste", "autoQuit", "windowMaximize"].filter { !panelRow($0).contains("requestAccessibilityIfNeeded(") }
+        suite.expect(rowsMissingPane.isEmpty
+                && featureIsOnCode.contains("case.keyboardDebounce,.superKey:if!Permissions.shared.accessibility{"
+                    + "Permissions.shared.requestAccessibility()Permissions.shared.openAccessibilitySettings()}"),
+               "a panel row switched on without Accessibility opens its System Settings pane (\(rowsMissingPane))")
+        suite.expect(panelRow("mouseScroll").contains("letneitherAxis=!invertVertical&&!invertHorizontal")
+                && panelRow("mouseScroll").contains("ifneitherAxis{invertHorizontal=true"),
+               "the panel's one scroll direction row turns both directions on when neither was")
 
         // Issue #2896: the panel Super key link names the mapping only while
         // the key is on with Accessibility. Without the grant nothing is
@@ -2571,11 +2599,11 @@ enum PointerInputFeatureTests {
         } ?? []
         let panelSuperKeyCode = panelSuperKeyCase.joined().filter { !$0.isWhitespace }
         let superKeyLinkName = panelSuperKeyCode.range(
-            of: "accessoryTitle:superKeyEnabled?(permissions.accessibility?").map {
+            of: "accessoryTitle:AppFeature.superKey.isOn?(permissions.accessibility?").map {
             String(panelSuperKeyCode[$0.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
         } ?? ""
         suite.expect(!superKeyLinkName.isEmpty
-                && panelSuperKeyCode.contains("accessoryTitle:superKeyEnabled?(permissions.accessibility"
+                && panelSuperKeyCode.contains("accessoryTitle:AppFeature.superKey.isOn?(permissions.accessibility"
                     + "?\(superKeyLinkName):superKeyStrings.manageButton):nil,"),
                "the panel Super key row shows its mapping link only while the key is on with "
                    + "Accessibility, keeps Set up… without it, and shows no link while it is off")
@@ -2588,7 +2616,8 @@ enum PointerInputFeatureTests {
                     "letkeyCaps=SuperKeySupport.modifiers(from:superKeyModifierStorage).keyCaps.joined()")
                 && panelSuperKeyCode.contains("letmodifierCaption=String(format:superKeyStrings.panelCaptionFormat,"
                     + "superKeyStrings.sourceLabel(superKeySource),keyCaps)")
-                && panelSuperKeyCode.contains("caption:caption(modifierCaption,needsAccessibility:superKeyEnabled)"),
+                && panelSuperKeyCode.contains("caption:caption(modifierCaption,"
+                    + "needsAccessibility:AppFeature.superKey.isOn)"),
                "the panel Super key link reads the key and its key caps without the verb, and the "
                    + "row caption keeps the full mapping sentence: \(superKeyLinkDefinition)")
 

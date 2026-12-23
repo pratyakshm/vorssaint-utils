@@ -717,7 +717,9 @@ enum FeatureCatalogTests {
         let featureRuntimeSourceForBatch = (try? String(
             contentsOfFile: "Sources/Vorssaint/App/FeatureRuntime.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(featureRuntimeSourceForBatch.contains("func setAvailable(_ features: [AppFeature], _ available: Bool, enablingFirstInstalls: Bool = true)"),
+        let compactRuntimeSource = featureRuntimeSourceForBatch.filter { !$0.isWhitespace }
+        suite.expect(compactRuntimeSource.contains("funcsetAvailable(_features:[AppFeature],_available:Bool,enablingFirstInstalls:Bool=true)")
+                && compactRuntimeSource.contains("ifavailable&&enablingFirstInstalls{feature.enableOnFirstInstall("),
                "FeatureRuntime supports restoring availability without switching on first-install keys")
         suite.expect(FeatureGroup.allCases.map { AppFeature.features(in: $0).count }.reduce(0, +)
                 == AppFeature.allCases.count,
@@ -821,20 +823,29 @@ enum FeatureCatalogTests {
         suite.expect(compactPurposeBody.contains("ForEach(FeatureGroup.allCases")
                 && !compactPurposeBody.contains("LazyVStack("),
                "the onboarding feature picker measures its cards eagerly instead of estimating their height during scrolling")
-        // Menu Bar Readings keeps the live preview and shared metric controls
-        // inside CatalogApp, and SettingsRoot lays out rows without LazyVStack.
+        // A lazy stack on the Monitor page re-measured its rows without
+        // settling once the Bars options made the menu bar card taller, which
+        // hung Settings on the first scroll. Menu Bar Readings keeps the live
+        // preview and those controls inside CatalogApp, so every page is still
+        // laid out eagerly. Only the search results may be lazy.
         let catalogAppSource = (try? String(
             contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogApp.swift",
             encoding: .utf8)) ?? ""
-        let settingsRootSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/Window/SettingsRoot.swift",
-            encoding: .utf8)) ?? ""
+        let settingsWindowFolder = "Sources/Vorssaint/UI/Settings/Window"
+        let settingsWindowFiles = (try? FileManager.default.contentsOfDirectory(atPath: settingsWindowFolder)) ?? []
+        let lazyPageFiles = settingsWindowFiles.filter { name in
+            let source = (try? String(contentsOfFile: "\(settingsWindowFolder)/\(name)", encoding: .utf8)) ?? ""
+            let isLazyInResults = name == "SettingsRoot.swift"
+                && compactMember("private var results: some View {", in: source).contains("LazyVStack(")
+            return source.components(separatedBy: "LazyVStack").count - 1 != (isLazyInResults ? 1 : 0)
+        }
         suite.expect(catalogAppSource.contains("Setting(\"menuBar.preview\"")
                 && catalogAppSource.contains("MenuBarMetricsPreview()")
                 && catalogAppSource.contains("MenuBarMetricTiles()")
                 && catalogAppSource.contains("MenuBarUsageBarSettings(")
-                && !settingsRootSource.contains("LazyVStack("),
-               "CatalogApp Menu Bar Readings keeps the live preview and shared metric controls without LazyVStack")
+                && !catalogAppSource.contains("LazyVStack")
+                && settingsWindowFiles.contains("SettingsRoot.swift") && lazyPageFiles.isEmpty,
+               "CatalogApp Menu Bar Readings keeps the live preview and shared metric controls without LazyVStack (\(lazyPageFiles))")
         suite.expect(AppFeature.diskImageInstaller.group == .clipboardFiles
                 && AppFeature.diskImageInstaller.enabledKeys.isEmpty
                 && AppFeature.diskImageInstaller.permissions == [.appManagement]
