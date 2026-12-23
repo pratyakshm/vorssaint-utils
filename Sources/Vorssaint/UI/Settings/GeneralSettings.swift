@@ -47,12 +47,11 @@ struct GeneralSettings: View {
                 set: { setLaunchAtLogin($0) }
             )) {
                 SettingLabel(title: l10n.s.launchAtLogin,
-                             note: loginRegistration == .needsApproval ? l10n.s.launchAtLoginNeedsApproval : text.launchAtLoginCaption,
+                             note: loginRegistration == .needsApproval ? l10n.s.launchAtLoginNeedsApproval : nil,
                              warning: loginError)
             }
             .toggleStyle(SettingsToggleStyle())
             .disabled(loginPending)
-            Spacer(minLength: 0)
             if loginPending {
                 ProgressView().controlSize(.small)
             } else if loginRegistration == .needsApproval {
@@ -63,7 +62,6 @@ struct GeneralSettings: View {
             }
         }
         .padding(.vertical, DS.Space.xxSmall)
-        .padding(.leading, -DS.Settings.gutter)
         .frame(minHeight: DS.Settings.controlHeight)
     }
 

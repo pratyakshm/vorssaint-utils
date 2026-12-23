@@ -36,7 +36,8 @@ extension Catalog {
                 get: { AppAppearanceController.shared.liquidGlassEnabled },
                 set: { AppAppearanceController.shared.liquidGlassEnabled = $0 }), tier: .core, note: text.liquidGlassOtherWindows))
         }
-        return Tool("general", .app, s.tabGeneral, text.pageDescription, pages: [.general], settings: rows)
+        return Tool("general", .app, s.tabGeneral, text.pageDescription, pages: [.general],
+                    readout: { L10n.shared.language.displayName }, settings: rows)
     }
 
     private static func menuBar(_ c: CatalogContext) -> Tool {
@@ -49,7 +50,7 @@ extension Catalog {
             Setting("menuBar.icon", text.menuBarIconTitle, .editor { MenuBarIconSymbolRow(plain: true) }, tier: .core,
                     keywords: [text.menuBarIconOther, text.menuBarIconReset]),
             Setting("menuBar.hide", s.menuBarHideIconToggle, .toggle(DefaultsKey.menuBarHideIconWithMetrics),
-                    tier: .core, note: s.menuBarHideIconCaption),
+                    tier: .core),
             Setting("menuBar.restore", text.iconMissingTitle, .button(s.showMenuBarIcon) {
                 appDelegate()?.reshowStatusItem()
             }, tier: .core, keywords: [s.showMenuBarIcon])
@@ -131,34 +132,37 @@ extension Catalog {
 
     private static func shortcuts(_ c: CatalogContext) -> Tool {
         Tool("shortcuts", .app, c.s.shortcutsPageTitle, c.s.shortcutsPageCaption,
-             opens: .page, pages: [.shortcuts], settings: [
+             opens: .page, pages: [.shortcuts],
+             readout: {
+                 let count = GlobalShortcutRole.allCases.filter { role in
+                     role.assignedShortcut() != nil && role.feature.isAvailable
+                 }.count
+                 return count > 0 ? "\(count)" : nil
+             }, settings: [
                 Setting("shortcuts.list", c.s.shortcutsPageTitle, .custom { ShortcutsSettings() },
                         links: [FeatureSettingsDestination(.shortcuts, sectionAnchor: .keyboardBrightnessShortcuts)])
              ])
     }
 
     private static func permissions(_ c: CatalogContext) -> Tool {
-        // Keep the portal’s visibility-scoped polling and asynchronous Finder
-        // automation check. Other grants use the standard permission control.
-        let watched: [AppPermission] = [.accessibility, .screenRecording, .automationFinder]
-        let portal = Setting("permissions.access", c.hub.tabPermissions, .custom {
-            VStack(alignment: .leading, spacing: DS.Space.medium) {
-                PermissionsPortalSections(hub: c.hub, visiblePermissions: watched, plain: true)
-            }
-        }, tier: .core, keywords: watched.map { $0.name(c.hub) })
-        let other = AppPermission.allCases.filter { !watched.contains($0) }.map { permission in
-            Setting("permissions.\(permission.rawValue)", permission.name(c.hub), .permission(permission),
-                    tier: permission == .fullDiskAccess || permission == .notifications ? .core : .more,
-                    note: permission.explainer(c.hub))
-        }
+        let portal = Setting("permissions.all", c.hub.tabPermissions, .custom {
+            PermissionsPortalSections(hub: c.hub, visiblePermissions: AppPermission.allCases, plain: true)
+        }, tier: .core, keywords: AppPermission.allCases.map { $0.name(c.hub) })
         return Tool("permissions", .app, c.hub.tabPermissions, c.hub.permissionsIntro,
-                    opens: .page, settings: [portal] + other)
+                    opens: .page,
+                    readout: {
+                        let missing = [AppPermission.accessibility, .screenRecording].filter {
+                            $0.access == .missing && !AppFeature.activeFeatures(using: $0).isEmpty
+                        }.count
+                        return missing > 0 ? "\(missing) \(c.hub.statusMissing.lowercased())" : nil
+                    },
+                    settings: [portal])
     }
 
     private static func updates(_ c: CatalogContext) -> Tool {
         let s = c.s
         return Tool("updates", .app, s.updatesSection, "\(AppInfo.name) \(AppInfo.version)", pages: [.releaseNotes],
-                    settings: [
+                    readout: { AppInfo.version }, settings: [
             Setting("updates.check", s.checkNowButton, .custom { UpdatesView(actionsOnly: true) }, tier: .core,
                     keywords: [s.updateInstallButton]),
             Setting("updates.automatic", s.autoCheckToggle, .toggle(get: { UpdateService.shared.autoCheckEnabled },

@@ -14,27 +14,38 @@ extension Catalog {
             .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
             .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchMascot
         ]
+        let lookSection = FeatureStrings.appearance(c.language).label
         var rows = [
-            Setting("island.parts", e.sections, .page(islandParts(c)), tier: .core),
+            Setting("island.parts", e.sections, .page(islandParts(c)), tier: .core,
+                    section: e.content, icon: "square.grid.2x2"),
             Setting("island.rest", e.resting, .editor { NotchSettings(.resting) }, tier: .core,
+                    section: e.content, icon: "capsule",
                     keywords: [t.coverMenus, battery.title, battery.threshold, battery.early, battery.menuBar, battery.earlyThreshold]),
-            Setting("island.opening", e.opening, islandOpening(c), tier: .core,
-                    links: [.init(notch: .behavior)], changed: syncIsland),
-            Setting("island.behavior", e.behavior, .page(islandBehavior(c))),
-            Setting("island.changes", words.changes, islandChanges(c), tier: .core,
-                    links: [.init(notch: .activity)], changed: syncIsland),
-            Setting("island.feedback", e.feedback, .page(islandFeedback(c))),
-            Setting("island.mascot", mascot.title, .feature(.notchMascot), links: [.init(.notchMascot)]),
+            Setting("island.mascot", mascot.title, .feature(.notchMascot),
+                    section: e.content, icon: "sparkles", links: [.init(.notchMascot)]),
             Setting("island.picker", mascot.appearance, .editor { NotchMascotSettings(hosted: .picker) },
+                    section: e.content, icon: "face.smiling",
                     keywords: mascot.searchKeywords + [mascot.shape, mascot.side, mascot.frequency],
                     feature: .notchMascot)
         ]
-        rows += islandPart(.agents, c)
+        rows += islandPart(.agents, c, section: e.content, icon: "cpu")
         rows += [
-            Setting("island.look", FeatureStrings.appearance(c.language).label, .page(islandLook(c)),
-                    tier: .core, links: [.init(notch: .layout)]),
-            Setting("island.open", t.open, .button(c.t.open) { NotchService.shared.open() }),
-            Setting("island.tuning", words.tuning, .page(islandTuning(c)))
+            Setting("island.opening", e.opening, islandOpening(c), tier: .core,
+                    section: e.behavior, icon: "cursorarrow.click",
+                    links: [.init(notch: .behavior)], changed: syncIsland),
+            Setting("island.behavior", e.behavior, .page(islandBehavior(c)),
+                    section: e.behavior, icon: "slider.horizontal.3"),
+            Setting("island.changes", words.changes, islandChanges(c), tier: .core,
+                    section: e.behavior, icon: "speaker.wave.2",
+                    links: [.init(notch: .activity)], changed: syncIsland),
+            Setting("island.feedback", e.feedback, .page(islandFeedback(c)),
+                    section: e.behavior, icon: "dot.radiowaves.left.and.right"),
+            Setting("island.look", lookSection, .page(islandLook(c)),
+                    tier: .core, section: lookSection, icon: "paintbrush", links: [.init(notch: .layout)]),
+            Setting("island.tuning", words.tuning, .page(islandTuning(c)),
+                    section: lookSection, icon: "dial.low"),
+            Setting("island.open", t.open, .button(c.t.open) { NotchService.shared.open() },
+                    section: lookSection, icon: "macwindow")
         ]
         return [Tool("island", .system, t.title, c.line(.notch), features: features, main: .notch,
                      opens: .page, keywords: ["notch", "Dynamic Island"], pages: [.notch, .notchMascot],

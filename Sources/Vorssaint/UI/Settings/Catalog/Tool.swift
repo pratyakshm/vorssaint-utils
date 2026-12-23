@@ -90,6 +90,8 @@ struct Setting: Identifiable {
     let tier: Tier
     /// Heading above the first setting that carries it, under More or on a page.
     let section: String?
+    /// Optional monochrome SF Symbol, used only on section navigation rows (such as Island parts).
+    let icon: String?
     /// One plain line under the title. Read each time the row is drawn.
     let note: () -> String?
     /// Same place, in orange: why this does not work right now.
@@ -107,7 +109,7 @@ struct Setting: Identifiable {
     let changed: () -> Void
 
     init(_ id: String, _ title: String, _ control: Control, tier: Tier = .more,
-         section: String? = nil,
+         section: String? = nil, icon: String? = nil,
          note: @escaping @autoclosure () -> String? = nil,
          warning: @escaping @autoclosure () -> String? = nil,
          keywords: [String] = [], feature: AppFeature? = nil,
@@ -120,6 +122,7 @@ struct Setting: Identifiable {
         self.control = control
         self.tier = tier
         self.section = section
+        self.icon = icon
         self.note = note
         self.warning = warning
         self.keywords = keywords
@@ -175,6 +178,8 @@ enum Control {
     case apps(AppListSpec)
     /// A pushed page made of settings.
     case page([Setting])
+    /// One row that both toggles a module on/off and pushes its options page.
+    case togglePage(get: () -> Bool, set: (Bool) -> Void, canOpen: () -> Bool, settings: [Setting])
     /// A pushed page around an existing editor. Written `.editor { MyEditor() }`.
     case editorView(() -> AnyView)
     /// Any view, at the full width of the text column. It keeps its own state

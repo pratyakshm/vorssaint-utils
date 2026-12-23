@@ -191,9 +191,11 @@ extension Catalog {
                             ? s.shortcutUnavailable : nil,
                         changed: sync),
                 Setting("windowLayout.layoutShortcuts", w.layoutShortcuts,
-                        .page(layoutShortcutSettings(c)), tier: .core,
+                        .editor { LayoutShortcutsPageView() }, tier: .core,
                         keywords: [wl.halves, wl.thirds, wl.corners, wl.quarterRows,
-                                   wl.quarterColumns, wl.sixths, wl.other]),
+                                   wl.quarterColumns, wl.sixths, wl.other, wl.sideRepeatCycle]
+                            + WindowLayoutAction.shortcutActions.map { $0.title(wl) },
+                        worksWhileOff: true),
                 Setting("windowLayout.windowGap", wl.windowGap,
                         .choice(int: DefaultsKey.windowLayoutWindowGap, gapChoices(wl)), tier: .core),
                 // Refreshes macOS tiling state while the sheet is open so turning

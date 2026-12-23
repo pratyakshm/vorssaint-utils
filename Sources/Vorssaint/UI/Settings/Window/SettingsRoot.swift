@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsRoot: View {
     @ObservedObject var model = SettingsModel.shared
     @FocusState private var searchFocused: Bool
+    @State private var scrolled = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var t: SettingsCatalogStrings { model.catalog.context.t }
@@ -14,6 +15,12 @@ struct SettingsRoot: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(DS.Settings.rule)
+                        .frame(height: 1)
+                        .opacity(scrolled ? 1 : 0)
+                }
             list
             footer
         }
@@ -111,22 +118,36 @@ struct SettingsRoot: View {
     private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                Group {
-                    if model.isSearching {
-                        results
-                    } else if case .page(let tool, let setting) = model.place {
-                        page(tool, setting)
-                    } else {
-                        tools
+                VStack(spacing: 0) {
+                    GeometryReader { geo in
+                        Color.clear.preference(
+                            key: SettingsScrollOffsetKey.self,
+                            value: geo.frame(in: .named("settingsScroll")).minY)
                     }
+                    .frame(height: 0)
+                    Group {
+                        if model.isSearching {
+                            results
+                        } else if case .page(let tool, let setting) = model.place {
+                            page(tool, setting)
+                        } else {
+                            tools
+                        }
+                    }
+                    .frame(width: DS.Settings.column)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(width: DS.Settings.column + DS.Settings.rowInset * 2)
-                .padding(.top, 4)
-                .padding(.bottom, 28)
-                .frame(maxWidth: .infinity)
+            }
+            .coordinateSpace(name: "settingsScroll")
+            .onPreferenceChange(SettingsScrollOffsetKey.self) { minY in
+                let isScrolled = minY < -2
+                if isScrolled != scrolled { scrolled = isScrolled }
             }
             // A new place starts at its top instead of where the last one was.
             .id(scrollIdentity)
+            .onChange(of: scrollIdentity) { _, _ in scrolled = false }
             .onChange(of: model.scrollTarget) { _, target in
                 guard let target else { return }
                 let anchor: UnitPoint? = target.centered ? .center : nil
@@ -149,13 +170,17 @@ struct SettingsRoot: View {
         return FoldLayout(opened: fold.opened, remaining: fold.remaining) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, tool in
                 let state = ToolState(tool, model: model, recentlyOff: recentlyOff)
-                if isAll, index == 0 || shown[index - 1].group != tool.group {
+                let startsGroup = index == 0 || (isAll && shown[index - 1].group != tool.group)
+                let endsGroup = index == shown.count - 1 || (isAll && shown[index + 1].group != tool.group)
+                let position = GroupPosition(isFirst: startsGroup, isLast: endsGroup)
+                if isAll, startsGroup {
                     Text(groupTitle(tool.group))
                         .font(DS.Settings.captionEmphasis)
                         .foregroundStyle(DS.Settings.ink2)
-                        .padding(.leading, DS.Settings.rowInset + DS.Settings.gutter)
-                        .padding(.top, index == 0 ? 0 : 22)
-                        .padding(.bottom, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 4)
+                        .padding(.top, index == 0 ? 0 : 20)
+                        .padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }
                 Group {
@@ -164,9 +189,10 @@ struct SettingsRoot: View {
                         ToolSheet(tool: tool, state: state,
                                   opened: tool.id == fold.open ? fold.opened : fold.remaining, model: model)
                             .allowsHitTesting(tool.id == fold.open)
+                            .padding(.vertical, 6)
                     } else {
-                        ToolRow(tool: tool, state: state, style: isAll || model.place == .app ? .described : .plain,
-                                showsGutter: model.place != .app,
+                        ToolRow(tool: tool, state: state, style: .plain,
+                                groupPosition: position,
                                 isDimmed: fold.open != nil, isSelected: model.selection == .tool(tool.id), model: model)
                             .equatable()
                     }
@@ -200,21 +226,21 @@ struct SettingsRoot: View {
     @ViewBuilder
     private func page(_ id: String, _ settingID: String?) -> some View {
         if let tool = model.catalog.tool(id) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
                 if let settingID {
                     if case .editorView(let view)? = model.catalog.settings.first(where: { $0.setting.id == settingID })?.setting.control {
                         EditorHost(id: settingID, view: view).equatable()
                     } else {
                         SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: settingID),
-                                    parentEnabled: model.pageAllows(tool: tool, setting: settingID), model: model)
+                                    parentEnabled: model.pageAllows(tool: tool, setting: settingID),
+                                    grouped: true, model: model)
                     }
                 } else {
                     ToolPageHeader(tool: tool, state: ToolState(tool, model: model, recentlyOff: [:]), model: model)
-                        .padding(.bottom, 14)
-                    SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: nil), model: model)
+                    SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: nil),
+                                grouped: true, model: model)
                 }
             }
-            .padding(.horizontal, DS.Settings.rowInset)
         }
     }
 
@@ -223,13 +249,16 @@ struct SettingsRoot: View {
     private var results: some View {
         let match = model.query.trimmingCharacters(in: .whitespaces)
         let recentlyOff = model.recentlyOff
+        let foundItems = model.found
         return VStack(spacing: 0) {
-            ForEach(Array(model.found.enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(foundItems.enumerated()), id: \.element.id) { index, item in
+                let position = GroupPosition(isFirst: index == 0, isLast: index == foundItems.count - 1)
                 switch item {
                 case .tool(let id):
                     if let tool = model.catalog.tool(id) {
                         ToolRow(tool: tool, state: ToolState(tool, model: model, recentlyOff: recentlyOff),
-                                style: .found(match: match), isSelected: model.selection == item,
+                                style: .found(match: match), groupPosition: position,
+                                isSelected: model.selection == item,
                                 isSuggested: index == 0 && model.selection == nil, model: model)
                             .equatable()
                             .id(item.id)
@@ -245,17 +274,17 @@ struct SettingsRoot: View {
                                    model: model)
                             .equatable()
                             .padding(.horizontal, DS.Settings.rowInset)
+                            .modifier(GroupRowChrome(position: position, hasSeparator: !position.isLast, inset: DS.Settings.rowInset))
                     }
                 case .more:
                     EmptyView()
                 }
             }
-            if model.found.isEmpty {
+            if foundItems.isEmpty {
                 Text(FeatureStrings.clipboard(model.catalog.context.language).noResults)
                     .font(DS.Settings.line)
                     .foregroundStyle(DS.Settings.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, DS.Settings.rowInset)
                     .padding(.top, 12)
             }
         }
@@ -301,20 +330,17 @@ struct SettingsRoot: View {
     }
 }
 
-/// The page already carries the tool's name, so only its switch and line.
+/// The page already carries the tool's name, so its description on the left
+/// and its trailing switch on the right.
 private struct ToolPageHeader: View {
     let tool: Tool
     let state: ToolState
     let model: SettingsModel
 
     var body: some View {
-        HStack(spacing: DS.Settings.gap) {
-            if let isOn = state.isOn {
-                Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(tool.title) }
-                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
-            }
+        HStack(spacing: DS.Space.medium) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(tool.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
+                Text(state.unavailableText ?? tool.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
                 if let need = state.needText {
                     Text(need).font(DS.Settings.line).foregroundStyle(DS.Settings.warn)
                 }
@@ -324,10 +350,28 @@ private struct ToolPageHeader: View {
             if let button = state.needButton {
                 Button(button) { model.need(of: tool)?.action() }.buttonStyle(SettingsPillStyle())
             }
+            if let isOn = state.isOn {
+                Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(tool.title) }
+                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
+            }
         }
-        .frame(minHeight: DS.Settings.controlHeight)
-        .modifier(RowPlate(isFilled: model.selection == .tool(tool.id), isRinged: model.selection == .tool(tool.id), inset: 10))
+        .padding(.horizontal, DS.Settings.rowInset)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(GroupSurface())
+        .overlay {
+            if model.selection == .tool(tool.id) {
+                RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous)
+                    .strokeBorder(DS.Settings.accent, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
     }
+}
+
+private struct SettingsScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// Keeps an editor out of the window's own redraws: it watches its keys itself.

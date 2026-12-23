@@ -4,28 +4,35 @@
 import SwiftUI
 
 /// The switch: solid when on, an outline with a dot when off, so its state
-/// reads without color. The whole label flips it.
+/// reads without color. Trailing on the right so every control aligns.
 struct SettingsToggleStyle: ToggleStyle {
-    /// Off where the label is a row of its own that does something else.
+    /// Off where the label is a row of its own with an independent tap target.
     var showsLabel = true
 
     func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            HStack(spacing: DS.Settings.gap) {
-                SwitchArt(isOn: configuration.isOn)
-                if showsLabel {
+        Group {
+            if showsLabel {
+                HStack(spacing: DS.Space.medium) {
                     configuration.label
                         .font(DS.Settings.control)
                         .foregroundStyle(DS.Settings.ink)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button { configuration.isOn.toggle() } label: {
+                        SwitchArt(isOn: configuration.isOn)
+                    }
+                    .buttonStyle(.plain)
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { configuration.isOn.toggle() }
+            } else {
+                Button { configuration.isOn.toggle() } label: {
+                    SwitchArt(isOn: configuration.isOn)
+                }
+                .buttonStyle(.plain)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
@@ -39,16 +46,24 @@ private struct SwitchArt: View {
 
     var body: some View {
         ZStack {
-            Capsule().fill(DS.Settings.ink).opacity(isOn ? 1 : 0)
-            Capsule().strokeBorder(DS.Settings.off, lineWidth: 1.5).opacity(isOn ? 0 : 1)
+            Capsule()
+                .fill(DS.Settings.accent)
+                .frame(width: 36, height: 22)
+                .opacity(isOn ? 1 : 0)
+            // Inset inside a 38x24 frame so the 1.5pt stroke never clips flat at the caps.
+            Capsule()
+                .strokeBorder(DS.Settings.off, lineWidth: 1.5)
+                .frame(width: 36, height: 22)
+                .opacity(isOn ? 0 : 1)
             Circle()
-                .fill(isOn ? DS.Settings.onInk : DS.Settings.off)
+                .fill(isOn ? DS.Settings.onAccent : DS.Settings.off)
                 .frame(width: 12, height: 12)
+                .shadow(color: .black.opacity(isOn ? 0.28 : 0), radius: 1.5, y: 1)
                 .scaleEffect(isOn ? 16.0 / 12 : 1)
                 .offset(x: isOn ? 7 : -7)
         }
-        .frame(width: 36, height: 22)
-        .opacity(isEnabled ? 1 : 0.4)
+        .frame(width: 38, height: 24)
+        .opacity(isEnabled ? 1 : 0.42)
         .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.18), value: isOn)
     }
 }
@@ -58,16 +73,18 @@ struct SettingsPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(DS.Settings.captionEmphasis)
-            .foregroundStyle(DS.Settings.onInk)
+            .foregroundStyle(DS.Settings.onAccent)
             .padding(.horizontal, 13)
-            .frame(minHeight: 28)
-            .background(DS.Settings.ink, in: Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .frame(minHeight: 27)
+            .background(DS.Settings.accent, in: Capsule())
+            .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(Capsule())
     }
 }
 
-/// Every other button, in the color of the key caps.
+/// Every other button, with a crisp edge and subtle key-cap lift.
 struct SettingsQuietStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -78,7 +95,13 @@ struct SettingsQuietStyle: ButtonStyle {
             .padding(.horizontal, 10)
             .frame(minHeight: DS.Settings.capHeight)
             .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
-            .opacity(configuration.isPressed ? 0.6 : isEnabled ? 1 : 0.4)
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous)
+                    .strokeBorder(DS.Settings.capEdge, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.72 : isEnabled ? 1 : 0.42)
             .contentShape(Rectangle())
     }
 }
@@ -114,10 +137,11 @@ struct SettingsSlider: View {
                 Capsule().fill(DS.Settings.track)
                     .frame(width: max(0, Self.width - center - Self.knob / 2 - Self.gap), height: 3)
                     .offset(x: center + Self.knob / 2 + Self.gap)
-                Capsule().fill(DS.Settings.ink)
+                Capsule().fill(DS.Settings.accent)
                     .frame(width: max(0, center), height: 3)
                 Circle().fill(DS.Settings.ink)
                     .frame(width: Self.knob, height: Self.knob)
+                    .shadow(color: .black.opacity(0.28), radius: 2.5, y: 1)
                     .offset(x: center - Self.knob / 2)
             }
             .frame(width: Self.width, height: 20, alignment: .leading)
@@ -126,7 +150,7 @@ struct SettingsSlider: View {
             .overlay {
                 if focused {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(DS.Settings.ink, lineWidth: 2)
+                        .strokeBorder(DS.Settings.accent, lineWidth: 2)
                         .padding(-3)
                 }
             }
@@ -187,11 +211,11 @@ struct SettingsChoice: View {
     let pick: (String) -> Void
     @Environment(\.isEnabled) private var isEnabled
 
-    static func fitsAsChips(_ options: [Choice]) -> Bool {
-        options.count <= 3 && options.reduce(0) { $0 + $1.title.count } <= 26
+    static func fitsAsChips(_ options: [Choice], chosen: String? = "any") -> Bool {
+        chosen != nil && options.count <= 3 && options.reduce(0) { $0 + $1.title.count } <= 26
     }
 
-    private var fitsAsChips: Bool { Self.fitsAsChips(options) }
+    private var fitsAsChips: Bool { Self.fitsAsChips(options, chosen: chosen) }
 
     var body: some View {
         Group {
@@ -212,11 +236,11 @@ struct SettingsChoice: View {
                 Button { pick(option.id) } label: {
                     Text(option.title)
                         .font(DS.Settings.cap)
-                        .foregroundStyle(isChosen ? DS.Settings.onInk : DS.Settings.ink)
+                        .foregroundStyle(isChosen ? DS.Settings.onAccent : DS.Settings.ink)
                         .fixedSize()
                         .padding(.horizontal, 9)
                         .frame(height: DS.Settings.capHeight)
-                        .background(isChosen ? DS.Settings.ink : DS.Settings.fill,
+                        .background(isChosen ? DS.Settings.accent : DS.Settings.fill,
                                     in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
                         .contentShape(Rectangle())
                 }
@@ -264,11 +288,16 @@ struct SettingsTiles: View {
                 Button { pick(option.id) } label: {
                     VStack(spacing: 7) {
                         (option.art ?? AnyView(EmptyView()))
-                            .foregroundStyle(isChosen ? DS.Settings.onInk : DS.Settings.ghost)
+                            .foregroundStyle(isChosen ? DS.Settings.onAccent : DS.Settings.ghost)
                             .frame(maxWidth: .infinity)
                             .frame(height: 70)
-                            .background(isChosen ? DS.Settings.ink : DS.Settings.fill,
+                            .background(isChosen ? DS.Settings.accent : DS.Settings.fill,
                                         in: RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous)
+                                    .strokeBorder(isChosen ? Color.clear : DS.Settings.groupEdge, lineWidth: 1)
+                            )
+                            .shadow(color: .black.opacity(isChosen ? 0.22 : 0), radius: 6, y: 3)
                             .accessibilityHidden(true)
                         Text(option.title)
                             .font(isChosen ? DS.Settings.captionEmphasis : DS.Settings.caption)

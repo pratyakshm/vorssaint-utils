@@ -244,9 +244,14 @@ final class SettingsModel: ObservableObject {
     /// The settings of a pushed page.
     func pageSettings(tool: Tool, setting: String?) -> [Setting] {
         guard let setting else { return tool.settings.filter(tool.shows) }
-        guard case .page(let inner)? = catalog.settings.first(where: { $0.setting.id == setting })?.setting.control
+        guard let control = catalog.settings.first(where: { $0.setting.id == setting })?.setting.control
         else { return [] }
-        return inner.filter(tool.shows)
+        switch control {
+        case .page(let inner), .togglePage(_, _, _, let inner):
+            return inner.filter(tool.shows)
+        default:
+            return []
+        }
     }
 
     /// Whether every ancestor of a pushed page is enabled.
@@ -675,7 +680,7 @@ final class SettingsModel: ObservableObject {
         guard let (tool, found) = control(at: item), tool.allows(found) else { return true }
         let setting = found.setting
         switch setting.control {
-        case .toggle(let get, let set): change(setting, of: tool) { set(!get()) }
+        case .toggle(let get, let set), .togglePage(let get, let set, _, _): change(setting, of: tool) { set(!get()) }
         case .feature(let feature): change(setting, of: tool) { feature.turn(on: !feature.isOn) }
         case .choice, .tiles: return nudge(1, wrapping: true)
         default: break
@@ -723,6 +728,8 @@ final class SettingsModel: ObservableObject {
             guard tool.allows(found) else { return true }
             switch found.setting.control {
             case .page, .editorView: push(.page(tool: id, setting: settingID))
+            case .togglePage(_, _, let canOpen, _):
+                if canOpen() { push(.page(tool: id, setting: settingID)) } else { return flip(item) }
             case .button(_, _, let action): change(found.setting, of: tool, action)
             case .permission(let permission): permission.ask()
             case .shortcut(let role): recorder(for: role)?.beginRecording()
@@ -754,7 +761,7 @@ extension Control {
     /// Can be used right in a list of results; the others open their tool.
     var isLiveInResults: Bool {
         switch self {
-        case .toggle, .feature, .choice, .slider, .shortcut, .button, .permission, .value, .text: return true
+        case .toggle, .feature, .togglePage, .choice, .slider, .shortcut, .button, .permission, .value, .text: return true
         case .tiles, .apps, .page, .editorView, .customView: return false
         }
     }

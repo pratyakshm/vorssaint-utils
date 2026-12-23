@@ -55,8 +55,7 @@ extension Catalog {
                         tier: .core),
                 Setting("keepAwake.allowDisplaySleep", disp.allowDisplaySleep,
                         .toggle(DefaultsKey.keepAwakeAllowDisplaySleep),
-                        tier: .core,
-                        note: disp.allowDisplaySleepCaption),
+                        tier: .core),
                 Setting("keepAwake.clamshell", cap.lidClosed,
                         .choice(options: { [
                             Choice("sleep", cap.lidSleep),
@@ -97,7 +96,7 @@ extension Catalog {
                         }),
                         tier: .core,
                         note: (AppFeature.keepAwake.isOn && KeepAwakeManager.shared.clamshellSetupInProgress)
-                            ? s.configuring : s.clamshellExplanation,
+                            ? s.configuring : nil,
                         warning: (AppFeature.keepAwake.isOn && KeepAwakeManager.shared.clamshellSetupFailed)
                             ? s.sudoersFailed : nil,
                         keywords: [s.clamshellTitle, s.dimScreenOnLidCloseTitle, disp.sleepDisplaysOnLidClose],
@@ -493,7 +492,6 @@ private struct KeepAwakeSessionRow: View {
         .toggleStyle(SettingsToggleStyle())
         .padding(.vertical, DS.Space.xxSmall)
         .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
-        .padding(.leading, -DS.Settings.gutter)
     }
 }
 

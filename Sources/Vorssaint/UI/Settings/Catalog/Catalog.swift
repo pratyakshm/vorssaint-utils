@@ -64,8 +64,11 @@ final class Catalog {
     private static func flatten(_ settings: [Setting], of tool: Tool, path: [Setting]) -> [Found] {
         settings.flatMap { setting -> [Found] in
             var found = [Found(tool: tool, setting: setting, path: path)]
-            if case .page(let inner) = setting.control {
+            switch setting.control {
+            case .page(let inner), .togglePage(_, _, _, let inner):
                 found += flatten(inner, of: tool, path: path + [setting])
+            default:
+                break
             }
             return found
         }

@@ -943,21 +943,31 @@ struct PermissionsPortalSections: View {
 
     var body: some View {
         Group {
-            ForEach(visiblePermissions, id: \.self) { permission in
-                PermissionPortalRow(permission: permission,
-                                    hub: hub,
-                                    status: status(for: permission),
-                                    plain: plain)
-                if permission != visiblePermissions.last {
-                    if plain {
-                        Rectangle().fill(DS.Settings.rule).frame(height: 1)
-                    } else {
+            if plain {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(visiblePermissions, id: \.self) { permission in
+                        PermissionPortalRow(permission: permission,
+                                            hub: hub,
+                                            status: status(for: permission),
+                                            plain: true)
+                        if permission != visiblePermissions.last {
+                            Rectangle()
+                                .fill(DS.Settings.rule)
+                                .frame(height: 1)
+                                .padding(.leading, DS.Settings.iconSlot + DS.Settings.gap)
+                        }
+                    }
+                }
+            } else {
+                ForEach(visiblePermissions, id: \.self) { permission in
+                    PermissionPortalRow(permission: permission,
+                                        hub: hub,
+                                        status: status(for: permission),
+                                        plain: false)
+                    if permission != visiblePermissions.last {
                         Divider().padding(.leading, 42)
                     }
                 }
-            }
-            if plain {
-                Rectangle().fill(DS.Settings.rule).frame(height: 1).padding(.bottom, DS.Space.xxSmall)
             }
         }
         .onAppear {
@@ -1060,42 +1070,55 @@ private struct PermissionPortalRow: View {
         }
     }
 
+    /// One compact row per permission: tinted glyph, name, "Used by …" only
+    /// when missing and needed by an active feature, and trailing state/action.
     private var plainBody: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Space.medium) {
+        let missingNeeded = status == .missing && !activeFeatures.isEmpty
+        return HStack(spacing: DS.Space.medium) {
+            Image(systemName: permission.symbolName)
+                .font(.system(size: 14.5, weight: .medium))
+                .foregroundStyle(status == .missing ? DS.Settings.warn : status == .granted ? DS.Settings.ok : DS.Settings.ink2)
+                .frame(width: DS.Settings.iconSlot, alignment: .center)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(permission.name(hub))
-                    .font(DS.Settings.controlEmphasis)
+                    .font(DS.Settings.control)
                     .foregroundStyle(DS.Settings.ink)
-                Spacer(minLength: 0)
-                Text(chipText)
-                    .font(DS.Settings.readout)
-                    .foregroundStyle(status == .missing ? DS.Settings.warn : DS.Settings.ink2)
-            }
-            Text(permission.explainer(hub))
-                .font(DS.Settings.caption)
-                .foregroundStyle(DS.Settings.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(usedByLine)
-                .font(DS.Settings.caption)
-                .foregroundStyle(DS.Settings.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            if status == .granted, activeFeatures.isEmpty {
-                Text(hub.unusedBanner)
-                    .font(DS.Settings.caption)
-                    .foregroundStyle(DS.Settings.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: DS.Space.small) {
-                if status != .granted, hasRequestFlow {
-                    Button(hub.requestButton) { request() }
-                        .buttonStyle(SettingsPillStyle())
+                if missingNeeded {
+                    Text(usedByLine)
+                        .font(DS.Settings.caption)
+                        .foregroundStyle(DS.Settings.ink2)
+                        .lineLimit(1)
                 }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+
+            switch status {
+            case .granted:
+                Text(hub.statusGranted)
+                    .font(DS.Settings.readout)
+                    .foregroundStyle(DS.Settings.ok)
+            case .missing:
+                Text(hub.statusMissing)
+                    .font(DS.Settings.readout)
+                    .foregroundStyle(DS.Settings.warn)
+                if hasRequestFlow {
+                    Button(FeatureStrings.settingsCatalog(l10n.language).allow) { request() }
+                        .buttonStyle(SettingsPillStyle())
+                } else {
+                    Button(hub.openSystemSettings) { openSystemSettings() }
+                        .buttonStyle(SettingsQuietStyle())
+                }
+            case .unknown:
                 Button(hub.openSystemSettings) { openSystemSettings() }
                     .buttonStyle(SettingsQuietStyle())
             }
-            .padding(.top, DS.Space.xxSmall)
         }
-        .padding(.vertical, DS.Space.xxSmall)
+        .padding(.vertical, missingNeeded ? 8 : 4)
+        .frame(minHeight: DS.Settings.rowHeight)
         .accessibilityElement(children: .combine)
     }
 

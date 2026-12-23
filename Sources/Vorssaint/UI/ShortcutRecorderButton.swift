@@ -343,16 +343,39 @@ final class RecorderButton: NSButton {
             return
         }
         let ink = NSColor(DS.Settings.ink)
+        let isEmpty = !isRecording && emptyTitle != nil
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         var x: CGFloat = 0
         for cap in caps {
             let frame = NSRect(x: x, y: (bounds.height - DS.Settings.capHeight) / 2,
                                width: capWidth(cap), height: DS.Settings.capHeight)
-            let shape = NSBezierPath(roundedRect: frame, xRadius: DS.Settings.capRadius, yRadius: DS.Settings.capRadius)
-            (isRecording ? ink : NSColor(DS.Settings.fill)).setFill()
+            let inset = frame.insetBy(dx: 0.5, dy: 0.5)
+            // Subtle bottom lip gives each key cap physical depth with zero GPU blur.
+            if !isEmpty && !isRecording {
+                let lip = NSBezierPath(roundedRect: inset.offsetBy(dx: 0, dy: 1),
+                                       xRadius: DS.Settings.capRadius, yRadius: DS.Settings.capRadius)
+                NSColor.black.withAlphaComponent(isDark ? 0.36 : 0.10).setFill()
+                lip.fill()
+            }
+            let shape = NSBezierPath(roundedRect: inset, xRadius: DS.Settings.capRadius, yRadius: DS.Settings.capRadius)
+            if isRecording {
+                ink.setFill()
+            } else if isEmpty {
+                NSColor.clear.setFill()
+            } else {
+                NSColor(DS.Settings.fill).setFill()
+            }
             shape.fill()
+            if !isRecording {
+                shape.lineWidth = 1
+                NSColor(DS.Settings.capEdge).setStroke()
+                shape.stroke()
+            }
             let text = NSAttributedString(string: cap, attributes: [
                 .font: Self.capFont,
-                .foregroundColor: isRecording ? NSColor(DS.Settings.onInk) : ink,
+                .foregroundColor: isRecording
+                    ? NSColor(DS.Settings.onInk)
+                    : isEmpty ? NSColor(DS.Settings.ink2) : ink,
             ])
             let size = text.size()
             text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))

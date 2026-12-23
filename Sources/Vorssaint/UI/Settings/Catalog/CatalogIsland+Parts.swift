@@ -14,7 +14,8 @@ extension Catalog {
         return rows
     }
 
-    static func islandPart(_ module: NotchModule, _ c: CatalogContext) -> [Setting] {
+    static func islandPart(_ module: NotchModule, _ c: CatalogContext,
+                           section: String? = nil, icon: String? = nil) -> [Setting] {
         let id = "island.part." + module.rawValue
         let title = module.title(c.language)
         let defaults = UserDefaults.standard
@@ -23,19 +24,23 @@ extension Catalog {
             .downloads: .notchDownloads, .agents: .notchAgents, .watch: .notchWatch
         ]
         let feature = own[module]
-        let control = Control.toggle(get: {
+        let getOn = {
             NotchSupport.modules().contains(module) && (feature?.isOn ?? true)
-        }, set: { shown in
+        }
+        let setOn: (Bool) -> Void = { shown in
             feature?.turn(on: shown)
             if module == .camera { defaults.set(shown, forKey: DefaultsKey.notchCameraEnabled) }
             let key = DefaultsKey.notchHiddenModules
             var hidden = Set((defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init))
             if shown { hidden.remove(module.rawValue) } else { hidden.insert(module.rawValue) }
             defaults.set(hidden.sorted().joined(separator: ","), forKey: key)
-        })
-        var rows = [Setting(id, title, control, links: [.init(notch: .module(module))],
+        }
+        let hasOptions = ![.mixer, .system, .tools, .scratchpad].contains(module)
+        guard hasOptions else {
+            return [Setting(id, title, .toggle(get: getOn, set: setOn), section: section, icon: icon,
+                            links: [.init(notch: .module(module))],
                             enabled: feature?.isOffered ?? module.isAvailable(), changed: syncIsland)]
-        guard ![.mixer, .system, .tools, .scratchpad].contains(module) else { return rows }
+        }
         var options = [Setting(id + ".editor", title, .custom { NotchSettings(.options(module)) })]
         if module == .music {
             let music = FeatureStrings.notchMusicExtras(c.language)
@@ -50,10 +55,13 @@ extension Catalog {
                         enabled: NotchAudioLevelSupport.isSupported, changed: syncIsland)
             ]
         }
-        rows.append(Setting(id + ".options", title + " · " + FeatureStrings.notchEditor(c.language).content,
-                            .page(options), keywords: islandTerms(module, c),
-                            enabled: module.isAvailable() && (module != .files || defaults.bool(forKey: DefaultsKey.notchShelf))))
-        return rows
+        let canOpen = {
+            module.isAvailable() && (module != .files || defaults.bool(forKey: DefaultsKey.notchShelf))
+        }
+        return [Setting(id, title, .togglePage(get: getOn, set: setOn, canOpen: canOpen, settings: options),
+                        section: section, icon: icon, keywords: islandTerms(module, c),
+                        links: [.init(notch: .module(module))],
+                        enabled: feature?.isOffered ?? module.isAvailable(), changed: syncIsland)]
     }
 
     private static func islandTerms(_ module: NotchModule, _ c: CatalogContext) -> [String] {
