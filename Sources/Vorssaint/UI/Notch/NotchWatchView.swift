@@ -8,7 +8,7 @@ struct NotchWatchSettingsControls: View {
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
+    private var enabled: Bool { AppFeature.notchWatch.isOn }
     @AppStorage(DefaultsKey.notchWatchSound) private var sound = true
     private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
 
@@ -29,7 +29,8 @@ struct NotchWatchView: View {
     @ObservedObject private var watch = NotchWatchService.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
+    @ObservedObject private var features = FeatureRuntime.shared
+    private var enabled: Bool { AppFeature.notchWatch.isOn }
     @Environment(\.notchSettingsPreview) private var preview
     private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
 
@@ -267,7 +268,7 @@ private struct NotchWatchSetupView: View {
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
+    private var enabled: Bool { AppFeature.notchWatch.isOn }
     /// The page follows a grant made in System Settings while it is shown;
     /// nothing checks for one while it is away.
     @State private var pollingDemandID = UUID()

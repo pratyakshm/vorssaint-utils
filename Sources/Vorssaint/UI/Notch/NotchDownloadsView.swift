@@ -8,7 +8,7 @@ struct NotchDownloadsSettingsControls: View {
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
+    private var enabled: Bool { AppFeature.notchDownloads.isOn }
     private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
 
     var body: some View {
@@ -35,7 +35,7 @@ private struct NotchDownloadsSetupView: View {
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
+    private var enabled: Bool { AppFeature.notchDownloads.isOn }
     private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
 
     var body: some View {
@@ -121,7 +121,8 @@ struct NotchDownloadsView: View {
     let size: CGSize
     @ObservedObject private var downloads = NotchDownloadService.shared
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
+    @ObservedObject private var features = FeatureRuntime.shared
+    private var enabled: Bool { AppFeature.notchDownloads.isOn }
     @Environment(\.notchSettingsPreview) private var preview
     private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
 
