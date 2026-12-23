@@ -28,7 +28,6 @@ struct NotchMascotSettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var text: NotchMascotStrings { FeatureStrings.notchMascot(l10n.language) }
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
 
     private var look: NotchMascotLook {
         NotchMascotLook(style: NotchMascotStyle(rawValue: style) ?? .minimal,

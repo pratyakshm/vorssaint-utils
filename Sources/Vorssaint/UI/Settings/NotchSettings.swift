@@ -48,8 +48,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchHideUntilHover) private var hideUntilHover = false
     @AppStorage(DefaultsKey.notchHiddenShowsActivity) private var hiddenShowsActivity = false
     @AppStorage(DefaultsKey.notchCoversMenus) private var coversMenus = true
-    @AppStorage(DefaultsKey.notchHoverDelay) private var hoverDelay = NotchSupport.defaultHoverDelay
-    @AppStorage(DefaultsKey.notchCloseDelay) private var closeDelay = NotchSupport.defaultCloseDelay
     @AppStorage(DefaultsKey.notchReturnHome) private var returnHome = false
     @AppStorage(DefaultsKey.notchHomeModule) private var homeModule = NotchModule.controls.rawValue
     @AppStorage(DefaultsKey.notchOpensActivity) private var opensActivity = true
@@ -59,7 +57,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchInputSource) private var inputSource = true
     @AppStorage(DefaultsKey.notchMicrophone) private var microphone = true
     @AppStorage(DefaultsKey.notchBrightness) private var brightness = true
-    @AppStorage(DefaultsKey.notchLevelBelow) private var levelBelow = false
     @AppStorage(DefaultsKey.notchBattery) private var battery = true
     @AppStorage(DefaultsKey.notchClipboard) private var clipboard = true
     @AppStorage(DefaultsKey.notchClipboardWindow) private var clipboardWindow = true
@@ -80,8 +77,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchHiddenControls) private var hiddenControls = NotchControlItem.defaultHidden
     @AppStorage(DefaultsKey.notchControlOrder) private var controlOrder = ""
     @AppStorage(DefaultsKey.notchShowInCaptures) private var showInCaptures = true
-    @AppStorage(DefaultsKey.notchLockScreen) private var lockScreen = false
-    @AppStorage(DefaultsKey.notchLockSounds) private var lockSounds = false
     @AppStorage(DefaultsKey.notchSize) private var size = NotchSize.spacious.rawValue
     @AppStorage(DefaultsKey.notchOutlineEnabled) private var outlineEnabled = false
     @AppStorage(DefaultsKey.notchHideMenuBarGap) private var hideMenuBarGap = false
@@ -93,8 +88,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchCapsuleFitHeight) private var capsuleFitHeight = 0.0
     @AppStorage(DefaultsKey.notchCapsuleFitDrop) private var capsuleFitDrop = 0.0
     @AppStorage(DefaultsKey.notchHapticFeedback) private var hapticFeedback = true
-    @AppStorage(DefaultsKey.notchTranslucentBackground) private var translucentBackground = false
-    @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var liquidGlass = false
     @AppStorage(DefaultsKey.notchRestingGlass) private var restingGlass = false
     @AppStorage(DefaultsKey.notchRestingGlassTint) private var restingGlassTint = NotchRestingGlass.defaultTint
     @AppStorage(DefaultsKey.notchRestingGlassFrost) private var restingGlassFrost = NotchRestingGlass.defaultFrost
@@ -103,22 +96,17 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchCaptureControls) private var captureControls = true
     @AppStorage(DefaultsKey.notchQuickPanel) private var quickPanel = true
     @AppStorage(DefaultsKey.notchAppPanel) private var appPanel = false
-    @AppStorage(DefaultsKey.notchHidesMenuBarIcon) private var hidesMenuBarIcon = false
     @AppStorage(DefaultsKey.notchKeepAwakeActivity) private var keepAwakeActivity = false
     @AppStorage(DefaultsKey.notchScratchpad) private var scratchpad = true
     @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessControlEnabled = false
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var clipboardHistoryEnabled = false
     @AppStorage(DefaultsKey.notchHoverExpands) private var hoverExpand = true
-    @AppStorage(DefaultsKey.notchSpringMass) private var springMass = NotchMotion.defaultSpringMass
-    @AppStorage(DefaultsKey.notchSpringStiffness) private var springStiffness = NotchMotion.defaultSpringStiffness
-    @AppStorage(DefaultsKey.notchSpringDamping) private var springDamping = NotchMotion.defaultSpringDamping
     @AppStorage(DefaultsKey.notchQuickAccessLayout) private var accessData = Data()
     @State private var selectedModule = NotchModule.controls
     @State private var draggingModule: NotchModule?
     @State private var draggingControl: NotchControlItem?
     @State private var preferredPlayers: [NotchPreferredPlayer.Choice]?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
     private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
 
@@ -527,25 +515,6 @@ struct NotchSettings: View {
         }
     }
 
-    /// The one feature a page needs; Captures and System accept any of several.
-    private func moduleFeature(_ module: NotchModule) -> AppFeature? {
-        switch module {
-        case .controls, .music, .captures, .system: return nil
-        case .mixer: return .mixer
-        case .clipboard: return .clipboardHistory
-        case .files: return .shelf
-        case .tools: return .quickLauncher
-        case .calendar: return .notchCalendar
-        case .notifications: return .notchNotifications
-        case .timer: return .notchTimer
-        case .camera: return .cameraPreview
-        case .downloads: return .notchDownloads
-        case .scratchpad: return .scratchpad
-        case .agents: return .notchAgents
-        case .watch: return .notchWatch
-        }
-    }
-
     private func pageReason(_ module: NotchModule, feature: AppFeature?) -> String {
         if let feature, !feature.isAvailable { return feature.enableReason(l10n) }
         return editor.showPage(module.title(l10n.language))
@@ -680,21 +649,6 @@ struct NotchSettings: View {
         }
     }
 
-    /// A correction around zero, signed so the untouched value reads as none.
-    private func fitSlider(_ title: String, card: String, value: Binding<Double>, range: ClosedRange<Double>,
-                           step: Double) -> some View {
-        let bounded = Binding(get: { NotchSize.clamped(value.wrappedValue, to: range, fallback: 0) },
-                              set: { value.wrappedValue = NotchSize.clamped($0, to: range, fallback: 0) })
-        let formatted = bounded.wrappedValue.formatted(.number.sign(strategy: .always(includingZero: false))
-            .precision(.fractionLength(0...1)).locale(Locale(identifier: l10n.language.rawValue)))
-        return GridRow {
-            Text(title).fixedSize().accessibilityHidden(true)
-            // Other cards have sliders with the same names.
-            Slider(value: bounded, in: range, step: step) { Text("\(card), \(title)") }.labelsHidden()
-                .accessibilityValue(formatted)
-            Text(formatted).monospacedDigit().foregroundStyle(.secondary).frame(width: 38)
-        }
-    }
     private var orderedShortcuts: [NotchControlItem] {
         let stored = controlOrder.split(separator: ",").compactMap { NotchControlItem(rawValue: String($0)) }
         var seen = Set<NotchControlItem>()

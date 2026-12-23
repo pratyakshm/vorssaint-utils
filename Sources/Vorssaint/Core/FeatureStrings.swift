@@ -164,14 +164,7 @@ struct MixerFeatureStrings {
 }
 
 extension SettingsCategoryStrings {
-    static let ko = SettingsCategoryStrings(
-        essentials: "기본 기능",
-        windowsControls: "윈도우 및 제어",
-        files: "파일",
-        utilities: "유틸리티",
-        app: "앱",
-        appManagement: "앱 관리"
-    )
+    static let ko = SettingsCategoryStrings(appManagement: "앱 관리")
 }
 
 extension ClipboardFeatureStrings {
@@ -389,156 +382,39 @@ extension MonitorAlertFeatureStrings {
 }
 
 struct SettingsCategoryStrings {
-    let essentials: String
-    let windowsControls: String
-    let files: String
-    let utilities: String
-    let app: String
     let appManagement: String
 
-    static let enUS = SettingsCategoryStrings(
-        essentials: "Essentials",
-        windowsControls: "Window controls",
-        files: "Files",
-        utilities: "Utilities",
-        app: "App",
-        appManagement: "App management"
-    )
+    static let enUS = SettingsCategoryStrings(appManagement: "App management")
 
-    static let nl = SettingsCategoryStrings(
-        essentials: "Basisfuncties",
-        windowsControls: "Vensterbediening",
-        files: "Bestanden",
-        utilities: "Hulpprogramma’s",
-        app: "App",
-        appManagement: "Appbeheer"
-    )
+    static let nl = SettingsCategoryStrings(appManagement: "Appbeheer")
 
-    static let ptBR = SettingsCategoryStrings(
-        essentials: "Essenciais",
-        windowsControls: "Janelas e controles",
-        files: "Arquivos",
-        utilities: "Utilitários",
-        app: "App",
-        appManagement: "Gestão de apps"
-    )
+    static let ptBR = SettingsCategoryStrings(appManagement: "Gestão de apps")
 
-    static let tr = SettingsCategoryStrings(
-        essentials: "Temel",
-        windowsControls: "Pencereler ve denetimler",
-        files: "Dosyalar",
-        utilities: "Araçlar",
-        app: "Uygulama",
-        appManagement: "Uygulama yönetimi"
-    )
+    static let tr = SettingsCategoryStrings(appManagement: "Uygulama yönetimi")
 
-    static let ru = SettingsCategoryStrings(
-        essentials: "Основное",
-        windowsControls: "Окна и управление",
-        files: "Файлы",
-        utilities: "Утилиты",
-        app: "Приложение",
-        appManagement: "Управление приложениями"
-    )
+    static let ru = SettingsCategoryStrings(appManagement: "Управление приложениями")
 
-    static let es = SettingsCategoryStrings(
-        essentials: "Esenciales",
-        windowsControls: "Ventanas y controles",
-        files: "Archivos",
-        utilities: "Utilidades",
-        app: "App",
-        appManagement: "Gestión de apps"
-    )
+    static let es = SettingsCategoryStrings(appManagement: "Gestión de apps")
 
-    static let ca = SettingsCategoryStrings(
-        essentials: "Essencials",
-        windowsControls: "Controls de finestres",
-        files: "Arxius",
-        utilities: "Utilitats",
-        app: "App",
-        appManagement: "Gestió d’apps"
-    )
+    static let ca = SettingsCategoryStrings(appManagement: "Gestió d’apps")
 
-    static let sk = SettingsCategoryStrings(
-        essentials: "Základné",
-        windowsControls: "Okná a ovládanie",
-        files: "Súbory",
-        utilities: "Pomôcky",
-        app: "Apka",
-        appManagement: "Správa aplikácií"
-    )
+    static let sk = SettingsCategoryStrings(appManagement: "Správa aplikácií")
 
-    static let cs = SettingsCategoryStrings(
-        essentials: "Základní",
-        windowsControls: "Okna a ovládání",
-        files: "Soubory",
-        utilities: "Pomůcky",
-        app: "Aplikace",
-        appManagement: "Správa aplikací"
-    )
+    static let cs = SettingsCategoryStrings(appManagement: "Správa aplikací")
 
-    static let de = SettingsCategoryStrings(
-        essentials: "Grundlagen",
-        windowsControls: "Fenster und Steuerung",
-        files: "Dateien",
-        utilities: "Dienstprogramme",
-        app: "App",
-        appManagement: "App-Verwaltung"
-    )
+    static let de = SettingsCategoryStrings(appManagement: "App-Verwaltung")
 
-    static let fr = SettingsCategoryStrings(
-        essentials: "Essentiel",
-        windowsControls: "Fenêtres et contrôles",
-        files: "Fichiers",
-        utilities: "Utilitaires",
-        app: "App",
-        appManagement: "Gestion des apps"
-    )
+    static let fr = SettingsCategoryStrings(appManagement: "Gestion des apps")
 
-    static let it = SettingsCategoryStrings(
-        essentials: "Essenziali",
-        windowsControls: "Finestre e controlli",
-        files: "File",
-        utilities: "Utilità",
-        app: "App",
-        appManagement: "Gestione delle app"
-    )
+    static let it = SettingsCategoryStrings(appManagement: "Gestione delle app")
 
-    static let ja = SettingsCategoryStrings(
-        essentials: "基本機能",
-        windowsControls: "ウインドウと操作",
-        files: "ファイル",
-        utilities: "ユーティリティ",
-        app: "App",
-        appManagement: "Appの管理"
-    )
+    static let ja = SettingsCategoryStrings(appManagement: "Appの管理")
 
-    static let zhHans = SettingsCategoryStrings(
-        essentials: "基础功能",
-        windowsControls: "窗口与控制",
-        files: "文件",
-        utilities: "实用工具",
-        app: "App",
-        appManagement: "App 管理"
-    )
+    static let zhHans = SettingsCategoryStrings(appManagement: "App 管理")
 
-    static let zhTW = SettingsCategoryStrings(
-        essentials: "基本功能",
-        windowsControls: "視窗與控制",
-        files: "檔案",
-        utilities: "工具程式",
-        app: "App",
-        appManagement: "App 管理"
-    )
+    static let zhTW = SettingsCategoryStrings(appManagement: "App 管理")
 
-    static let zhHK = SettingsCategoryStrings(
-        essentials: "基本功能",
-        windowsControls: "視窗及控制",
-        files: "檔案",
-        utilities: "工具",
-        app: "App",
-        appManagement: "App 管理"
-    )
+    static let zhHK = SettingsCategoryStrings(appManagement: "App 管理")
 }
 
 struct ClipboardFeatureStrings {
@@ -4080,14 +3956,7 @@ struct MonitorAlertFeatureStrings {
 }
 
 extension SettingsCategoryStrings {
-    static let uk = SettingsCategoryStrings(
-        essentials: "Основне",
-        windowsControls: "Керування вікнами",
-        files: "Файли",
-        utilities: "Утиліти",
-        app: "Програма",
-        appManagement: "Керування програмами"
-    )
+    static let uk = SettingsCategoryStrings(appManagement: "Керування програмами")
 }
 
 extension ClipboardFeatureStrings {
