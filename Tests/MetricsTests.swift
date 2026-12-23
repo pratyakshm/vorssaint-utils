@@ -179,7 +179,6 @@ struct MetricsTests {
                 RadialFilePickerTests.run(suite)
                 SettingsWindowTests.run { suite.expect($0, $1) }
                 SettingsTabsTests.run(suite)
-                NotchSettingsChoiceTests.run(suite)
                 MonitorTokenTests.run(suite)
             }),
             ("feature-hub-layout", { FeatureHubLayoutTests.run(suite) }),

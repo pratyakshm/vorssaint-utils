@@ -6,294 +6,165 @@ import SwiftUI
 
 /// Edits how the command bar invokes: a stack of transition layers for
 /// opening and another for closing, each with its own kind, timing and
-/// curve. The Copy config button writes the whole setup as JSON, which is
-/// the format to hand back when asking for a tuned default.
+/// curve. Copy writes the whole setup as JSON, which Paste reads back.
 struct CommandBarTransitionEditor: View {
-    let embedded: Bool
+    private typealias Layer = CommandBarAppearTransition.Layer
     @AppStorage(DefaultsKey.commandBarAppearTransition) private var stored = ""
-
-    init(embedded: Bool = false) {
-        self.embedded = embedded
-    }
     @ObservedObject private var l10n = L10n.shared
     @State private var draft = CommandBarAppearTransition.default
-    @State private var importText = ""
     @State private var importError: String?
     @State private var copied = false
 
     private var locale: Locale { Locale(identifier: l10n.language.rawValue) }
 
     var body: some View {
-        Group {
-            if embedded {
-                content
-            } else {
-                ScrollView {
-                    content
-                        .padding(DS.Space.xLarge)
+        VStack(alignment: .leading, spacing: 14) {
+            layerGroup("Open", empty: "The bar appears at once", $draft.openLayers, isOpen: true)
+            layerGroup("Close", empty: "The bar leaves at once", $draft.closeLayers, isOpen: false)
+            group("Island drop") {
+                slider("Pace", value: draft.droplet.durationScale, in: 0.25...2, step: 0.05,
+                       { String(format: "%.2fx", locale: locale, $0) }) { draft.droplet.durationScale = $0 }
+                IslandRule()
+                slider("Fade off", value: draft.droplet.fadeDuration, in: 0...0.5, step: 0.01, milliseconds) {
+                    draft.droplet.fadeDuration = $0
                 }
-                .frame(width: 520, height: 560)
+            }
+            group(nil) {
+                SettingLine(title: "Window follows the scale") {
+                    Toggle("Window follows the scale", isOn: Binding(get: { draft.followWindow }, set: {
+                        draft.followWindow = $0
+                        save()
+                    }))
+                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
+                }
+                IslandRule()
+                SettingLine(title: "Config", note: importError) {
+                    HStack(spacing: DS.Space.small) {
+                        Button("Paste") { importConfig() }
+                        Button(copied ? "Copied" : "Copy") { copyConfig() }
+                    }
+                }
+                IslandRule()
+                SettingLine(title: "Command Bar") {
+                    HStack(spacing: DS.Space.small) {
+                        Button("Reset") {
+                            draft = .default
+                            save()
+                        }
+                        .disabled(draft == .default)
+                        Button("Preview") { CommandBarService.shared.show() }
+                    }
+                }
             }
         }
+        .buttonStyle(SettingsQuietStyle())
         .onAppear { draft = CommandBarAppearTransition.decode(stored) }
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: DS.Space.rowGap) {
-            if !embedded {
-                Text("Invoke transition")
-                    .font(DS.Font.cardTitle)
+    private func group<Content: View>(_ title: String?, @ViewBuilder _ rows: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let title {
+                Text(title).font(DS.Settings.captionEmphasis).foregroundStyle(DS.Settings.ink2)
+                    .padding(.leading, 4).accessibilityAddTraits(.isHeader)
             }
-            layerGroup(title: "Open", layers: $draft.openLayers, isOpen: true)
-            layerGroup(title: "Close", layers: $draft.closeLayers, isOpen: false)
-            Toggle("Window follows the scale", isOn: $draft.followWindow)
-                .font(DS.Font.body)
-                .onChange(of: draft.followWindow) { _, _ in save() }
-            dropletGroup
-            HStack(spacing: DS.Space.medium) {
-                Button("Preview") { CommandBarService.shared.show() }
-                Button("Reset to defaults") {
-                    draft = .default
-                    save()
-                }
-                .disabled(draft == .default)
-                Spacer()
-                Button(copied ? "Copied" : "Copy config") { copyConfig() }
-                    .buttonStyle(.borderedProminent)
-            }
-            importGroup
+            VStack(spacing: 0) { rows() }
+                .padding(.horizontal, DS.Settings.rowInset)
+                .modifier(GroupSurface())
         }
     }
 
     // MARK: - Layer stacks
 
-    private func layerGroup(title: String,
-                            layers: Binding<[CommandBarAppearTransition.Layer]>,
+    private func layerGroup(_ title: String, empty: String, _ layers: Binding<[CommandBarAppearTransition.Layer]>,
                             isOpen: Bool) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack {
-                Text(title)
-                    .font(DS.Font.rowTitle)
-                Spacer()
-                Menu("Add layer") {
-                    ForEach(CommandBarAppearTransition.Layer.Kind.allCases, id: \.self) { kind in
-                        Button(kindTitle(kind)) {
-                            addLayer(kind: kind, to: layers, isOpen: isOpen)
-                        }
+        group(title) {
+            ForEach(layers) { $layer in
+                layerRows($layer, in: layers)
+                IslandRule()
+            }
+            SettingLine(title: layers.wrappedValue.isEmpty ? empty : "") {
+                Menu("Add motion") {
+                    ForEach(Layer.Kind.allCases, id: \.self) { kind in
+                        Button(kindTitle(kind)) { addLayer(kind: kind, to: layers, isOpen: isOpen) }
                     }
                 }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
                 .disabled(layers.wrappedValue.count >= CommandBarAppearTransition.maxLayers)
             }
-            if layers.wrappedValue.isEmpty {
-                Text(isOpen ? "No motion: the bar appears at once."
-                    : "No motion: the bar leaves at once.")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.tertiary)
-            }
-            ForEach(layers) { $layer in
-                layerRow(layer: $layer,
-                         canMoveUp: layers.wrappedValue.first?.id != layer.id,
-                         canMoveDown: layers.wrappedValue.last?.id != layer.id,
-                         onMoveUp: { move(layer, in: layers, by: -1) },
-                         onMoveDown: { move(layer, in: layers, by: 1) },
-                         onDelete: { delete(layer, from: layers) })
-            }
         }
     }
 
-    private func layerRow(layer: Binding<CommandBarAppearTransition.Layer>,
-                          canMoveUp: Bool, canMoveDown: Bool,
-                          onMoveUp: @escaping () -> Void,
-                          onMoveDown: @escaping () -> Void,
-                          onDelete: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack(spacing: DS.Space.xSmall) {
-                Picker("", selection: layer.kind) {
-                    ForEach(CommandBarAppearTransition.Layer.Kind.allCases, id: \.self) { kind in
-                        Text(kindTitle(kind)).tag(kind)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .frame(width: 130)
-                .onChange(of: layer.wrappedValue.kind) { _, _ in save() }
-                Spacer()
-                Button("↑") { onMoveUp() }.disabled(!canMoveUp)
-                Button("↓") { onMoveDown() }.disabled(!canMoveDown)
-                Button("Remove") { onDelete() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+    @ViewBuilder
+    private func layerRows(_ layer: Binding<CommandBarAppearTransition.Layer>,
+                           in layers: Binding<[CommandBarAppearTransition.Layer]>) -> some View {
+        let value = layer.wrappedValue
+        let set = { (change: (inout CommandBarAppearTransition.Layer) -> Void) in
+            change(&layer.wrappedValue)
+            save()
+        }
+        HStack(spacing: DS.Space.small) {
+            SettingsChoice(title: kindTitle(value.kind),
+                           options: Layer.Kind.allCases.map { Choice(kindTitle($0), kindTitle($0)) },
+                           chosen: kindTitle(value.kind), custom: "", isMenu: true) { picked in
+                guard let kind = Layer.Kind.allCases.first(where: { kindTitle($0) == picked }) else { return }
+                set { $0.kind = kind }
             }
-            HStack(spacing: DS.Space.xSmall) {
-                Text("From")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .leading)
-                Slider(value: layer.from, in: layer.wrappedValue.valueRange(), step: layerStep(layer.wrappedValue.kind))
-                    .onChange(of: layer.wrappedValue.from) { _, _ in save() }
-                Text(layerValue(layer.wrappedValue.from, kind: layer.wrappedValue.kind))
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 52, alignment: .trailing)
-                    .monospacedDigit()
-            }
-            HStack(spacing: DS.Space.xSmall) {
-                Text("To")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .leading)
-                Slider(value: layer.to, in: layer.wrappedValue.valueRange(), step: layerStep(layer.wrappedValue.kind))
-                    .onChange(of: layer.wrappedValue.to) { _, _ in save() }
-                Text(layerValue(layer.wrappedValue.to, kind: layer.wrappedValue.kind))
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 52, alignment: .trailing)
-                    .monospacedDigit()
-            }
-            Picker("", selection: layer.curve) {
-                ForEach(CommandBarAppearTransition.Layer.Curve.allCases, id: \.self) { curve in
-                    Text(curveTitle(curve)).tag(curve)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .onChange(of: layer.wrappedValue.curve) { _, _ in save() }
-            if layer.wrappedValue.curve == .spring {
-                springControls(layer: layer)
-            } else {
-                HStack(spacing: DS.Space.xSmall) {
-                    Text("Duration")
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 60, alignment: .leading)
-                    Slider(value: layer.duration, in: 0...1, step: 0.01)
-                        .onChange(of: layer.wrappedValue.duration) { _, _ in save() }
-                    Text("\(Int((layer.wrappedValue.duration * 1000).rounded())) ms")
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 56, alignment: .trailing)
-                        .monospacedDigit()
-                }
-                HStack(spacing: DS.Space.xSmall) {
-                    Text("Delay")
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 60, alignment: .leading)
-                    Slider(value: layer.delay, in: 0...0.5, step: 0.01)
-                        .onChange(of: layer.wrappedValue.delay) { _, _ in save() }
-                    Text("\(Int((layer.wrappedValue.delay * 1000).rounded())) ms")
-                        .font(DS.Font.panelFloor)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 56, alignment: .trailing)
-                        .monospacedDigit()
-                }
+            Spacer(minLength: 0)
+            icon("arrow.up", "Move up") { move(value, in: layers, by: -1) }
+                .disabled(layers.wrappedValue.first?.id == value.id)
+            icon("arrow.down", "Move down") { move(value, in: layers, by: 1) }
+                .disabled(layers.wrappedValue.last?.id == value.id)
+            icon("xmark", "Remove") { delete(value, from: layers) }
+        }
+        .frame(minHeight: DS.Settings.controlHeight)
+        slider("From", value: value.from, in: value.valueRange(), step: layerStep(value.kind),
+               { layerValue($0, kind: value.kind) }) { new in set { $0.from = new } }
+        slider("To", value: value.to, in: value.valueRange(), step: layerStep(value.kind),
+               { layerValue($0, kind: value.kind) }) { new in set { $0.to = new } }
+        SettingLine(title: "Curve") {
+            SettingsChoice(title: "Curve", options: Layer.Curve.allCases.map { Choice(curveTitle($0), curveTitle($0)) },
+                           chosen: curveTitle(value.curve), custom: "", isMenu: true) { picked in
+                guard let curve = Layer.Curve.allCases.first(where: { curveTitle($0) == picked }) else { return }
+                set { $0.curve = curve }
             }
         }
-        .padding(DS.Space.small)
-        .background(
-            RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
-        )
-    }
-
-    private func springControls(layer: Binding<CommandBarAppearTransition.Layer>) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            springSlider(title: "Mass", value: layer.mass, in: 0.1...4, step: 0.1, places: 1)
-            springSlider(title: "Stiffness", value: layer.stiffness, in: 10...400, step: 1, places: 0)
-            springSlider(title: "Damping", value: layer.damping, in: 1...40, step: 0.5, places: 1)
-            HStack {
-                Text("Settles in \(settleMilliseconds(layer.wrappedValue)) ms")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Spacer()
-                Text("Delay")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                Slider(value: layer.delay, in: 0...0.5, step: 0.01)
-                    .frame(width: 110)
-                    .onChange(of: layer.wrappedValue.delay) { _, _ in save() }
-            }
+        if value.curve == .spring {
+            slider("Mass", value: value.mass, in: 0.1...4, step: 0.1, decimal) { new in set { $0.mass = new } }
+            slider("Stiffness", value: value.stiffness, in: 10...400, step: 1, { "\(Int($0))" }) { new in set { $0.stiffness = new } }
+            slider("Damping", value: value.damping, in: 1...40, step: 0.5, decimal) { new in set { $0.damping = new } }
+        } else {
+            slider("Duration", value: value.duration, in: 0...1, step: 0.01, milliseconds) { new in set { $0.duration = new } }
         }
-        .onChange(of: layer.wrappedValue.mass) { _, _ in save() }
-        .onChange(of: layer.wrappedValue.stiffness) { _, _ in save() }
-        .onChange(of: layer.wrappedValue.damping) { _, _ in save() }
+        slider("Delay", value: value.delay, in: 0...0.5, step: 0.01, milliseconds) { new in set { $0.delay = new } }
     }
 
-    private func springSlider(title: String, value: Binding<Double>,
-                              in range: ClosedRange<Double>, step: Double, places: Int) -> some View {
-        HStack(spacing: DS.Space.xSmall) {
-            Text(title)
-                .font(DS.Font.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 60, alignment: .leading)
-            Slider(value: value, in: range, step: step)
-            Text(String(format: "%.\(places)f", locale: locale, value.wrappedValue))
-                .font(DS.Font.panelFloor)
-                .foregroundStyle(.secondary)
-                .frame(width: 52, alignment: .trailing)
-                .monospacedDigit()
+    private func icon(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(DS.Settings.ink2)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    private func slider(_ title: String, value: Double, in range: ClosedRange<Double>, step: Double,
+                        _ format: @escaping (Double) -> String, _ write: @escaping (Double) -> Void) -> some View {
+        let commit = { (new: Double) in
+            write(new)
+            save()
+        }
+        return SettingLine(title: title) {
+            SettingsSlider(title: title, spec: SliderSpec(range: range, step: step, commit: .live, format: format,
+                                                          get: { value }, set: commit), value: value, commit: commit)
         }
     }
 
-    // MARK: - Droplet
-
-    private var dropletGroup: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            Text("Island drop")
-                .font(DS.Font.rowTitle)
-            HStack(spacing: DS.Space.xSmall) {
-                Text("Pace")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
-                Slider(value: $draft.droplet.durationScale, in: 0.25...2, step: 0.05)
-                    .onChange(of: draft.droplet.durationScale) { _, _ in save() }
-                Text(String(format: "%.2fx", locale: locale, draft.droplet.durationScale))
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 56, alignment: .trailing)
-                    .monospacedDigit()
-            }
-            HStack(spacing: DS.Space.xSmall) {
-                Text("Fade off")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
-                Slider(value: $draft.droplet.fadeDuration, in: 0...0.5, step: 0.01)
-                    .onChange(of: draft.droplet.fadeDuration) { _, _ in save() }
-                Text("\(Int((draft.droplet.fadeDuration * 1000).rounded())) ms")
-                    .font(DS.Font.panelFloor)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 56, alignment: .trailing)
-                    .monospacedDigit()
-            }
-        }
-    }
-
-    // MARK: - Config in and out
-
-    private var importGroup: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            Text("Paste a config to apply it")
-                .font(DS.Font.rowTitle)
-            TextEditor(text: $importText)
-                .font(.system(size: 11, design: .monospaced))
-                .frame(height: 90)
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
-                )
-            if let importError {
-                Text(importError)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
-            }
-            Button("Apply pasted config") { importConfig() }
-                .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-    }
+    private func milliseconds(_ value: Double) -> String { "\(Int((value * 1000).rounded())) ms" }
+    private func decimal(_ value: Double) -> String { String(format: "%.1f", locale: locale, value) }
 
     // MARK: - Mutations
 
@@ -358,9 +229,9 @@ struct CommandBarTransitionEditor: View {
     }
 
     private func importConfig() {
-        guard let data = importText.data(using: .utf8),
+        guard let data = NSPasteboard.general.string(forType: .string)?.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(CommandBarAppearTransition.self, from: data) else {
-            importError = "That text is not a transition config."
+            importError = "What you copied is not a config."
             return
         }
         importError = nil
@@ -407,16 +278,5 @@ struct CommandBarTransitionEditor: View {
         case .slideX, .slideY: return "\(Int(value))pt"
         case .blur: return String(format: "%.1f", locale: locale, value)
         }
-    }
-
-    private func settleMilliseconds(_ layer: CommandBarAppearTransition.Layer) -> Int {
-        let spring = CASpringAnimation(keyPath: "opacity")
-        spring.mass = layer.mass
-        spring.stiffness = layer.stiffness
-        spring.damping = layer.damping
-        spring.fromValue = 0
-        spring.toValue = 1
-        spring.duration = spring.settlingDuration
-        return Int((spring.settlingDuration * 1000).rounded())
     }
 }

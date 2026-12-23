@@ -544,6 +544,7 @@ struct ShortcutPreferenceRow: View {
         HStack(spacing: DS.Space.small) {
             Text(label ?? l10n.s.shelfHotkeyLabel)
                 .font(DS.Settings.control)
+                .foregroundStyle(DS.Settings.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DS.Space.medium)
             if isOn?.wrappedValue != false { keyCaps }
@@ -604,7 +605,7 @@ struct ShortcutPreferenceRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(isHovered ? 1 : 0.01) // Unseen at rest, still there for VoiceOver.
+        .opacity(isHovered ? 1 : 0.001) // Unseen at rest, still there for VoiceOver.
         .help(title)
         .accessibilityLabel(title)
     }

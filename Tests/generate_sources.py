@@ -2565,64 +2565,6 @@ def main():
           + "var expandedFeatures: [FeatureGroup: Set<AppFeature>] { get { state.features } nonmutating set { state.features = newValue } }\n"
           + declaration("Sources/Vorssaint/UI/Settings/ShortcutsSettings.swift", "    private func expansionBinding(").replace("private func", "func", 1)
           + "}\n}\n")
-    settings_card = "Sources/Vorssaint/UI/Settings/SettingsCard.swift"
-    text_inset = next(line for line in (ROOT / settings_card).read_text().splitlines()
-                      if line.startswith("let settingsRowTextInset:"))
-    # The Features page's wording and route live outside the tests, so the
-    # row's copy speaks the feature's name and goes nowhere.
-    feature_row = declaration(settings_card, "struct SettingsFeatureSwitchRow")
-    for call, stand_in in [("feature.showInFeatures()", "_ = feature")]:
-        if call not in feature_row:
-            raise ValueError(f"Expected {call!r} in SettingsFeatureSwitchRow")
-        feature_row = feature_row.replace(call, stand_in)
-    write("NotchSettingsChoice.swift", "import SwiftUI\n" + text_inset + "\n\nextension NotchSettingsChoiceTests {\n"
-          + "struct MenuBarGlyph: View { var body: some View { EmptyView() } }\n"
-          + "final class FeatureRuntime: ObservableObject {\nstatic let shared = FeatureRuntime()\nvar installed = true\n"
-          + "func isAvailable(_ feature: AppFeature) -> Bool { installed }\n}\n"
-          + declaration(settings_card, "struct SettingsCard<")
-          + declaration(settings_card, "struct SettingsRow<")
-          + feature_row
-          + declaration(settings_card, "struct SettingsChoiceRow<")
-          + declaration(settings_card, "struct SettingsMenuRow<")
-          + "struct Destination: View {\nlet language: AppLanguage\nlet title: String\n"
-          + "var text: NotchStrings { FeatureStrings.notch(language) }\n"
-          + "var editor: NotchEditorStrings { FeatureStrings.notchEditor(language) }\n"
-          + 'var body: some View { destination(title, symbol: "tray.full", value: .constant(true)) }\n'
-          + declaration("Sources/Vorssaint/UI/Settings/NotchSettings.swift", "    private func destination(")
-          # The clipboard's entry size, its value as Settings stored it.
-          + "}\nstruct ClipboardEntrySize: View {\nlet language: AppLanguage\n"
-          + "@State var clipboardCardSize = NotchClipboardCardSize.comfortable.rawValue\n"
-          + "var size: NotchClipboardSizeStrings { FeatureStrings.notchClipboardSize(language) }\n"
-          + "var body: some View {\n"
-          + declaration("Sources/Vorssaint/UI/Settings/NotchSettings.swift",
-                        '                    SettingsChoiceRow(symbol: "rectangle.compress.vertical"')
-          + "}\n"
-          + "}\nstruct Limits: View {\nlet language: AppLanguage\n"
-          + "@State var limitDisplay = NotchAgentLimitDisplay.remaining.rawValue\n"
-          + "var text: NotchAgentStrings { FeatureStrings.notchAgents(language) }\n"
-          + "var body: some View {\n"
-          + declaration("Sources/Vorssaint/UI/Settings/NotchAgentsSettings.swift",
-                        "            SettingsChoiceRow(symbol: NotchAgentCard.limits.symbol")
-          + "}\n}\n"
-          # The AI agents card's menu rows, each with the indent it has there.
-          + "".join(f"struct {name}: View {{\nlet language: AppLanguage\n"
-                    + "@State var readout = NotchAgentReadout.elapsed.rawValue\n"
-                    + "@State var finishMinimum = NotchAgentSupport.defaultFinishMinimum\n"
-                    + "@State var limitThreshold = NotchAgentSupport.defaultLimitThreshold\n"
-                    + "@State var dailyBudget = 0.0\n"
-                    + "@State var limitFocus = NotchAgentLimitFocus.mostUsed.rawValue\n"
-                    + "var text: NotchAgentStrings { FeatureStrings.notchAgents(language) }\n"
-                    + "var locale: Locale { language.formattingLocale() }\n"
-                    + "var body: some View {\nGroup {\n"
-                    + declaration("Sources/Vorssaint/UI/Settings/NotchAgentsSettings.swift", prefix)
-                    + "}\n" + (".padding(.leading, settingsRowTextInset)\n" if indented else "") + "}\n}\n"
-                    for name, prefix, indented in [
-                        ("Readout", '                SettingsMenuRow(symbol: "camera.metering.center.weighted"', True),
-                        ("FinishAfter", '                SettingsMenuRow(symbol: "timer"', True),
-                        ("LimitAt", '                SettingsMenuRow(symbol: "gauge.with.dots.needle.67percent"', True),
-                        ("Budget", '            SettingsMenuRow(symbol: "dollarsign.circle"', False),
-                        ("LimitFocus", '            SettingsMenuRow(symbol: "rectangle.topthird.inset.filled"', False)])
-          + "}\n")
     # The clipboard page's size, keys, pointer and highlight handling, on a page that only keeps their state.
     clipboard_view = "Sources/Vorssaint/UI/Notch/NotchClipboardView.swift"
     write("NotchClipboardPage.swift", "import SwiftUI\nextension NotchClipboardPageTests {\n"

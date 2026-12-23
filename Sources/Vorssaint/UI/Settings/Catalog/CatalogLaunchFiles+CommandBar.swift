@@ -115,7 +115,7 @@ extension Catalog {
                         visible: sourceEnabled(.emoji)),
 
                 Setting("commandBar.transition", ls.openingMotion,
-                        .editor { CommandBarTransitionEditor(embedded: true) },
+                        .editor { CommandBarTransitionEditor() },
                         section: c.t.more,
                         keywords: ["invoke transition", "animation", "spring", "droplet", "copy config"]),
                 Setting("commandBar.asciiLayout", cb.asciiLayoutToggle,

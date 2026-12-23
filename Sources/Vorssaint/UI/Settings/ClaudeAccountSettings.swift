@@ -35,29 +35,28 @@ struct ClaudeAccountSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            SettingsMenuRow(symbol: "person.crop.circle", title: text.title, selection: $selected) {
-                ForEach(options) { entry in
-                    Text(entry.label(defaultName: text.defaultAccount)).tag(entry.id)
+        let entry = entries.first { $0.id == selected }
+        VStack(alignment: .leading, spacing: 0) {
+            SettingLine(title: text.title, note: entry.flatMap {
+                !$0.available ? text.invalidFolder : $0.identity == nil ? text.unknownAccount : nil
+            }) {
+                HStack(spacing: DS.Space.small) {
+                    SettingsChoice(title: text.title,
+                                   options: options.map { Choice($0.id, $0.label(defaultName: text.defaultAccount)) },
+                                   chosen: selected, custom: selected, isMenu: true) { selected = $0 }
+                        .help(selected)
+                    Button(text.chooseFolder) { chooseFolder() }.buttonStyle(SettingsQuietStyle())
                 }
             }
-            if let entry = entries.first(where: { $0.id == selected }) {
-                if !entry.available {
-                    Text(text.invalidFolder).font(DS.Font.caption).foregroundStyle(.orange)
-                } else if entry.identity == nil {
-                    Text(text.unknownAccount).font(DS.Font.caption).foregroundStyle(.secondary)
-                }
-                if !selected.isEmpty {
-                    Text(selected).font(DS.Font.footnote).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).help(selected)
-                }
-            }
-            Button(text.chooseFolder) { chooseFolder() }
             Link(text.signInHelp, destination: URL(string: "https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts")!)
-                .font(DS.Font.caption)
+                .font(DS.Settings.caption)
+                .padding(.bottom, 10)
         }
         .onAppear { refresh() }
-        .onChange(of: selected) { _, _ in refresh() }
+        .onChange(of: selected) { _, _ in
+            refresh()
+            NotchService.shared.syncWithPreferences()
+        }
         .onChange(of: usage.claudeAccountIdentity) { _, _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .onDisappear { readID = UUID() }

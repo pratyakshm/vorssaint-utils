@@ -33,7 +33,7 @@ struct NotchLayoutEditor: View {
                 let scale = scale(in: proxy.size)
                 let frame = islandFrame(in: proxy.size)
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 22).fill(.quaternary.opacity(0.35))
+                    RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous).fill(DS.Settings.group)
                     if draggingID != nil {
                         ForEach(NotchQuickAccessSide.allCases, id: \.self) { side in
                             let target = dropFrame(side, island: frame)

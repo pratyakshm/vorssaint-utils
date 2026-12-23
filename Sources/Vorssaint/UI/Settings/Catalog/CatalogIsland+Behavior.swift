@@ -35,7 +35,7 @@ extension Catalog {
             Setting("island.closeDelay", e.closeTime,
                     .slider(DefaultsKey.notchCloseDelay, NotchSupport.closeDelayRange, step: 0.05, format: ms),
                     changed: syncIsland),
-            Setting("island.spring", e.openingAnimation, .editor { NotchSpringTunerPopover() },
+            Setting("island.spring", e.openingAnimation, .page(islandSpring(c)),
                     keywords: ["spring", "mass", "stiffness", "damping"]),
             Setting("island.open", t.open, .button(c.t.open) { NotchService.shared.open() }),
 
@@ -51,6 +51,33 @@ extension Catalog {
                     section: c.t.more, changed: syncIsland),
             Setting("island.hideMenuBarIcon", e.hideMenuBarIcon, .toggle(DefaultsKey.notchHidesMenuBarIcon),
                     section: c.t.more, help: e.hideMenuBarIconHint, changed: syncIsland)
+        ]
+    }
+
+    /// How the island moves as it opens and closes.
+    private static func islandSpring(_ c: CatalogContext) -> [Setting] {
+        let words = SettingsOptionStrings(c.language)
+        let d = UserDefaults.standard
+        let locale = c.language.formattingLocale()
+        func number(_ id: String, _ title: String, _ key: String, _ range: ClosedRange<Double>, _ step: Double,
+                    _ fallback: Double, _ clamp: @escaping (Double) -> Double) -> Setting {
+            Setting(id, title, .slider(range, step: step, format: {
+                $0.formatted(.number.precision(.fractionLength(step < 1 ? 1 : 0)).locale(locale))
+            }, get: { clamp(d.object(forKey: key) as? Double ?? fallback) }, set: { d.set($0, forKey: key) }))
+        }
+        return [
+            number("island.springWeight", words.weight, DefaultsKey.notchSpringMass, NotchMotion.springMassRange, 0.1,
+                   NotchMotion.defaultSpringMass, NotchMotion.sanitizedSpringMass),
+            number("island.springStiffness", words.stiffness, DefaultsKey.notchSpringStiffness,
+                   NotchMotion.springStiffnessRange, 1, NotchMotion.defaultSpringStiffness, NotchMotion.sanitizedSpringStiffness),
+            number("island.springDamping", words.damping, DefaultsKey.notchSpringDamping, NotchMotion.springDampingRange, 0.5,
+                   NotchMotion.defaultSpringDamping, NotchMotion.sanitizedSpringDamping),
+            Setting("island.springTry", FeatureStrings.notch(c.language).open, .button(c.t.open) { NotchService.shared.open() }),
+            Setting("island.springReset", c.s.shortcutReset, .button(c.s.shortcutReset) {
+                d.set(NotchMotion.defaultSpringMass, forKey: DefaultsKey.notchSpringMass)
+                d.set(NotchMotion.defaultSpringStiffness, forKey: DefaultsKey.notchSpringStiffness)
+                d.set(NotchMotion.defaultSpringDamping, forKey: DefaultsKey.notchSpringDamping)
+            })
         ]
     }
 

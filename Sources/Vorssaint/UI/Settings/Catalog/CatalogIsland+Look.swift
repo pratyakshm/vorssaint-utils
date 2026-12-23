@@ -13,8 +13,14 @@ extension Catalog {
             NotchRestingGlass.level(UserDefaults.standard.double(forKey: $0), fallback: $1)
         }
         return [
-            Setting("island.canvas", editor.layout, .editor { NotchSettings(.layout) },
-                    keywords: [t.size, t.width, t.maximumHeight, editor.addButton]),
+            Setting("island.size", t.size, .choice(DefaultsKey.notchSize, [
+                Choice(NotchSize.compact.rawValue, t.compact), Choice(NotchSize.spacious.rawValue, t.spacious),
+                Choice(NotchSize.custom.rawValue, t.custom)
+            ]), changed: syncIsland),
+            islandDimension("island.customWidth", t.width, DefaultsKey.notchCustomWidth, NotchSize.widthRange, NotchSize.defaultWidth),
+            islandDimension("island.customHeight", t.maximumHeight, DefaultsKey.notchCustomHeight, NotchSize.heightRange,
+                            NotchSize.defaultHeight),
+            Setting("island.canvas", editor.layout, .editor { IslandCanvas() }, keywords: [editor.addButton]),
             Setting("island.background", appearance.label, islandMaterial(c), changed: syncIsland),
             islandToggle(DefaultsKey.notchRestingGlass, "\(editor.resting): \(t.restingGlass)"),
             Setting("island.transparency", t.restingGlassTransparency,
@@ -38,10 +44,18 @@ extension Catalog {
             ]), visible: NotchSupport.hasDisplayWithoutNotch, changed: syncIsland),
             Setting("island.gap", t.hideMenuBarGap, .toggle(DefaultsKey.notchHideMenuBarGap),
                     visible: NotchSupport.hasNotchedDisplay, changed: syncIsland),
-            Setting("island.commandBar", FeatureStrings.commandBar(c.language).pageTitle,
-                    .editor { NotchMascotSettings(hosted: .commandBar) },
-                    keywords: [FeatureStrings.notchMascot(c.language).opensAs])
+            islandCommandBar(c)
         ] + islandFit(c)
+    }
+
+    /// One side of an island sized by hand.
+    private static func islandDimension(_ id: String, _ title: String, _ key: String, _ range: ClosedRange<Double>,
+                                        _ fallback: Double) -> Setting {
+        let d = UserDefaults.standard
+        return Setting(id, title, .slider(range, step: 10, format: { "\(Int($0)) pt" },
+                get: { NotchSize.clamped(d.double(forKey: key), to: range, fallback: fallback) },
+                set: { d.set(NotchSize.clamped($0, to: range, fallback: fallback), forKey: key) }),
+                       visible: d.string(forKey: DefaultsKey.notchSize) == NotchSize.custom.rawValue, changed: syncIsland)
     }
 
     /// What the open island is made of. Liquid Glass wins over translucency,

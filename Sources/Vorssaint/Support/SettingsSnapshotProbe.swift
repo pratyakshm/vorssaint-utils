@@ -185,7 +185,7 @@ enum SettingsSnapshotProbe {
         }
         for found in Catalog.shared.settings where found.tool.isOffered {
             switch found.setting.control {
-            case .page, .editorView:
+            case .page, .editorView, .togglePage:
                 result.append(Target(name: "sub-\(found.setting.id)") {
                     $0.push(.page(tool: found.tool.id, setting: found.setting.id))
                 })

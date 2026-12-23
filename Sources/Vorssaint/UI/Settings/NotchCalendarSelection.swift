@@ -4,33 +4,30 @@
 import EventKit
 import SwiftUI
 
-/// Per-calendar checkboxes, grouped by account like Calendar.app. Unchecked
+/// Per-calendar switches, grouped by account like Calendar.app. Unchecked
 /// calendars stay out of the Calendar section and the event countdown.
 struct NotchCalendarSelection: View {
-    @ObservedObject private var l10n = L10n.shared
     @State private var choices: [NotchCalendarChoice] = []
     @State private var excluded = NotchCalendarSupport.excludedCalendars()
 
     var body: some View {
         let groups = NotchCalendarSupport.grouped(choices)
-        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            if !groups.isEmpty {
-                Divider()
-                Text(FeatureStrings.notchCalendar(l10n.language).calendars).font(DS.Font.sectionHeader)
-                ForEach(groups, id: \.first?.sourceID) { group in
-                    if let source = group.first?.source, !source.isEmpty {
-                        Text(source).font(DS.Font.caption).foregroundStyle(.secondary).padding(.top, DS.Space.xxSmall)
-                    }
-                    ForEach(group) { choice in
-                        Toggle(isOn: shown(choice.id)) {
-                            HStack(spacing: DS.Space.xSmall) {
-                                Circle().fill(choice.color.color).frame(width: 8, height: 8)
-                                Text(choice.title).lineLimit(1)
-                            }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(groups, id: \.first?.sourceID) { group in
+                if let source = group.first?.source, !source.isEmpty {
+                    Text(source).font(DS.Settings.captionEmphasis).foregroundStyle(DS.Settings.ink2)
+                        .padding(.top, 10).padding(.bottom, 2)
+                }
+                ForEach(group) { choice in
+                    Toggle(isOn: shown(choice.id)) {
+                        HStack(spacing: DS.Settings.gap) {
+                            Circle().fill(choice.color.color).frame(width: 9, height: 9)
+                            Text(choice.title).lineLimit(1)
                         }
-                        .toggleStyle(.checkbox)
-                        .accessibilityLabel(choice.title)
                     }
+                    .frame(minHeight: DS.Settings.controlHeight)
+                    .accessibilityLabel(choice.title)
+                    if choice.id != group.last?.id { IslandRule() }
                 }
             }
         }

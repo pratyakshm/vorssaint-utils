@@ -22,7 +22,7 @@ struct CommandBarAppShortcutsView: View {
     @State private var pendingTakeOver: (entry: CommandBarEntry, shortcut: GlobalShortcut)?
     @State private var sortOrder = [AppColumnOrder(column: .name)]
 
-    private enum AppFilter { case all, pinned, shortcuts }
+    private enum AppFilter: String { case all, pinned, shortcuts }
     private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
 
     var body: some View {
@@ -40,7 +40,7 @@ struct CommandBarAppShortcutsView: View {
             HStack(spacing: DS.Space.medium) {
                 HStack(spacing: DS.Space.xSmall) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Settings.ink2)
                     TextField(l10n.s.uninstallerPickerSearch, text: $query)
                         .textFieldStyle(.plain)
                         .accessibilityLabel(l10n.s.uninstallerPickerSearch)
@@ -52,15 +52,14 @@ struct CommandBarAppShortcutsView: View {
                         .accessibilityLabel(text.removeButton)
                     }
                 }
-                .padding(7)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-                Picker(text.sourceApps, selection: $filter) {
-                    Text(text.categoryAll).tag(AppFilter.all)
-                    Text(text.pinnedTitle).tag(AppFilter.pinned)
-                    Text(text.appShortcutsFilter).tag(AppFilter.shortcuts)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
+                .font(DS.Settings.control)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
+                SettingsChoice(title: text.sourceApps, options: [
+                    Choice(AppFilter.all.rawValue, text.categoryAll), Choice(AppFilter.pinned.rawValue, text.pinnedTitle),
+                    Choice(AppFilter.shortcuts.rawValue, text.appShortcutsFilter)
+                ], chosen: filter.rawValue, custom: "") { filter = AppFilter(rawValue: $0) ?? .all }
                 .fixedSize()
             }
 
@@ -98,7 +97,7 @@ struct CommandBarAppShortcutsView: View {
                         service.togglePin(entry)
                     } label: {
                         Image(systemName: pinned ? "pin.fill" : "pin")
-                            .foregroundStyle(pinned ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(pinned ? DS.Settings.ink : DS.Settings.ink2)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderless)
@@ -107,7 +106,11 @@ struct CommandBarAppShortcutsView: View {
                 }
                 .width(min: embedded ? 48 : 60, ideal: embedded ? 58 : 80)
             }
-            .tableStyle(.inset)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .scrollContentBackground(.hidden)
+            .font(DS.Settings.control)
+            .padding(.vertical, 6)
+            .background(DS.Settings.group, in: RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
             .frame(minHeight: embedded ? 420 : nil)
             .overlay {
                 if apps.isEmpty {
@@ -140,10 +143,12 @@ struct CommandBarAppShortcutsView: View {
             }
 
             HStack(alignment: .center, spacing: DS.Space.large) {
-                Text(message ?? text.shortcutCaptureHint)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(message == nil ? Color.secondary : Color.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let message {
+                    Text(message)
+                        .font(DS.Settings.caption)
+                        .foregroundStyle(DS.Settings.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
                 if !embedded {
                     Button(l10n.s.supportIntroDoneButton) { dismiss() }
@@ -191,19 +196,21 @@ struct CommandBarAppShortcutsView: View {
                 clearAction: { report(service.setRowShortcut(nil, for: entry), for: entry) },
                 notCapturedAction: { report(l10n.s.shortcutNotCaptured, for: entry) },
                 recordingChanged: { if $0 { message = nil; pendingTakeOver = nil } },
+                drawsKeyCaps: true,
                 invalidAction: { report(l10n.s.shortcutInvalid, for: entry) },
                 captureAction: { record($0, for: entry) })
-                .frame(width: 140)
+                .help(text.shortcutCaptureHint)
                 .accessibilityLabel("\(entry.title): \(text.appShortcutLabel)")
             if service.refusedRowShortcutKeys.contains(entry.stableKey) {
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(DS.Settings.warn)
                     .help(l10n.s.shortcutUnavailable)
                     .accessibilityLabel(l10n.s.shortcutUnavailable)
             }
+            Spacer(minLength: 0)
             if shortcut != nil {
                 Button { report(service.setRowShortcut(nil, for: entry), for: entry) } label: {
-                    Image(systemName: "xmark.circle")
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Settings.ink2)
                 }
                 .buttonStyle(.borderless)
                 .help(text.actionShortcutRemove)
@@ -254,7 +261,7 @@ private struct CommandBarAppAliasField: View {
 
     var body: some View {
         TextField(text.aliasPlaceholder, text: $draft)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.plain)
             .focused($focused)
             .accessibilityLabel("\(entry.title): \(text.appAliasLabel)")
             .onAppear { draft = savedAlias }

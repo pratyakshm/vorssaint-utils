@@ -9,7 +9,6 @@ extension Catalog {
         let e = FeatureStrings.notchEditor(c.language)
         let words = SettingsOptionStrings(c.language)
         let mascot = FeatureStrings.notchMascot(c.language)
-        let battery = NotchLowBatteryStrings.localized(c.language)
         let features: [AppFeature] = [
             .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
             .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchMascot
@@ -18,18 +17,14 @@ extension Catalog {
             Setting("island.opening", e.opening, islandOpening(c), tier: .core,
                     icon: "cursorarrow.click", changed: syncIsland),
             Setting("island.parts", e.sections, .page(islandParts(c)), tier: .core, icon: "square.grid.2x2"),
-            Setting("island.rest", e.resting, .editor { NotchSettings(.resting) }, tier: .core, icon: "capsule",
-                    keywords: [t.coverMenus, battery.title, battery.threshold, battery.early, battery.menuBar, battery.earlyThreshold])
+            Setting("island.rest", e.resting, .page(islandRest(c)), tier: .core, icon: "capsule")
         ]
         rows += islandPart(.agents, c, icon: "cpu")
         rows += [
             Setting("island.mascot", mascot.title, .togglePage(
                 get: { AppFeature.notchMascot.isOn }, set: { AppFeature.notchMascot.turn(on: $0) },
-                canOpen: { AppFeature.notchMascot.isOn }, settings: [
-                    Setting("island.picker", mascot.appearance, .custom { NotchMascotSettings(hosted: .picker) },
-                            keywords: mascot.searchKeywords + [mascot.shape, mascot.side, mascot.frequency],
-                            feature: .notchMascot)
-                ]), icon: "sparkles", links: [.init(.notchMascot)]),
+                canOpen: { AppFeature.notchMascot.isOn }, settings: islandCompanion(c)),
+                    icon: "sparkles", keywords: mascot.searchKeywords, links: [.init(.notchMascot)]),
 
             Setting("island.look", words.look, .page(islandLook(c)), tier: .core,
                     section: c.t.more, icon: "paintbrush", links: [.init(notch: .layout)]),

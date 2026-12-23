@@ -19,29 +19,29 @@ struct TextSnippetsLibraryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            if snippets.isEmpty {
-                Text(text.emptyList)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, DS.Space.xxSmall)
-            } else {
-                ForEach(TextSnippetSupport.sortedForDisplay(snippets)) { snippet in
+        let sorted = TextSnippetSupport.sortedForDisplay(snippets)
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
+            // First, so it is in reach however long the list grows.
+            Button(text.addButton) { creating = true }
+                .buttonStyle(SettingsQuietStyle())
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if sorted.isEmpty {
+                    Text(text.emptyList)
+                        .font(DS.Settings.control)
+                        .foregroundStyle(DS.Settings.ink2)
+                        .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
+                }
+                ForEach(sorted) { snippet in
                     SnippetRow(snippet: snippet,
-                               modeLabel: snippet.expansion == .immediate
-                                   ? text.expansionImmediate
-                                   : text.expansionDelimiter,
                                toggle: { setEnabled($0, id: snippet.id) },
                                edit: { editing = snippet })
-                    Divider()
+                    if snippet.id != sorted.last?.id {
+                        Rectangle().fill(DS.Settings.rule).frame(height: 1)
+                    }
                 }
             }
-            Button {
-                creating = true
-            } label: {
-                Label(text.addButton, systemImage: "plus")
-            }
-            .padding(.top, DS.Space.xxSmall)
+            .padding(.horizontal, DS.Settings.rowInset)
+            .modifier(GroupSurface())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
@@ -96,50 +96,30 @@ struct TextSnippetsLibraryEditor: View {
 
 private struct SnippetRow: View {
     let snippet: TextSnippet
-    let modeLabel: String
     let toggle: (Bool) -> Void
     let edit: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        let name = snippet.name.isEmpty ? snippet.trigger : snippet.name
+        HStack(spacing: DS.Space.medium) {
             Button(action: edit) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(snippet.name.isEmpty ? snippet.trigger : snippet.name)
-                            .fontWeight(.medium)
-                        Text(snippet.trigger)
-                            .font(.caption.monospaced())
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(Color.primary.opacity(0.07))
-                            )
-                        if !snippet.folder.isEmpty {
-                            Label(snippet.folder, systemImage: "folder")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                HStack(spacing: DS.Space.medium) {
+                    Text(name).font(DS.Settings.control).foregroundStyle(DS.Settings.ink).lineLimit(1)
+                    if !snippet.folder.isEmpty {
+                        Text(snippet.folder).font(DS.Settings.readout).foregroundStyle(DS.Settings.ink2).lineLimit(1)
                     }
-                    Text(preview)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Text(snippet.trigger).font(.system(size: 13, design: .monospaced)).foregroundStyle(DS.Settings.ink2)
                         .lineLimit(1)
                 }
+                .frame(minHeight: DS.Settings.controlHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Spacer(minLength: 8)
-            Text(modeLabel)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-            Toggle("", isOn: Binding(get: { snippet.enabled }, set: toggle))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            .help(preview)
+            Toggle(name, isOn: Binding(get: { snippet.enabled }, set: toggle))
+                .toggleStyle(SettingsToggleStyle(showsLabel: false))
         }
-        .padding(.vertical, 1)
     }
 
     private var preview: String {

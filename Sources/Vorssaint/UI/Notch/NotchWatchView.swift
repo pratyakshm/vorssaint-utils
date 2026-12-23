@@ -4,25 +4,6 @@
 import AppKit
 import SwiftUI
 
-struct NotchWatchSettingsControls: View {
-    @ObservedObject private var features = FeatureRuntime.shared
-    @ObservedObject private var permissions = Permissions.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var enabled: Bool { AppFeature.notchWatch.isOn }
-    @AppStorage(DefaultsKey.notchWatchSound) private var sound = true
-    private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-            Toggle(text.title, isOn: Binding(get: { AppFeature.notchWatch.isOn }, set: { AppFeature.notchWatch.turn(on: $0) }))
-            if enabled {
-                Toggle(text.sound, isOn: $sound)
-                PermissionRow(kind: .screenRecording)
-            }
-        }
-    }
-}
-
 /// The page: what to watch and the rule, the live area and its reading.
 struct NotchWatchView: View {
     let size: CGSize

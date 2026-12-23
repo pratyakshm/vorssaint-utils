@@ -16,11 +16,9 @@ struct CodexAccountsSettings: View {
     private var text: CodexAccountStrings { FeatureStrings.codexAccounts(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-            Text(text.title).font(DS.Font.sectionHeader)
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(profiles) { profile in
-                HStack(alignment: .top, spacing: DS.Space.small) {
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: DS.Space.medium) {
                         TextField(text.accountName, text: Binding(
                             get: { profiles.first { $0.id == profile.id }?.name ?? profile.name },
                             set: { value in
@@ -31,16 +29,21 @@ struct CodexAccountsSettings: View {
                                     save(updated)
                                 }
                             }))
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .foregroundStyle(DS.Settings.ink)
                         .accessibilityLabel("Codex · " + text.accountName + ": " + profile.name)
-                        Text(profile.directory).font(DS.Font.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(profile.directory).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2).lineLimit(1)
                             .truncationMode(.middle).help(profile.directory)
+                    Button { save(profiles.filter { $0.id != profile.id }) } label: {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DS.Settings.ink2).frame(width: 24, height: 24).contentShape(Rectangle())
                     }
-                    Button { save(profiles.filter { $0.id != profile.id }) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain).help(text.remove).accessibilityLabel(text.remove)
+                    .buttonStyle(.plain).help(text.remove).accessibilityLabel(text.remove)
                 }
+                .frame(minHeight: DS.Settings.controlHeight)
+                IslandRule()
             }
-            HStack {
+            HStack(spacing: DS.Space.small) {
                 Button(text.find) {
                     var updated = profiles
                     for profile in CodexAccountProfile.discover(defaultName: text.defaultName) where !updated.contains(where: {
@@ -56,6 +59,8 @@ struct CodexAccountsSettings: View {
                         .disabled(!service.isEnabled || service.states.allSatisfy(\.checking))
                 }
             }
+            .buttonStyle(SettingsQuietStyle())
+            .frame(minHeight: DS.Settings.controlHeight)
         }
         .onAppear { service.synchronize() }
         .alert(text.chooseFolder, isPresented: $invalidFolder) {
