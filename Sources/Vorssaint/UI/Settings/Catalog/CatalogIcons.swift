@@ -88,6 +88,34 @@ extension Tool {
     }
 }
 
+/// Draws a small picture with Core Graphics. A SwiftUI `Canvas` starts Metal
+/// for the process, and that memory stays after Settings closes.
+struct GlyphPainter {
+    let context: CGContext
+
+    static func image(side: CGFloat, grid: CGFloat, _ draw: @escaping (GlyphPainter) -> Void) -> Image {
+        Image(nsImage: NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.scaleBy(x: side / grid, y: side / grid)
+            draw(GlyphPainter(context: context))
+            return true
+        })
+    }
+
+    /// Fills with a gradient from the path's upper left to its lower right.
+    func fill(_ path: Path, _ colors: [Color]) {
+        guard let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                        colors: colors.map { NSColor($0).cgColor } as CFArray, locations: nil) else { return }
+        let box = path.boundingRect
+        context.saveGState()
+        context.addPath(path.cgPath)
+        context.clip()
+        context.drawLinearGradient(gradient, start: box.origin, end: CGPoint(x: box.maxX, y: box.maxY),
+                                   options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        context.restoreGState()
+    }
+}
+
 /// Small, uncached vectors. Light falls from the upper left.
 struct SettingsGlyph: View {
     let name: String
@@ -104,14 +132,9 @@ struct SettingsGlyph: View {
         Group {
             switch name {
             case "doc.on.clipboard", "display", "fan", "magnifyingglass", "rectangle.stack", "xmark.octagon":
-                Canvas { c, size in
-                    c.scaleBy(x: size.width / 20, y: size.height / 20)
-                    func paint(_ path: Path, _ colors: [Color]) {
-                        let box = path.boundingRect
-                        c.fill(path, with: .linearGradient(Gradient(colors: colors),
-                            startPoint: CGPoint(x: box.minX, y: box.minY),
-                            endPoint: CGPoint(x: box.maxX, y: box.maxY)))
-                    }
+                GlyphPainter.image(side: side, grid: 20) { painter in
+                    let c = painter.context, tint = Color(rgb)
+                    let paint = painter.fill
                     func plate(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat,
                                _ r: CGFloat, _ colors: [Color]) {
                         paint(Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), colors)
@@ -124,7 +147,7 @@ struct SettingsGlyph: View {
                         plate(5, 17, 10, 1.6, 0.8, metal)
                         plate(0, 2, 20, 13.5, 2.5, metal)
                         plate(1.4, 3.4, 17.2, 10, 1.2, glass)
-                        plate(3, 5, 6, 1, 0.5, [.white.opacity(0.65), .clear])
+                        plate(3, 5, 6, 1, 0.5, [.white.opacity(0.65), .white.opacity(0)])
                     case "xmark.octagon":
                         func octagon(_ inset: CGFloat) -> Path {
                             let near = inset, far = 20 - inset, cut = (far - near) * 0.293
@@ -141,7 +164,7 @@ struct SettingsGlyph: View {
                         var cross = Path()
                         cross.move(to: CGPoint(x: 6.8, y: 6.8)); cross.addLine(to: CGPoint(x: 13.2, y: 13.2))
                         cross.move(to: CGPoint(x: 13.2, y: 6.8)); cross.addLine(to: CGPoint(x: 6.8, y: 13.2))
-                        c.stroke(cross, with: .color(.white), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                        paint(cross.strokedPath(StrokeStyle(lineWidth: 2.4, lineCap: .round)), [.white, .white])
                     case "rectangle.stack":
                         for i in 0...2 {
                             let d = CGFloat(i) * 2.5
@@ -163,7 +186,7 @@ struct SettingsGlyph: View {
                             blade.addQuadCurve(to: CGPoint(x: 4, y: -8), control: CGPoint(x: -4, y: -11))
                             blade.addQuadCurve(to: .zero, control: CGPoint(x: 8, y: -4))
                             paint(blade, metal)
-                            c.rotate(by: .degrees(72))
+                            c.rotate(by: .pi * 0.4)
                         }
                         plate(-3, -3, 6, 6, 3, glass)
                         plate(-2, -2, 4, 4, 2, [.white, tint])

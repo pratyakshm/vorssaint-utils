@@ -17,11 +17,8 @@ struct PlaceGlyph: View {
             func part(_ value: Float) -> Double { Double(value) + (to - Double(value)) * share }
             return Color(red: part(rgb.red), green: part(rgb.green), blue: part(rgb.blue))
         }
-        let pen = Pen(glow: mix(1, 0.78), light: mix(1, 0.42), tint: tint, shade: mix(0, 0.38), deep: mix(0, 0.68))
-        return Canvas { context, size in
-            context.scaleBy(x: size.width / 48, y: size.height / 48)
-            pen.draw(id, in: context)
-        }
+        let pen = Pen(glow: mix(1, 0.78), light: mix(1, 0.42), tint: Color(rgb), shade: mix(0, 0.38), deep: mix(0, 0.68))
+        return GlyphPainter.image(side: side, grid: 48) { pen.draw(id, in: $0) }
         .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
@@ -35,14 +32,9 @@ private struct Pen {
     private var glass: [Color] { [deep, shade] }
     private var paper: [Color] { [.white, glow] }
 
-    func draw(_ id: ToolPlace.ID, in base: GraphicsContext) {
-        var c = base
-
-        func fill(_ path: Path, _ colors: [Color]) {
-            let box = path.boundingRect
-            c.fill(path, with: .linearGradient(Gradient(colors: colors), startPoint: box.origin,
-                                               endPoint: CGPoint(x: box.maxX, y: box.maxY)))
-        }
+    func draw(_ id: ToolPlace.ID, in painter: GlyphPainter) {
+        let c = painter.context
+        let fill = painter.fill
         func plate(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> Path {
             Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r, style: .continuous)
         }
@@ -78,7 +70,7 @@ private struct Pen {
             fill(plate(13, 3, 16, 9, 3.5), [light, shade])
             for (y, w) in [(18.0, 15.0), (24.0, 15.0), (30.0, 8.0)] { fill(plate(13.5, y, w, 2.4, 1.2), [tint, shade]) }
             c.translateBy(x: 34, y: 31)
-            c.rotate(by: .degrees(45))
+            c.rotate(by: .pi / 4)
             fill(plate(-4, -17, 8, 23, 2), [light, tint, deep])
             fill(plate(-4, -17, 8, 5, 2), [glow, light])
             var tip = Path()

@@ -29,6 +29,11 @@ class SettingsWindow: NSWindow {
         while !titlebarAccessoryViewControllers.isEmpty { removeTitlebarAccessoryViewController(at: 0) }
         contentViewController = nil
         contentView = nil
+        // Malloc keeps the freed pages of a closed window, and more with every
+        // opening. Hand them back once SwiftUI has let go of its views.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+            malloc_zone_pressure_relief(nil, 0)
+        }
     }
     // The app supplies capture state without making the window own a global input service.
     var isMouseButtonCaptureActive: () -> Bool = { false }
