@@ -41,6 +41,8 @@ struct Tool: Identifiable {
     /// Extra check for tools that include a preference-only behavior besides
     /// their `features`.
     let active: (() -> Bool)?
+    /// Plain explanation when this Mac cannot run the tool; hides its switch.
+    let unavailableNote: (() -> String?)?
     let settings: [Setting]
 
     init(_ id: String, _ group: Group, _ title: String, _ line: String,
@@ -49,6 +51,7 @@ struct Tool: Identifiable {
          readout: @escaping () -> String? = { nil },
          need: @escaping () -> ToolNeed? = { nil },
          active: (() -> Bool)? = nil,
+         unavailableNote: (() -> String?)? = nil,
          settings: [Setting] = []) {
         self.id = id
         self.group = group
@@ -62,6 +65,7 @@ struct Tool: Identifiable {
         self.readout = readout
         self.need = need
         self.active = active
+        self.unavailableNote = unavailableNote
         self.settings = settings
     }
 }

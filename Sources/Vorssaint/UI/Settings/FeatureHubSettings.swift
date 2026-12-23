@@ -929,22 +929,30 @@ struct PermissionsPortalSections: View {
     @ObservedObject private var permissions = Permissions.shared
     let hub: FeatureHubStrings
     let visiblePermissions: [AppPermission]
+    var plain = false
     @State private var automation: [Permissions.AutomationTarget: Permissions.AutomationStatus] = [:]
     @State private var pollingDemandID = UUID()
 
     init(hub: FeatureHubStrings,
-         visiblePermissions: [AppPermission] = AppPermission.allCases) {
+         visiblePermissions: [AppPermission] = AppPermission.allCases,
+         plain: Bool = false) {
         self.hub = hub
         self.visiblePermissions = visiblePermissions
+        self.plain = plain
     }
 
     var body: some View {
         ForEach(visiblePermissions, id: \.self) { permission in
             PermissionPortalRow(permission: permission,
                                 hub: hub,
-                                status: status(for: permission))
+                                status: status(for: permission),
+                                plain: plain)
             if permission != visiblePermissions.last {
-                Divider().padding(.leading, 42)
+                if plain {
+                    Rectangle().fill(DS.Settings.rule).frame(height: 1)
+                } else {
+                    Divider().padding(.leading, 42)
+                }
             }
         }
         .onAppear {
@@ -1037,8 +1045,56 @@ private struct PermissionPortalRow: View {
     let permission: AppPermission
     let hub: FeatureHubStrings
     let status: Status
+    var plain = false
 
     var body: some View {
+        if plain {
+            plainBody
+        } else {
+            cardBody
+        }
+    }
+
+    private var plainBody: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.medium) {
+                Text(permission.name(hub))
+                    .font(DS.Settings.controlEmphasis)
+                    .foregroundStyle(DS.Settings.ink)
+                Spacer(minLength: 0)
+                Text(chipText)
+                    .font(DS.Settings.readout)
+                    .foregroundStyle(status == .missing ? DS.Settings.warn : DS.Settings.ink2)
+            }
+            Text(permission.explainer(hub))
+                .font(DS.Settings.caption)
+                .foregroundStyle(DS.Settings.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(usedByLine)
+                .font(DS.Settings.caption)
+                .foregroundStyle(DS.Settings.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            if status == .granted, activeFeatures.isEmpty {
+                Text(hub.unusedBanner)
+                    .font(DS.Settings.caption)
+                    .foregroundStyle(DS.Settings.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: DS.Space.small) {
+                if status != .granted, hasRequestFlow {
+                    Button(hub.requestButton) { request() }
+                        .buttonStyle(SettingsPillStyle())
+                }
+                Button(hub.openSystemSettings) { openSystemSettings() }
+                    .buttonStyle(SettingsQuietStyle())
+            }
+            .padding(.top, DS.Space.xxSmall)
+        }
+        .padding(.vertical, DS.Space.xxSmall)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var cardBody: some View {
         HStack(alignment: .top, spacing: DS.Space.medium) {
             // The tile wears the status color, so a glance down the list
             // shows what is granted before any word is read.

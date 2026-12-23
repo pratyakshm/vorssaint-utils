@@ -84,6 +84,7 @@ final class SettingsModel: ObservableObject {
     private var scrollSerial = 0
     private var highlightSerial = 0
     private var defaultsObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
     private var minute: Timer?
     private var watching: Set<AnyCancellable> = []
     private let permissionDemand = UUID()
@@ -127,6 +128,13 @@ final class SettingsModel: ObservableObject {
         if visible {
             if order.isEmpty { willOpen(wasVisible: false) }
             defaultsObserver = DefaultsChangeObserver.observe { [weak self] in self?.touch() }
+            activationObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Permissions.shared.refresh()
+                self?.touch()
+            }
+            Permissions.shared.refresh()
             // Readouts such as time left move on their own.
             let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.touch() }
             timer.tolerance = 10
@@ -139,6 +147,8 @@ final class SettingsModel: ObservableObject {
         } else {
             if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
             defaultsObserver = nil
+            if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
+            activationObserver = nil
             minute?.invalidate()
             minute = nil
             live = []
@@ -156,16 +166,34 @@ final class SettingsModel: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.tickPending = false
+            if self.isSearching {
+                self.found = self.search(self.query)
+                if let selection = self.selection, !self.found.contains(selection) { self.selection = nil }
+            }
             self.tick &+= 1
             self.watchPermissions()
         }
     }
 
-    /// Permissions are looked at often only while a row on screen waits for one.
+    /// Permissions are polled only when a row actually in view waits for one
+    /// (Home pins needs-you rows to the top; an open sheet or page is on screen).
+    /// All tools refreshes once on open and on app activation instead of polling
+    /// for rows below the viewport.
     private var asksForPermissions = false
 
     private func watchPermissions() {
-        let asks = isVisible && shownTools.contains { need(of: $0) != nil }
+        let asks: Bool
+        if !isVisible {
+            asks = false
+        } else if let open = fold.open, let tool = catalog.tool(open) {
+            asks = need(of: tool) != nil
+        } else if case .page(let id, _) = place, let tool = catalog.tool(id) {
+            asks = need(of: tool) != nil
+        } else if place == .home, !isSearching {
+            asks = homeTools.contains { need(of: $0) != nil }
+        } else {
+            asks = false
+        }
         guard asks != asksForPermissions else { return }
         asksForPermissions = asks
         Permissions.shared.setActivePermissionSurface(permissionDemand, visible: asks)
@@ -219,6 +247,14 @@ final class SettingsModel: ObservableObject {
         guard case .page(let inner)? = catalog.settings.first(where: { $0.setting.id == setting })?.setting.control
         else { return [] }
         return inner.filter(tool.shows)
+    }
+
+    /// Whether every ancestor of a pushed page is enabled.
+    func pageAllows(tool: Tool, setting: String?) -> Bool {
+        guard let setting,
+              let found = catalog.settings.first(where: { $0.setting.id == setting && $0.tool.id == tool.id })
+        else { return true }
+        return tool.allows(found)
     }
 
     private var showsEditor: Bool {
@@ -280,7 +316,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func turn(_ tool: Tool, on: Bool) {
-        guard let main = tool.main else { return }
+        guard tool.unavailableNote?() == nil, let main = tool.main else { return }
         main.turn(on: on)
         var recent = recentlyOff
         recent[tool.id] = on ? nil : Date()
@@ -439,11 +475,18 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Brings a tool on screen from anywhere, with one of its controls in view.
+    /// Never bypasses a disabled or hidden parent page: lands on the first
+    /// blocked ancestor so the user can enable it first.
     func show(_ tool: Tool, setting: Catalog.Found?, animated: Bool = false) {
         query = ""
         selection = nil
-        let outer = setting?.path.last
-        if let outer {
+        var landedSetting = setting?.setting
+        var landedOuter = setting?.path.last
+        if let setting, let blockedIndex = setting.path.firstIndex(where: { !tool.shows($0) || !tool.allows($0) }) {
+            landedSetting = setting.path[blockedIndex]
+            landedOuter = blockedIndex > 0 ? setting.path[blockedIndex - 1] : nil
+        }
+        if let outer = landedOuter {
             stack = [listPlace(of: tool), .page(tool: tool.id, setting: outer.id)]
             ToolUsage.record(tool.id)
         } else if case .page = tool.opens {
@@ -453,7 +496,7 @@ final class SettingsModel: ObservableObject {
             stack = tool.group == .app ? [.home, .app] : listPlace(of: tool) == .home ? [.home] : [.home, .all]
             unfold(tool, animated: false)
         }
-        guard let target = setting?.setting, tool.shows(target) else {
+        guard let target = landedSetting, tool.shows(target) else {
             focusRequest += 1
             return
         }
@@ -516,7 +559,7 @@ final class SettingsModel: ObservableObject {
         let offered = tools.filter(\.isOffered)
         let named = offered.filter { names($0.title) }
             .sorted { $0.title.count < $1.title.count }
-        let settings = catalog.settings.filter { $0.tool.isOffered && $0.tool.shows($0.setting) }
+        let settings = catalog.settings.filter { $0.tool.isOffered && $0.tool.shows($0) }
         for (index, tool) in named.enumerated() {
             add(.tool(tool.id))
             guard index == 0 else { continue }
@@ -616,18 +659,21 @@ final class SettingsModel: ObservableObject {
         return true
     }
 
-    private func control(at item: Item) -> (tool: Tool, setting: Setting)? {
+    private func control(at item: Item) -> (tool: Tool, found: Catalog.Found)? {
         guard case .setting(let toolID, let id) = item, let tool = catalog.tool(toolID),
-              let setting = catalog.settings.first(where: { $0.setting.id == id })?.setting else { return nil }
-        return (tool, setting)
+              let found = catalog.settings.first(where: { $0.setting.id == id && $0.tool.id == toolID }),
+              tool.shows(found) else { return nil }
+        return (tool, found)
     }
 
     private func flip(_ item: Item) -> Bool {
-        if case .tool(let id) = item, let tool = catalog.tool(id), tool.main != nil {
-            turn(tool, on: !tool.isOn)
+        if case .tool(let id) = item, let tool = catalog.tool(id), tool.unavailableNote?() == nil,
+           let main = tool.main {
+            turn(tool, on: !main.isOn)
             return true
         }
-        guard let (tool, setting) = control(at: item), tool.allows(setting) else { return true }
+        guard let (tool, found) = control(at: item), tool.allows(found) else { return true }
+        let setting = found.setting
         switch setting.control {
         case .toggle(let get, let set): change(setting, of: tool) { set(!get()) }
         case .feature(let feature): change(setting, of: tool) { feature.turn(on: !feature.isOn) }
@@ -639,8 +685,9 @@ final class SettingsModel: ObservableObject {
 
     /// Left and right on a slider or a choice.
     private func nudge(_ step: Int, wrapping: Bool = false) -> Bool {
-        guard let item = selection, let (tool, setting) = control(at: item) else { return false }
-        guard tool.allows(setting) else { return true }
+        guard let item = selection, let (tool, found) = control(at: item) else { return false }
+        guard tool.allows(found) else { return true }
+        let setting = found.setting
         switch setting.control {
         case .slider(let spec):
             let value = spec.get(), next = spec.moved(value, by: Double(step))
@@ -665,13 +712,15 @@ final class SettingsModel: ObservableObject {
         case .more:
             toggleMore()
         case .setting(let id, let settingID):
-            guard let tool = catalog.tool(id), let found = catalog.settings.first(where: { $0.setting.id == settingID })
+            guard let tool = catalog.tool(id),
+                  let found = catalog.settings.first(where: { $0.setting.id == settingID && $0.tool.id == id }),
+                  tool.shows(found)
             else { return false }
             if isSearching {
                 show(tool, setting: found)
                 return true
             }
-            guard tool.allows(found.setting) else { return true }
+            guard tool.allows(found) else { return true }
             switch found.setting.control {
             case .page, .editorView: push(.page(tool: id, setting: settingID))
             case .button(_, _, let action): change(found.setting, of: tool, action)

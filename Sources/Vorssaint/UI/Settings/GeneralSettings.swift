@@ -28,7 +28,7 @@ struct GeneralSettings: View {
     var body: some View {
         Group {
             if loginOnly {
-                VStack(alignment: .leading, spacing: DS.Space.medium) { loginControls }
+                VStack(alignment: .leading, spacing: DS.Space.small) { settingsLoginControls }
             } else {
                 fullPage
             }
@@ -38,6 +38,32 @@ struct GeneralSettings: View {
             for: LaunchAtLoginSupport.settingsRefreshRequested)) { _ in
             refreshLaunchAtLogin()
         }
+    }
+
+    @ViewBuilder private var settingsLoginControls: some View {
+        HStack(spacing: DS.Space.medium) {
+            Toggle(isOn: Binding(
+                get: { loginRegistration != .off },
+                set: { setLaunchAtLogin($0) }
+            )) {
+                SettingLabel(title: l10n.s.launchAtLogin,
+                             note: loginRegistration == .needsApproval ? l10n.s.launchAtLoginNeedsApproval : text.launchAtLoginCaption,
+                             warning: loginError)
+            }
+            .toggleStyle(SettingsToggleStyle())
+            .disabled(loginPending)
+            Spacer(minLength: 0)
+            if loginPending {
+                ProgressView().controlSize(.small)
+            } else if loginRegistration == .needsApproval {
+                Button(l10n.s.permissionOpenSettings) {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+                .buttonStyle(SettingsQuietStyle())
+            }
+        }
+        .padding(.leading, -DS.Settings.gutter)
+        .frame(minHeight: DS.Settings.controlHeight)
     }
 
     private var fullPage: some View {

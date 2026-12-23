@@ -100,7 +100,7 @@ extension Catalog {
                                    seconds == 0 ? ss.delayOff : String(format: ss.delaySecondsFormat, seconds))
                         }),
                         tier: .core),
-                Setting("screenshot.shortcutEnabled", ss.pageTitle,
+                Setting("screenshot.shortcutEnabled", s.quickToolShortcutToggle,
                         .toggle(DefaultsKey.screenshotShortcutEnabled),
                         tier: .core,
                         warning: (AppFeature.screenshot.isOn && shortcutOn()
@@ -521,7 +521,7 @@ extension Catalog {
                 shortcutOn() ? GlobalShortcutRole.screenOCR.savedShortcut.displayString : nil
             },
             settings: [
-                Setting("screenOCR.shortcutEnabled", s.ocrName,
+                Setting("screenOCR.shortcutEnabled", s.quickToolShortcutToggle,
                         .toggle(DefaultsKey.screenOCRShortcutEnabled),
                         tier: .core,
                         warning: (AppFeature.screenOCR.isOn && shortcutOn()
@@ -592,7 +592,7 @@ extension Catalog {
                         .toggle(DefaultsKey.colorPickerBareHex),
                         tier: .core,
                         visible: currentFormat() == .hex),
-                Setting("colorPicker.shortcutEnabled", s.colorPickerName,
+                Setting("colorPicker.shortcutEnabled", s.quickToolShortcutToggle,
                         .toggle(DefaultsKey.colorPickerShortcutEnabled),
                         tier: .core,
                         warning: (AppFeature.colorPicker.isOn && shortcutOn()

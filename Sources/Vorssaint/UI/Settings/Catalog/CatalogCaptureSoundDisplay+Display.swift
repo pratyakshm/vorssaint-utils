@@ -102,19 +102,22 @@ extension Catalog {
                             ? s.sudoersFailed : nil,
                         keywords: [s.clamshellTitle, s.dimScreenOnLidCloseTitle, disp.sleepDisplaysOnLidClose],
                         enabled: !(AppFeature.keepAwake.isOn && KeepAwakeManager.shared.clamshellSetupInProgress)),
-                Setting("keepAwake.hotkeyEnabled", s.hotkeyToggle,
-                        .toggle(DefaultsKey.hotkeyEnabled),
+                Setting("keepAwake.shortcut", s.globalHotkeySection, .shortcut(.keepAwake),
                         tier: .core,
                         warning: (AppFeature.keepAwake.isOn && hotkeyOn()
                                   && HotkeyManager.shared.registrationFailed)
                             ? s.shortcutUnavailable : nil,
-                        changed: { HotkeyManager.shared.setEnabled(hotkeyOn()) }),
-                Setting("keepAwake.shortcut", s.globalHotkeySection, .shortcut(.keepAwake),
-                        tier: .core,
                         visible: hotkeyOn(),
                         changed: { HotkeyManager.shared.syncWithPreferences() }),
 
                 // More — Automation
+                Setting("keepAwake.hotkeyEnabled", s.hotkeyToggle,
+                        .toggle(DefaultsKey.hotkeyEnabled),
+                        section: s.globalHotkeySection,
+                        warning: (AppFeature.keepAwake.isOn && hotkeyOn()
+                                  && HotkeyManager.shared.registrationFailed)
+                            ? s.shortcutUnavailable : nil,
+                        changed: { HotkeyManager.shared.setEnabled(hotkeyOn()) }),
                 Setting("keepAwake.automation", auto.automationSection,
                         .custom { KeepAwakeAutomationEditor() },
                         section: auto.automationSection,
@@ -363,17 +366,13 @@ extension Catalog {
             "bluetoothSleep", .display, c.title(.bluetoothSleep), c.line(.bluetoothSleep),
             features: [.bluetoothSleep],
             keywords: [bt.enable, bt.restoreToggle, "bluetooth", "sleep", "wake", "headphones"],
+            unavailableNote: { BluetoothSleepService.isSupported ? nil : bt.unsupported },
             settings: [
                 Setting("bluetoothSleep.restoreOnWake", bt.restoreToggle,
                         .toggle(DefaultsKey.bluetoothSleepRestoreOnWake),
                         tier: .core,
                         note: bt.restoreCaption,
                         visible: BluetoothSleepService.isSupported),
-                Setting("bluetoothSleep.unsupported", bt.pageTitle,
-                        .value { bt.unsupported },
-                        tier: .core,
-                        worksWhileOff: true,
-                        visible: !BluetoothSleepService.isSupported),
             ])
     }
 
@@ -411,7 +410,7 @@ extension Catalog {
                 Setting("cleaningMode.keepScreenVisible", s.cleaningKeepScreenVisibleToggle,
                         .toggle(DefaultsKey.cleaningModeKeepScreenVisible),
                         tier: .core),
-                Setting("cleaningMode.startNow", s.cleaningStartNow,
+                Setting("cleaningMode.startNow", c.title(.cleaningMode),
                         .button(s.cleaningStartNow) { CleaningModeManager.shared.activate() },
                         tier: .core),
             ])
@@ -488,18 +487,12 @@ private struct KeepAwakeSessionRow: View {
     }
 
     private func row(status: String) -> some View {
-        HStack(spacing: DS.Space.medium) {
-            VStack(alignment: .leading, spacing: DS.Space.micro) {
-                Text(l10n.s.keepAwakeTitle)
-                    .font(DS.Font.rowTitle)
-                Text(status)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Toggle(l10n.s.keepAwakeTitle, isOn: sessionBinding)
-                .labelsHidden()
+        Toggle(isOn: sessionBinding) {
+            SettingLabel(title: l10n.s.keepAwakeTitle, note: status, warning: nil)
         }
+        .toggleStyle(SettingsToggleStyle())
+        .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
+        .padding(.leading, -DS.Settings.gutter)
     }
 }
 

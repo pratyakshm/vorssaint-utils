@@ -814,10 +814,25 @@ private struct WindowLayoutShortcutRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
-            HStack(spacing: DS.Space.small) {
+            HStack(spacing: DS.Space.xSmall) {
                 Text(title)
-                    .font(DS.Font.rowTitle)
-                Spacer()
+                    .font(DS.Settings.control)
+                    .foregroundStyle(DS.Settings.ink)
+                    .opacity(isEnabled ? 1 : 0.52)
+                Spacer(minLength: 0)
+                if shortcut != nil, isEnabled {
+                    rowAction("xmark", l10n.s.shortcutClear, action: clear)
+                }
+                if shortcut != action.defaultShortcut, isEnabled {
+                    rowAction("arrow.counterclockwise", l10n.s.shortcutReset) {
+                        rawValue = action.defaultShortcut?.storageValue
+                            ?? WindowLayoutAction.clearedShortcutStorageValue
+                        errorText = nil
+                        pendingTakeOver = nil
+                        SystemShortcutTakeover.setTakeOver(action.shortcutKey, false)
+                        WindowLayoutService.shared.syncWithPreferences()
+                    }
+                }
                 ShortcutRecorderButton(
                     shortcut: pendingTakeOver ?? shortcut ?? action.defaultShortcut ?? .windowLayoutLeftDefault,
                     isEnabled: isEnabled,
@@ -832,42 +847,22 @@ private struct WindowLayoutShortcutRow: View {
                             pendingTakeOver = nil
                         }
                     },
+                    drawsKeyCaps: true,
                     invalidAction: { errorText = l10n.s.shortcutInvalid },
                     captureAction: save
                 )
-                .frame(width: 108)
+                .fixedSize()
                 .disabled(!isEnabled)
-
-                Button {
-                    clear()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(!isEnabled || shortcut == nil)
-                .help(l10n.s.shortcutClear)
-                .accessibilityLabel(l10n.s.shortcutClear)
-
-                Button(l10n.s.shortcutReset) {
-                    rawValue = action.defaultShortcut?.storageValue
-                        ?? WindowLayoutAction.clearedShortcutStorageValue
-                    errorText = nil
-                    pendingTakeOver = nil
-                    SystemShortcutTakeover.setTakeOver(action.shortcutKey, false)
-                    WindowLayoutService.shared.syncWithPreferences()
-                }
-                .controlSize(.small)
-                .disabled(!isEnabled || shortcut == action.defaultShortcut)
             }
+            .frame(minHeight: DS.Settings.controlHeight)
             if let errorText {
                 Text(errorText)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
+                    .font(DS.Settings.caption)
+                    .foregroundStyle(DS.Settings.warn)
             } else if isRecording {
                 Text(ShortcutRecordingCaption.text(l10n.s, canClear: true))
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DS.Settings.caption)
+                    .foregroundStyle(DS.Settings.ink2)
             }
             if let pendingTakeOver {
                 SystemShortcutTakeOverOffer(
@@ -886,6 +881,19 @@ private struct WindowLayoutShortcutRow: View {
             }
         }
         .onChange(of: l10n.language) { _, _ in errorText = nil }
+    }
+
+    private func rowAction(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(DS.Settings.ink2)
+                .frame(width: 22, height: DS.Settings.capHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private func clear() {

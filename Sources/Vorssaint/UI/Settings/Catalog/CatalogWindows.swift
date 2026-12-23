@@ -118,9 +118,10 @@ extension Catalog {
                             Choice(SwitcherScreenPlacement.pointer.rawValue, s.switcherScreenPlacementPointer),
                             Choice(SwitcherScreenPlacement.menuBar.rawValue, s.switcherScreenPlacementMenuBar),
                             Choice(SwitcherScreenPlacement.activeWindow.rawValue, s.switcherScreenPlacementActiveWindow),
-                        ]), section: c.hub.groupEnergyDisplay),
+                        ]), section: FeatureStrings.brightness(c.language).pageTitle),
                 Setting("switcher.currentDisplay", s.switcherCurrentDisplayOnly,
-                        .toggle(DefaultsKey.switcherCurrentDisplayOnly), section: c.hub.groupEnergyDisplay,
+                        .toggle(DefaultsKey.switcherCurrentDisplayOnly),
+                        section: FeatureStrings.brightness(c.language).pageTitle,
                         note: s.switcherCurrentDisplayOnlyCaption),
                 // One step below the range stands for Auto, saved as 0.
                 Setting("switcher.columns", s.switcherMaxColumns,
@@ -134,7 +135,7 @@ extension Catalog {
                                     ?? SwitcherSupport.maxColumnsRange.lowerBound - 1) },
                                 set: { defaults.set(SwitcherSupport.sanitizedMaxColumns(Int($0.rounded())) ?? 0,
                                                     forKey: DefaultsKey.switcherMaxColumns) }),
-                        section: c.hub.groupEnergyDisplay),
+                        section: FeatureStrings.brightness(c.language).pageTitle),
 
                 Setting("switcher.instant", s.switcherInstantSelection,
                         .toggle(DefaultsKey.switcherInstantSelection), section: s.keepAwakeOptions,

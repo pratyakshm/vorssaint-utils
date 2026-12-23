@@ -35,22 +35,32 @@ struct SettingsRoot: View {
             if asks { question } else { pageTitle }
         }
         .frame(width: DS.Settings.column, height: 40, alignment: .leading)
-        .padding(.top, 48)
-        .padding(.bottom, 16)
+        .padding(.top, 42)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
     }
 
     private var question: some View {
-        TextField(t.ask, text: $model.query, prompt: Text(t.ask).foregroundStyle(DS.Settings.ghost))
-            .labelsHidden()
-            .textFieldStyle(.plain)
-            .font(DS.Settings.question)
-            .tracking(-0.5)
-            .foregroundStyle(DS.Settings.ink)
-            .tint(DS.Settings.ink)
-            .focused($searchFocused)
-            .opacity(model.fold.open != nil && !model.isSearching && contrast != .increased ? 0.72 : 1)
-            .accessibilityLabel(t.ask)
+        ZStack(alignment: .leading) {
+            // Drawn explicitly so macOS does not dim the placeholder past DS.Settings.ghost.
+            if model.query.isEmpty {
+                Text(t.ask)
+                    .font(DS.Settings.question)
+                    .tracking(-0.5)
+                    .foregroundStyle(DS.Settings.ghost)
+                    .allowsHitTesting(false)
+            }
+            TextField("", text: $model.query)
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .font(DS.Settings.question)
+                .tracking(-0.5)
+                .foregroundStyle(DS.Settings.ink)
+                .tint(DS.Settings.ink)
+                .focused($searchFocused)
+                .accessibilityLabel(t.ask)
+        }
+        .opacity(model.fold.open != nil && !model.isSearching && contrast != .increased ? 0.72 : 1)
     }
 
     private var pageTitle: some View {
@@ -111,7 +121,7 @@ struct SettingsRoot: View {
                     }
                 }
                 .frame(width: DS.Settings.column + DS.Settings.rowInset * 2)
-                .padding(.top, 8)
+                .padding(.top, 4)
                 .padding(.bottom, 28)
                 .frame(maxWidth: .infinity)
             }
@@ -156,6 +166,7 @@ struct SettingsRoot: View {
                             .allowsHitTesting(tool.id == fold.open)
                     } else {
                         ToolRow(tool: tool, state: state, style: isAll || model.place == .app ? .described : .plain,
+                                showsGutter: model.place != .app,
                                 isDimmed: fold.open != nil, isSelected: model.selection == .tool(tool.id), model: model)
                             .equatable()
                     }
@@ -194,7 +205,8 @@ struct SettingsRoot: View {
                     if case .editorView(let view)? = model.catalog.settings.first(where: { $0.setting.id == settingID })?.setting.control {
                         EditorHost(id: settingID, view: view).equatable()
                     } else {
-                        SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: settingID), model: model)
+                        SettingList(tool: tool, settings: model.pageSettings(tool: tool, setting: settingID),
+                                    parentEnabled: model.pageAllows(tool: tool, setting: settingID), model: model)
                     }
                 } else {
                     ToolPageHeader(tool: tool, state: ToolState(tool, model: model, recentlyOff: [:]), model: model)
@@ -223,9 +235,11 @@ struct SettingsRoot: View {
                             .id(item.id)
                     }
                 case .setting(let toolID, let id):
-                    if let found = model.catalog.settings.first(where: { $0.setting.id == id && $0.tool.id == toolID }) {
+                    if let found = model.catalog.settings.first(where: { $0.setting.id == id && $0.tool.id == toolID }),
+                       found.tool.shows(found) {
                         SettingRow(tool: found.tool, setting: found.setting,
-                                   state: SettingState(found.setting, of: found.tool),
+                                   state: SettingState(found.setting, of: found.tool,
+                                                       parentEnabled: found.path.allSatisfy { found.tool.allows($0) }),
                                    style: .found(match: match),
                                    isSelected: model.selection == item || index == 0 && model.selection == nil,
                                    model: model)
@@ -284,27 +298,6 @@ struct SettingsRoot: View {
             Text(title).font(DS.Settings.footer).foregroundStyle(DS.Settings.ink2).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// App settings, in the title bar's far corner.
-struct SettingsGear: View {
-    @ObservedObject private var l10n = L10n.shared
-
-    var body: some View {
-        let title = FeatureStrings.settingsCatalog(l10n.language).appSettings
-        Button { SettingsModel.shared.push(.app) } label: {
-            Image(systemName: "gearshape")
-                .font(.system(size: 16))
-                .foregroundStyle(DS.Settings.ink2)
-                .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
-        .padding(.trailing, 10)
-        .frame(width: 44, height: 52)
     }
 }
 

@@ -49,7 +49,7 @@ extension Catalog {
                 Setting("commandBar.open", cb.openButton,
                         .button(c.t.open) { CommandBarService.shared.show() }),
                 Setting("commandBar.recenter", cb.resetPositionButton,
-                        .button(cb.resetPositionButton) { CommandBarService.shared.resetPanelPosition() },
+                        .button(s.shortcutReset) { CommandBarService.shared.resetPanelPosition() },
                         enabled: AppFeature.commandBar.isOn && CommandBarService.shared.hasCustomPosition),
                 Setting("commandBar.shortcutEnabled", cb.shortcutToggle,
                         .toggle(DefaultsKey.commandBarShortcutEnabled),

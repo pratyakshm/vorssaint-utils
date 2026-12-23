@@ -187,9 +187,11 @@ struct SettingsChoice: View {
     let pick: (String) -> Void
     @Environment(\.isEnabled) private var isEnabled
 
-    private var fitsAsChips: Bool {
+    static func fitsAsChips(_ options: [Choice]) -> Bool {
         options.count <= 3 && options.reduce(0) { $0 + $1.title.count } <= 26
     }
+
+    private var fitsAsChips: Bool { Self.fitsAsChips(options) }
 
     var body: some View {
         Group {

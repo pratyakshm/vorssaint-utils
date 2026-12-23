@@ -46,7 +46,7 @@ extension Catalog {
         return Tool("menuBar", .app, s.menuBarSection, s.monitorMenuBarCaption, settings: [
             Setting("menuBar.readings", title, .page(readings(c)), tier: .core,
                     keywords: [s.tabMonitor, s.monitorMenuBarPreview]),
-            Setting("menuBar.icon", text.menuBarIconTitle, .custom { MenuBarIconSymbolRow() }, tier: .core,
+            Setting("menuBar.icon", text.menuBarIconTitle, .editor { MenuBarIconSymbolRow(plain: true) }, tier: .core,
                     keywords: [text.menuBarIconOther, text.menuBarIconReset]),
             Setting("menuBar.hide", s.menuBarHideIconToggle, .toggle(DefaultsKey.menuBarHideIconWithMetrics),
                     tier: .core, note: s.menuBarHideIconCaption),
@@ -143,7 +143,7 @@ extension Catalog {
         let watched: [AppPermission] = [.accessibility, .screenRecording, .automationFinder]
         let portal = Setting("permissions.access", c.hub.tabPermissions, .custom {
             VStack(alignment: .leading, spacing: DS.Space.medium) {
-                PermissionsPortalSections(hub: c.hub, visiblePermissions: watched)
+                PermissionsPortalSections(hub: c.hub, visiblePermissions: watched, plain: true)
             }
         }, tier: .core, keywords: watched.map { $0.name(c.hub) })
         let other = AppPermission.allCases.filter { !watched.contains($0) }.map { permission in
@@ -152,7 +152,7 @@ extension Catalog {
                     note: permission.explainer(c.hub))
         }
         return Tool("permissions", .app, c.hub.tabPermissions, c.hub.permissionsIntro,
-                    settings: [portal] + other)
+                    opens: .page, settings: [portal] + other)
     }
 
     private static func updates(_ c: CatalogContext) -> Tool {
@@ -185,7 +185,7 @@ extension Catalog {
                         DispatchQueue.main.async { ToolUsage.clear() }
                     }, tier: .core, keywords: [c.t.mostUsedFirst]),
             Setting("backup.reset", c.s.advancedClearButton, .custom { AdvancedSettings(part: .maintenance) },
-                    section: c.s.advancedResetSection, keywords: [c.s.advancedUninstallButton])
+                    keywords: [c.s.advancedResetSection, c.s.advancedUninstallButton])
         ])
     }
 

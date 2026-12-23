@@ -60,11 +60,11 @@ struct SettingState: Equatable {
     let isEnabled: Bool
     let value: Value
 
-    init(_ setting: Setting, of tool: Tool) {
+    init(_ setting: Setting, of tool: Tool, parentEnabled: Bool = true) {
         title = setting.title
         note = setting.note()
         warning = setting.warning()
-        isEnabled = tool.allows(setting)
+        isEnabled = parentEnabled && tool.allows(setting)
         switch setting.control {
         case .toggle(let get, _): value = .on(get())
         case .feature(let feature): value = .on(feature.isOn)
@@ -233,7 +233,7 @@ struct SettingRow: View, Equatable {
     private var label: some View {
         SettingLabel(title: setting.title, note: isFound ? inTool : state.note, warning: state.warning,
                      match: match, font: isFound ? DS.Settings.found : DS.Settings.control)
-            .opacity(state.isEnabled ? 1 : 0.5)
+            .opacity(state.isEnabled ? 1 : 0.52)
     }
 
     private func guttered<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -249,23 +249,33 @@ struct SettingRow: View, Equatable {
         }
     }
 
-    /// A choice can be as wide as its words, so it moves under a name it does
-    /// not fit beside.
+    /// Chips move under the title when they do not fit beside it; a compact
+    /// menu always stays on the right while a multi-line note wraps on the left.
+    @ViewBuilder
     private func choice(_ options: [Choice], _ chosen: String?, _ set: @escaping (String) -> Void) -> some View {
         let control = SettingsChoice(title: setting.title, options: options, chosen: chosen, custom: t.custom) { picked in
             model.change(setting, of: tool) { set(picked) }
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: DS.Space.medium) {
-                label.frame(minWidth: 180, alignment: .leading)
-                Spacer(minLength: 0)
-                control.fixedSize()
+        if SettingsChoice.fitsAsChips(options) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.medium) {
+                    label.frame(minWidth: 180, alignment: .leading)
+                    Spacer(minLength: 0)
+                    control.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+                    label
+                    control
+                }
+                .padding(.vertical, DS.Space.xSmall)
             }
-            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
+        } else {
+            HStack(alignment: .top, spacing: DS.Space.medium) {
                 label
-                control
+                Spacer(minLength: 0)
+                control.layoutPriority(1)
             }
-            .padding(.vertical, DS.Space.xSmall)
+            .padding(.vertical, state.note == nil ? 0 : DS.Space.xSmall)
         }
     }
 
@@ -279,7 +289,8 @@ struct SettingRow: View, Equatable {
             }
         } label: {
             HStack(spacing: DS.Space.medium) {
-                label
+                SettingLabel(title: setting.title, note: isFound ? inTool : state.note, warning: state.warning,
+                             match: match, font: isFound ? DS.Settings.found : DS.Settings.control)
                 Spacer(minLength: 0)
                 Image(systemName: isFound ? "chevron.down" : "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -290,6 +301,7 @@ struct SettingRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .opacity(state.isEnabled ? 1 : 0.52)
     }
 
     private func readout(_ text: String) -> some View {
@@ -336,6 +348,7 @@ struct RowPlate: ViewModifier {
 struct SettingList: View {
     let tool: Tool
     let settings: [Setting]
+    var parentEnabled = true
     let model: SettingsModel
 
     var body: some View {
@@ -350,7 +363,8 @@ struct SettingList: View {
                         .padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
                 }
-                SettingRow(tool: tool, setting: setting, state: SettingState(setting, of: tool),
+                SettingRow(tool: tool, setting: setting,
+                           state: SettingState(setting, of: tool, parentEnabled: parentEnabled),
                            isSelected: model.selection?.id == setting.id,
                            isHighlighted: model.highlight == setting.id, model: model)
                     .equatable()

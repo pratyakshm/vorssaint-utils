@@ -31,9 +31,11 @@ struct AdvancedSettings: View {
         Group {
             switch part {
             case .transfer:
-                VStack(alignment: .leading, spacing: DS.Space.large) { transfer }
+                VStack(alignment: .leading, spacing: DS.Space.small) { transferContent(plain: true) }
+                    .padding(.vertical, DS.Space.xSmall)
             case .maintenance:
-                VStack(alignment: .leading, spacing: DS.Space.large) { maintenance }
+                VStack(alignment: .leading, spacing: DS.Space.medium) { maintenanceContent(plain: true) }
+                    .padding(.vertical, DS.Space.xSmall)
             case .all:
                 Form {
                     transfer
@@ -106,7 +108,37 @@ struct AdvancedSettings: View {
 
     private var transfer: some View {
         Section(backup.title) {
-            FlowLayoutLite(spacing: 10) {
+            transferContent(plain: false)
+        }
+    }
+
+    @ViewBuilder private func transferContent(plain: Bool) -> some View {
+        FlowLayoutLite(spacing: DS.Space.small) {
+            if plain {
+                Button(backup.exportButton) {
+                    importFailed = false
+                    exported = SettingsBackup.runExportPanel()
+                }
+                .buttonStyle(SettingsQuietStyle())
+                Button(backup.importButton) {
+                    exported = nil
+                    importFailed = false
+                    guard let url = SettingsBackup.runImportPanel() else { return }
+                    if let settings = SettingsBackup.readSettings(at: url) {
+                        pendingImport = settings
+                        showImportConfirm = true
+                    } else {
+                        importFailed = true
+                    }
+                }
+                .buttonStyle(SettingsQuietStyle())
+                Button(backup.configFileButton) {
+                    exported = nil
+                    importFailed = false
+                    showConfigFileConfirm = true
+                }
+                .buttonStyle(SettingsQuietStyle())
+            } else {
                 Button {
                     importFailed = false
                     exported = SettingsBackup.runExportPanel()
@@ -134,21 +166,20 @@ struct AdvancedSettings: View {
                     Label(backup.configFileButton, systemImage: "doc.badge.gearshape")
                 }
             }
-            if exported == true {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text(backup.exported).font(DS.Font.caption).foregroundStyle(.green)
-                }
-            } else if exported == false {
-                Text(backup.exportFailed)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
-            }
-            if importFailed {
-                Text(backup.invalidFile)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
-            }
+        }
+        if exported == true {
+            Text(backup.exported)
+                .font(plain ? DS.Settings.caption : DS.Font.caption)
+                .foregroundStyle(plain ? DS.Settings.ink2 : Color.green)
+        } else if exported == false {
+            Text(backup.exportFailed)
+                .font(plain ? DS.Settings.caption : DS.Font.caption)
+                .foregroundStyle(plain ? DS.Settings.warn : Color.orange)
+        }
+        if importFailed {
+            Text(backup.invalidFile)
+                .font(plain ? DS.Settings.caption : DS.Font.caption)
+                .foregroundStyle(plain ? DS.Settings.warn : Color.orange)
         }
     }
 
@@ -179,6 +210,34 @@ struct AdvancedSettings: View {
                 Label(l10n.s.advancedUninstallButton, systemImage: "trash")
             }
             .disabled(working)
+        }
+    }
+
+    @ViewBuilder private func maintenanceContent(plain: Bool) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(spacing: DS.Space.medium) {
+                Text(l10n.s.advancedResetSection)
+                    .font(DS.Settings.control)
+                    .foregroundStyle(DS.Settings.ink)
+                Spacer(minLength: 0)
+                Button(l10n.s.advancedClearButton) { showClearConfirm = true }
+                    .buttonStyle(SettingsQuietStyle())
+                    .disabled(working)
+            }
+            if cleared == true {
+                Text(l10n.s.advancedCleared).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2)
+            } else if cleared == false {
+                Text(l10n.s.advancedClearFailed).font(DS.Settings.caption).foregroundStyle(DS.Settings.warn)
+            }
+            HStack(spacing: DS.Space.medium) {
+                Text(l10n.s.advancedUninstallSection)
+                    .font(DS.Settings.control)
+                    .foregroundStyle(DS.Settings.ink)
+                Spacer(minLength: 0)
+                Button(l10n.s.advancedUninstallButton) { showUninstallConfirm = true }
+                    .buttonStyle(SettingsQuietStyle())
+                    .disabled(working)
+            }
         }
     }
 }

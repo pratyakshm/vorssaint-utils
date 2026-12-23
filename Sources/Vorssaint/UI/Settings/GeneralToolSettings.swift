@@ -64,6 +64,7 @@ struct MenuBarIconSymbolRow: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.menuBarIconSymbol) private var savedName = ""
     @State private var typingName = false
+    var plain = false
 
     /// Filtered like the radial menu's icons, so a name a future macOS
     /// drops leaves no empty cell.
@@ -77,8 +78,16 @@ struct MenuBarIconSymbolRow: View {
         let name = Defaults.sanitizedMenuBarIconSymbol(savedName)
         let otherName = name.isEmpty || Self.symbols.contains(name) ? "" : name
         VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-            SettingsRow(symbol: nil, title: text.menuBarIconTitle, caption: text.menuBarIconCaption) {
-                EmptyView()
+            if plain {
+                Text(text.menuBarIconCaption)
+                    .font(DS.Settings.line)
+                    .foregroundStyle(DS.Settings.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, DS.Space.xSmall)
+            } else {
+                SettingsRow(symbol: nil, title: text.menuBarIconTitle, caption: text.menuBarIconCaption) {
+                    EmptyView()
+                }
             }
             // Eager, so the cell the name popover hangs from is never
             // released while the page scrolls.
@@ -111,7 +120,7 @@ struct MenuBarIconSymbolRow: View {
                     MenuBarIconNameField()
                 }
             }
-            .padding(.leading, settingsRowTextInset)
+            .padding(.leading, plain ? 0 : settingsRowTextInset)
         }
     }
 
@@ -135,15 +144,19 @@ struct MenuBarIconSymbolRow: View {
         Button(action: action) {
             label()
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(plain ? (selected ? DS.Settings.onInk : DS.Settings.ink) : .primary)
                 .frame(width: 34, height: 30)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(selected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.06))
+                        .fill(plain
+                              ? (selected ? DS.Settings.ink : DS.Settings.fill)
+                              : (selected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.06)))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(selected ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.13),
+                        .strokeBorder(plain
+                                      ? Color.clear
+                                      : (selected ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.13)),
                                       lineWidth: selected ? 1.2 : 1)
                 )
                 .contentShape(Rectangle())

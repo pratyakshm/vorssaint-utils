@@ -56,8 +56,9 @@ extension Tool {
     var isOffered: Bool { features.isEmpty || features.contains(where: \.isOffered) }
     /// App settings and other rows without a feature count as neither.
     var isOn: Bool {
+        if unavailableNote?() != nil { return false }
         if let active, active() { return true }
-        return main.map(\.isOn) ?? features.contains(where: \.isOn)
+        return features.contains(where: \.isOn)
     }
     var featuresOn: Int { features.filter(\.isOn).count }
 
@@ -68,6 +69,16 @@ extension Tool {
     }
 
     func allows(_ setting: Setting) -> Bool {
-        (setting.worksWhileOff || main?.isOn ?? true) && setting.enabled()
+        guard unavailableNote?() == nil else { return setting.worksWhileOff && setting.enabled() }
+        return (setting.worksWhileOff || main?.isOn ?? true) && setting.enabled()
+    }
+
+    /// Deep settings inherit every enclosing page's visibility and enabled state.
+    func shows(_ found: Catalog.Found) -> Bool {
+        found.path.allSatisfy { shows($0) && allows($0) } && shows(found.setting)
+    }
+
+    func allows(_ found: Catalog.Found) -> Bool {
+        found.path.allSatisfy { shows($0) && allows($0) } && allows(found.setting)
     }
 }

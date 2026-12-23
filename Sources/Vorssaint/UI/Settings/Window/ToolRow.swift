@@ -13,12 +13,24 @@ struct ToolState: Equatable {
     let readout: String?
     let needText: String?
     let needButton: String?
+    let unavailableText: String?
     let opensWindow: Bool
 
     init(_ tool: Tool, model: SettingsModel, recentlyOff: [String: Date]) {
         let t = model.catalog.context.t
         title = tool.title
         line = tool.line
+        if let unavailable = tool.unavailableNote?() {
+            isOn = nil
+            counts = false
+            needText = nil
+            needButton = nil
+            unavailableText = unavailable
+            readout = unavailable
+            opensWindow = false
+            return
+        }
+        unavailableText = nil
         isOn = tool.main.map(\.isOn)
         counts = tool.isOn
         let need = model.need(of: tool)
@@ -50,6 +62,7 @@ struct ToolRow: View, Equatable {
     let tool: Tool
     let state: ToolState
     var style = Style.plain
+    var showsGutter = true
     var isDimmed = false
     var isSelected = false
     /// The first result, which Return opens before any arrow is pressed.
@@ -61,6 +74,7 @@ struct ToolRow: View, Equatable {
 
     static func == (lhs: ToolRow, rhs: ToolRow) -> Bool {
         lhs.tool.id == rhs.tool.id && lhs.state == rhs.state && lhs.style == rhs.style
+            && lhs.showsGutter == rhs.showsGutter
             && lhs.isDimmed == rhs.isDimmed && lhs.isSelected == rhs.isSelected && lhs.isSuggested == rhs.isSuggested
     }
 
@@ -73,7 +87,7 @@ struct ToolRow: View, Equatable {
             if let isOn = state.isOn {
                 Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(state.title) }
                     .toggleStyle(SettingsToggleStyle(showsLabel: false))
-            } else {
+            } else if showsGutter {
                 Color.clear.frame(width: 36, height: 22).accessibilityHidden(true)
             }
             Button { model.activate(tool) } label: { name }
@@ -156,7 +170,7 @@ struct ToolHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.title).font(DS.Settings.title).tracking(-0.3).foregroundStyle(DS.Settings.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(state.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
+                Text(state.unavailableText ?? state.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
                 if let need = state.needText {
                     Text(need).font(DS.Settings.line).foregroundStyle(DS.Settings.warn)
                 }

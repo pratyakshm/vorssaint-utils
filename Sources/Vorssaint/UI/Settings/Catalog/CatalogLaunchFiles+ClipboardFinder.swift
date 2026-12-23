@@ -44,10 +44,11 @@ extension Catalog {
                         tier: .core),
                 Setting("clipboard.pastePlain", s.pastePlainName, .feature(.pastePlain),
                         tier: .core, keywords: [s.pastePlainCaption], worksWhileOff: true),
-                Setting("clipboard.pastePlainShortcut", s.pastePlainName, .shortcut(.pastePlain),
+                Setting("clipboard.pastePlainShortcut", s.shelfHotkeyLabel, .shortcut(.pastePlain),
                         tier: .core,
                         warning: AppFeature.pastePlain.isOn && PastePlainService.shared.shortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
+                        keywords: [s.pastePlainName],
                         feature: .pastePlain, worksWhileOff: true,
                         changed: { PastePlainService.shared.syncWithPreferences() }),
 

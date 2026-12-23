@@ -667,24 +667,39 @@ struct UpdatesView: View {
     @ViewBuilder private var actions: some View {
         statusRow
 
-        HStack {
-            Button(l10n.s.checkNowButton) {
-                updates.check(manual: true)
-            }
-            .disabled(isBusy)
-
-            if case .available = updates.state {
-                Button(l10n.s.updateInstallButton) {
-                    appDelegate()?.showUpdatePreview()
+        HStack(spacing: DS.Space.small) {
+            if actionsOnly {
+                Button(l10n.s.checkNowButton) {
+                    updates.check(manual: true)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(SettingsQuietStyle())
+                .disabled(isBusy)
+
+                if case .available = updates.state {
+                    Button(l10n.s.updateInstallButton) {
+                        appDelegate()?.showUpdatePreview()
+                    }
+                    .buttonStyle(SettingsPillStyle())
+                }
+            } else {
+                Button(l10n.s.checkNowButton) {
+                    updates.check(manual: true)
+                }
+                .disabled(isBusy)
+
+                if case .available = updates.state {
+                    Button(l10n.s.updateInstallButton) {
+                        appDelegate()?.showUpdatePreview()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
         }
 
         if let lastChecked = updates.lastChecked {
             Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))")
-                .font(DS.Font.caption)
-                .foregroundStyle(.tertiary)
+                .font(actionsOnly ? DS.Settings.caption : DS.Font.caption)
+                .foregroundStyle(actionsOnly ? DS.Settings.ink2 : Color.secondary)
         }
     }
 
