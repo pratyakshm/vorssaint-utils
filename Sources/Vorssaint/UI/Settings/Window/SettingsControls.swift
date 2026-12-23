@@ -10,7 +10,7 @@ struct SettingsToggleStyle: ToggleStyle {
     var showsLabel = true
 
     func makeBody(configuration: Configuration) -> some View {
-        Group {
+        Button { configuration.isOn.toggle() } label: {
             if showsLabel {
                 HStack(spacing: DS.Space.medium) {
                     configuration.label
@@ -19,20 +19,14 @@ struct SettingsToggleStyle: ToggleStyle {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button { configuration.isOn.toggle() } label: {
-                        SwitchArt(isOn: configuration.isOn)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { configuration.isOn.toggle() }
-            } else {
-                Button { configuration.isOn.toggle() } label: {
                     SwitchArt(isOn: configuration.isOn)
                 }
-                .buttonStyle(.plain)
+                .contentShape(Rectangle())
+            } else {
+                SwitchArt(isOn: configuration.isOn)
             }
         }
+        .buttonStyle(.plain)
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
@@ -51,8 +45,7 @@ private struct SwitchArt: View {
                 .frame(width: 36, height: 22)
                 .opacity(isOn ? 1 : 0)
             // Inset inside a 38x24 frame so the 1.5pt stroke never clips flat at the caps.
-            Capsule()
-                .strokeBorder(DS.Settings.off, lineWidth: 1.5)
+            Capsule().strokeBorder(DS.Settings.off, lineWidth: 1.5)
                 .frame(width: 36, height: 22)
                 .opacity(isOn ? 0 : 1)
             Circle()
@@ -63,8 +56,9 @@ private struct SwitchArt: View {
                 .offset(x: isOn ? 7 : -7)
         }
         .frame(width: 38, height: 24)
+        .contentShape(Rectangle())
         .opacity(isEnabled ? 1 : 0.42)
-        .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.18), value: isOn)
+        .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.12), value: isOn)
     }
 }
 

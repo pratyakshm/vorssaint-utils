@@ -33,12 +33,6 @@ struct GroupSurface: ViewModifier {
                 shape
                     .strokeBorder(DS.Settings.groupEdge, lineWidth: 1)
             }
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(DS.Settings.topHighlight)
-                    .frame(height: 1)
-                    .padding(.horizontal, DS.Settings.groupRadius)
-            }
     }
 }
 
@@ -54,14 +48,6 @@ struct GroupRowChrome: ViewModifier {
         content
             .background {
                 shape.fill(DS.Settings.group)
-            }
-            .overlay(alignment: .top) {
-                if position.isFirst {
-                    Rectangle()
-                        .fill(DS.Settings.topHighlight)
-                        .frame(height: 1)
-                        .padding(.horizontal, DS.Settings.groupRadius)
-                }
             }
             .overlay {
                 shape.strokeBorder(DS.Settings.groupEdge, lineWidth: 0.75)
@@ -342,12 +328,6 @@ struct ToolSheet: View {
                 // A layer's shadow, not a ShapeStyle one: those stall a redraw.
                 .shadow(color: .black.opacity(0.28), radius: 20, y: 12)
             FoldShape(opened: opened).strokeBorder(DS.Settings.sheetEdge, lineWidth: 1)
-        }
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(DS.Settings.topHighlight)
-                .frame(height: 1)
-                .padding(.horizontal, DS.Settings.sheetRadius)
         }
         .padding(.horizontal, -10)
         .accessibilityElement(children: .contain)

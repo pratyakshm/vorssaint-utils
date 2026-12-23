@@ -202,7 +202,6 @@ enum DS {
         static let hover = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.048)
         static let groupEdge = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.075)
         static let sheetEdge = color(light: 0x101113, dark: 0xFFFFFF, alpha: 0.12)
-        static let topHighlight = color(light: 0xFFFFFF, dark: 0xFFFFFF, alpha: 0.09)
         static let groupShadow = color(light: 0x000000, dark: 0x000000, alpha: 0.06)
 
         /// Cohesive four-tint category family for leading glyphs (never tiles).

@@ -15,6 +15,11 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 21:35 — Settings switches and borders
+
+- SettingsControls.swift uses one button per toggle with a rectangular hit area and a 120 ms transition.
+- ToolRow.swift keeps rounded borders and inset separators. Removed straight highlights and unused Theme.swift token.
+
 ### 2026-12-23 20:59 — Retired Settings pages
 
 - Removed the sidebar window, directory, standalone tool pages and Island tabs. Catalog hosts the shared editors. Updates and permissions now live in `UpdatesView.swift` and `PermissionRows.swift`.
