@@ -362,6 +362,9 @@ def main():
           + declaration(settings_controls, "struct SettingsToggleStyle: ToggleStyle {")
           + declaration(settings_controls, "private struct SwitchArt: View {")
               .replace("private struct SwitchArt:", "struct SwitchArt:", 1)
+          + declaration(settings_controls, "struct ClickMotion<Value: Equatable>: ViewModifier {")
+          + declaration(settings_controls, "struct PressMotion: ViewModifier {")
+          + declaration(settings_controls, "struct SettingsPressStyle: ButtonStyle {")
           + declaration(settings_controls, "struct SettingsQuietStyle: ButtonStyle {")
           + declaration(settings_controls, "struct SettingsChoice: View {")
           + "extension FeatureHubLayoutTests.RootFooter {\n"

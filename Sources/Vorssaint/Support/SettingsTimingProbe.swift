@@ -213,7 +213,7 @@ enum SettingsTimingProbe {
                 NSApp.sendEvent(event)
             }
             SettingsSnapshotProbe.advance(0.35)
-            print("title click", x, model.place, "pointer", model.pointerNavigation)
+            print("title click", x, model.place, "arrival", model.arrival.map { "\($0)" } ?? "none")
             if model.place != place { failures.append("click at \(x) expected \(place), got \(model.place)") }
         }
         model.push(.place(.windows))

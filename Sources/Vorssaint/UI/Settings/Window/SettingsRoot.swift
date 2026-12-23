@@ -19,6 +19,7 @@ struct SettingsRoot: View {
                         .fill(DS.Settings.rule)
                         .frame(height: 1)
                         .opacity(scrolled ? 1 : 0)
+                        .animation(DS.Motion.hover, value: scrolled)
                 }
             list
             footer
@@ -45,12 +46,15 @@ struct SettingsRoot: View {
 
     private var header: some View {
         ZStack(alignment: .leading) {
-            if asks { question.padding(.leading, 38) } else { pageTitle }
+            if asks {
+                question.padding(.leading, 38).modifier(Entrance.page(model.arrival))
+            } else {
+                pageTitle.modifier(Entrance.page(model.arrival)).id("\(model.place)")
+            }
         }
         .frame(maxWidth: column + 38, minHeight: 40, maxHeight: 40, alignment: .leading)
         .padding(.trailing, 38)
         .padding(.horizontal, 2)
-        .modifier(HeaderMotion(depth: model.stack.count, pointer: model.pointerNavigation))
         .padding(.top, 62)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
@@ -92,7 +96,7 @@ struct SettingsRoot: View {
             .frame(height: 40)
             .contentShape(Rectangle())
         }
-        .buttonStyle(BackTitleStyle())
+        .buttonStyle(SettingsPressStyle(scale: 0.98, anchor: .leading, dim: 0.72))
         .accessibilityLabel(Text("\(back), \(title)"))
         .accessibilityAddTraits(.isHeader)
     }
@@ -136,6 +140,7 @@ struct SettingsRoot: View {
                             HomeTiles(model: model)
                         }
                     }
+                    .modifier(Entrance.page(model.arrival))
                     .frame(maxWidth: column)
                     .padding(.horizontal, 40)
                     .padding(.top, 8)
@@ -155,7 +160,7 @@ struct SettingsRoot: View {
                 guard let target else { return }
                 let anchor: UnitPoint? = target.centered ? .center : nil
                 if target.animated {
-                    withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.22)) { proxy.scrollTo(target.id, anchor: anchor) }
+                    withAnimation(DS.Motion.enter) { proxy.scrollTo(target.id, anchor: anchor) }
                 } else {
                     proxy.scrollTo(target.id, anchor: anchor)
                 }
@@ -254,6 +259,8 @@ struct SettingsRoot: View {
                 HStack(spacing: 6) {
                     if !model.showsMore, !places.first.isEmpty, !places.more.isEmpty {
                         SettingsLink(title: t.more, isSelected: model.selection == .more) { model.showMore() }
+                            // Gone at once: the next link slides over its place.
+                            .transition(.identity)
                     }
                     SettingsLink(title: t.appSettings) { model.push(.app) }
                     Spacer(minLength: 0)
@@ -332,36 +339,5 @@ private struct EditorHost: View, Equatable {
 
     var body: some View {
         view().frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-}
-
-private struct BackTitleStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1, anchor: .leading)
-            .opacity(configuration.isPressed ? 0.72 : 1)
-    }
-}
-
-/// Move only the heading. The list and its scroll position change immediately.
-private struct HeaderMotion: ViewModifier {
-    let depth: Int
-    let pointer: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shift: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: shift)
-            .opacity(shift == 0 ? 1 : 0.8)
-            .onChange(of: depth) { previous, next in
-                guard pointer, !reduceMotion else { shift = 0; return }
-                shift = next > previous ? 6 : -6
-                DispatchQueue.main.async {
-                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.14)) { shift = 0 }
-                }
-            }
     }
 }

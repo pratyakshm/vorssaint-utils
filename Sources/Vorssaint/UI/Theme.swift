@@ -284,6 +284,33 @@ enum DS {
             })
         }
     }
+
+    /// How Settings moves: calm springs without a bounce, slow enough to
+    /// follow with the eye, and only after a click. A key acts at once.
+    enum Motion {
+        /// A button giving way under the pointer.
+        static let press = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.2)
+        /// Fills and tints under the pointer.
+        static let hover = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.2)
+        /// A switch, a chosen option, and the rows that come or go with them.
+        static let change = Animation.spring(duration: 0.38, bounce: 0)
+        /// A page, and the tiles of a window that just opened.
+        static let enter = Animation.spring(duration: 0.45, bounce: 0)
+        /// How far a page comes from the side, and a tile or card from below.
+        static let travel: CGFloat = 20
+        static let rise: CGFloat = 12
+        /// Between one tile or card and the next.
+        static let stagger = 0.045
+
+        /// Whether a click is being answered right now. Ask in the action: a
+        /// view is often drawn later, after the pointer has moved on.
+        static var isClick: Bool {
+            switch NSApplication.shared.currentEvent?.type {
+            case .leftMouseUp, .otherMouseDown: return true
+            default: return false
+            }
+        }
+    }
 }
 
 /// Shared look & feel: brand colors, card styling and the brand mark.

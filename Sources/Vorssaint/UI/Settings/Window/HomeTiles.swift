@@ -11,6 +11,7 @@ struct HomeTiles: View {
     static let most = 6
     private static let gap: CGFloat = 14
     @ObservedObject var model: SettingsModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let (first, more) = model.homePlaces
@@ -27,8 +28,12 @@ struct HomeTiles: View {
                     GridRow {
                         ForEach(0..<Self.columns, id: \.self) { column in
                             let index = row * Self.columns + column
+                            // Tiles behind More follow the ones that shrink for them.
+                            let isMore = !first.isEmpty && index >= first.count
                             if shown.indices.contains(index) {
                                 tile(shown[index], height: height)
+                                    .modifier(Entrance.item(isMore ? index - first.count : index, model.arrival,
+                                                            after: isMore ? 0.16 : 0))
                             } else {
                                 Color.clear.frame(height: 0)
                             }
@@ -37,6 +42,9 @@ struct HomeTiles: View {
                 }
             }
         }
+        // Only while Home is shown: leaving it empties the list as well, and an
+        // animation then would keep the old page and its scroll view around.
+        .animation(reduceMotion || model.place != .home ? nil : DS.Motion.change, value: asks)
     }
 
     private func tile(_ place: ToolPlace, height: CGFloat) -> some View {
@@ -74,7 +82,9 @@ private struct PlaceTile: View, Equatable {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 20) {
+                // Its smaller drawing takes over at once; a blend shows both.
                 PlaceGlyph(id: place.id, tint: place.tint, side: height < 90 ? 44 : 52)
+                    .contentTransition(.identity)
                     .opacity(isOn ? 1 : 0.7)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
@@ -119,11 +129,13 @@ private struct TileStyle: ButtonStyle {
                     shape.fill(LinearGradient(colors: [DS.Settings.tileTop, DS.Settings.group],
                                               startPoint: .top, endPoint: .bottom))
                     if let tint, contrast != .increased {
-                        shape.fill(RadialGradient(colors: [tint.opacity(isHovered ? 0.26 : 0.16), tint.opacity(0)],
-                                                  center: UnitPoint(x: 0.13, y: 0.45), startRadius: 0, endRadius: 190))
+                        let wash = RadialGradient(colors: [tint.opacity(0.26), tint.opacity(0)],
+                                                  center: UnitPoint(x: 0.13, y: 0.45), startRadius: 0, endRadius: 190)
+                        shape.fill(wash).opacity(isHovered ? 1 : 0.62)
                     }
-                    if isHovered { shape.fill(DS.Settings.hover) }
+                    shape.fill(DS.Settings.hover).opacity(isHovered ? 1 : 0)
                 }
+                .animation(DS.Motion.hover, value: isHovered)
             }
             .overlay {
                 if isSelected {
@@ -133,9 +145,7 @@ private struct TileStyle: ButtonStyle {
                 }
             }
             .contentShape(shape)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .opacity(configuration.isPressed && reduceMotion ? 0.8 : 1)
-            .animation(reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.14), value: configuration.isPressed)
+            .modifier(PressMotion(isPressed: configuration.isPressed, scale: 0.98, dim: reduceMotion ? 0.8 : 1))
     }
 }
 
@@ -178,15 +188,14 @@ struct SettingsLink: View {
             .foregroundStyle(isHovered || isSelected ? DS.Settings.ink : DS.Settings.ink2)
             .padding(.horizontal, 10)
             .frame(minHeight: 28)
-            .background {
-                if isHovered || isSelected { Capsule().fill(DS.Settings.hover) }
-            }
+            .background { Capsule().fill(DS.Settings.hover).opacity(isHovered || isSelected ? 1 : 0) }
+            .animation(DS.Motion.hover, value: isHovered)
             .overlay {
                 if isSelected { Capsule().strokeBorder(DS.Settings.accent, lineWidth: 2) }
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressStyle())
         .onHover { isHovered = $0 }
     }
 }

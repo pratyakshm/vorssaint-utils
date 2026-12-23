@@ -150,7 +150,7 @@ struct ToolRow: View, Equatable {
     var body: some View {
         HStack(spacing: 0) {
             Button { model.activate(tool) } label: { label }
-                .buttonStyle(RowPressStyle())
+                .buttonStyle(SettingsPressStyle.row)
                 .allowsHitTesting(opens)
                 .accessibilityRemoveTraits(opens ? [] : .isButton)
                 .accessibilityLabel(state.title)
@@ -178,9 +178,9 @@ struct ToolRow: View, Equatable {
             }
         }
         .background {
-            if isHovered || isSelected || isSuggested {
-                Rectangle().fill(DS.Settings.hover)
-            }
+            Rectangle().fill(DS.Settings.hover)
+                .opacity(isHovered || isSelected || isSuggested ? 1 : 0)
+                .animation(DS.Motion.hover, value: isHovered)
         }
         .modifier(GroupRowChrome(position: groupPosition, hasSeparator: !groupPosition.isLast,
                                  inset: DS.Settings.bigInset + icon + DS.Settings.bigGap))
@@ -215,6 +215,7 @@ struct ToolRow: View, Equatable {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(DS.Settings.ink2.opacity(isHovered || isSelected ? 1 : 0.6))
+                    .animation(DS.Motion.hover, value: isHovered)
                     .padding(.leading, -6)
                     .accessibilityHidden(true)
             }
@@ -235,12 +236,6 @@ struct ToolRow: View, Equatable {
         .padding(.trailing, hasControls ? 14 : DS.Settings.bigInset)
         .frame(minHeight: hasLine ? DS.Settings.foundHeight : DS.Settings.bigRowHeight)
         .contentShape(Rectangle())
-    }
-}
-
-private struct RowPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -266,9 +261,11 @@ struct PlaceRow: View {
             .frame(minHeight: DS.Settings.foundHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(RowPressStyle())
+        .buttonStyle(SettingsPressStyle.row)
         .background {
-            if isHovered || isSelected { Rectangle().fill(DS.Settings.hover) }
+            Rectangle().fill(DS.Settings.hover)
+                .opacity(isHovered || isSelected ? 1 : 0)
+                .animation(DS.Motion.hover, value: isHovered)
         }
         .modifier(GroupRowChrome(position: groupPosition, hasSeparator: !groupPosition.isLast,
                                  inset: DS.Settings.bigInset + 28 + DS.Settings.bigGap))

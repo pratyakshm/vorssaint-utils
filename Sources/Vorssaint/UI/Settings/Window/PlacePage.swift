@@ -7,27 +7,37 @@ import SwiftUI
 struct PlacePage: View {
     let place: ToolPlace
     @ObservedObject var model: SettingsModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let (on, off) = model.split(place)
         let all = model.showsMore || on.isEmpty
         VStack(alignment: .leading, spacing: 12) {
             PermissionPrompts(model: model)
-            ForEach(all ? on + off : on) { ToolCard(tool: $0, model: model) }
+            ForEach(Array((all ? on + off : on).enumerated()), id: \.element.id) { index, tool in
+                ToolCard(tool: tool, model: model)
+                    .modifier(Entrance.item(index - on.count, model.arrival))
+            }
             if !all, !off.isEmpty {
                 SettingsLink(title: SettingsPlaceStrings.localized(model.catalog.context.language).add,
                              icon: "plus", isSelected: model.selection == .more) { model.showMore() }
                     .id(SettingsModel.Item.more.id)
                     .padding(.leading, 8)
+                    // The first new card stands where this was.
+                    .transition(.identity)
             }
         }
+        // Only while this place is shown; see `HomeTiles`.
+        .animation(reduceMotion || model.place != .place(place.id) ? nil : DS.Motion.change, value: model.waitingPermissions)
     }
 }
 
 /// A tool as a big row, and its few settings under its name while it is on.
 private struct ToolCard: View {
     let tool: Tool
-    let model: SettingsModel
+    /// Watched, not only held: the tool stays the same value when it is
+    /// switched, and without this its card would not be drawn again.
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         let settings = model.inlineSettings(of: tool)
@@ -51,9 +61,12 @@ private struct ToolCard: View {
                 .padding(.leading, DS.Settings.bigInset + DS.Settings.bigIcon + DS.Settings.bigGap)
                 .padding(.trailing, DS.Settings.bigInset)
                 .padding(.vertical, 10)
+                // They come out from under the row as the card opens.
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -DS.Motion.rise)), removal: .opacity))
             }
         }
-        .background(DS.Settings.group, in: RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
+        .background(DS.Settings.group)
+        .clipShape(RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
     }
 }
 

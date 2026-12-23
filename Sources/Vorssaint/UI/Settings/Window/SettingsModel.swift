@@ -75,16 +75,35 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    private(set) var pointerNavigation = false
+    /// How the views made right now come in. Nil after a key, a link from
+    /// elsewhere or a change of tabs: those show their page at once.
+    private(set) var arrival: SettingsArrival?
+    private var arrivalSerial = 0
+
+    private func arrive(_ arrival: SettingsArrival) {
+        arrivalSerial += 1
+        guard DS.Motion.isClick else {
+            self.arrival = nil
+            return
+        }
+        self.arrival = arrival
+        let serial = arrivalSerial
+        // Whatever is made later was not put there by this click.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            if self?.arrivalSerial == serial { self?.arrival = nil }
+        }
+    }
+
     @Published private(set) var stack: [Place] = [.home] {
         didSet {
-            pointerNavigation = NSApp.currentEvent?.type == .leftMouseUp
+            arrive(stack.count < oldValue.count ? .back : .forward)
             settle()
         }
     }
     @Published var query = "" {
         didSet {
             guard query != oldValue, !isSwapping else { return }
+            arrival = nil
             let wasSearching = !oldValue.trimmingCharacters(in: .whitespaces).isEmpty
             if !wasSearching && isSearching { rememberScroll() }
             if wasSearching && !isSearching { restoreScroll() }
@@ -135,8 +154,12 @@ final class SettingsModel: ObservableObject {
     var hoveredTab: Int?
     /// Tabs slide for the pointer only.
     private(set) var tabsMove = false
+    /// The last change took one away and left others to close the gap.
+    private(set) var tabsClose = false
     private var strip: SettingsTabBar?
     private var tickPending = false
+    /// The change the next tick shows was made by a click.
+    private var tickMoves = false
     private var scrollSerial = 0
     private var highlightSerial = 0
     private var defaultsObserver: NSObjectProtocol?
@@ -200,6 +223,7 @@ final class SettingsModel: ObservableObject {
             homeCount = min(HomeTiles.most, on.count)
             if hasOpened { openHome() } else { restoreTabs() }
             hasOpened = true
+            arrive(.reveal)
         }
         answerRouter()
     }
@@ -242,7 +266,9 @@ final class SettingsModel: ObservableObject {
     private var live: Set<AnyCancellable> = []
 
     /// Many keys can change at once; the rows look again once, after them.
-    func touch() {
+    /// What a click changed slides into place; everything else is just there.
+    func touch(moves: Bool = false) {
+        if moves { tickMoves = true }
         guard !tickPending else { return }
         tickPending = true
         DispatchQueue.main.async { [weak self] in
@@ -252,7 +278,13 @@ final class SettingsModel: ObservableObject {
                 self.found = self.places(named: self.query) + self.search(self.query)
                 if let selection = self.selection, !self.found.contains(selection) { self.selection = nil }
             }
-            self.tick &+= 1
+            let moves = self.tickMoves
+            self.tickMoves = false
+            if moves, let motion = self.motion {
+                withAnimation(motion) { self.tick &+= 1 }
+            } else {
+                self.tick &+= 1
+            }
             self.watchPermissions()
         }
     }
@@ -302,7 +334,23 @@ final class SettingsModel: ObservableObject {
     }
 
     var showsMore: Bool { opened.contains("\(place)") }
-    func showMore() { opened.insert("\(place)") }
+    /// A click on More or Add, or the same by key.
+    func showMore() {
+        arrive(.reveal)
+        guard DS.Motion.isClick, let motion else {
+            openMore()
+            return
+        }
+        withAnimation(motion) { openMore() }
+    }
+
+    /// Together with a change of page: never in `withAnimation`, which would
+    /// draw the new page first and leave it without this.
+    private func openMore() { opened.insert("\(place)") }
+
+    private var motion: Animation? {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : DS.Motion.change
+    }
 
     /// Tools first that are on, then, under Add, the others.
     func split(_ place: ToolPlace) -> (on: [Tool], off: [Tool]) {
@@ -452,7 +500,7 @@ final class SettingsModel: ObservableObject {
         recent[tool.id] = on ? nil : Date()
         UserDefaults.standard.set(recent, forKey: DefaultsKey.settingsSwitchedOff)
         ToolUsage.record(tool.id)
-        touch()
+        touch(moves: DS.Motion.isClick)
     }
 
     /// The one way any control writes: the value, then the call its service
@@ -461,7 +509,7 @@ final class SettingsModel: ObservableObject {
         write()
         setting.changed()
         ToolUsage.record(tool.id)
-        touch()
+        touch(moves: DS.Motion.isClick)
     }
 
     func openWindow(of tool: Tool) {
@@ -597,13 +645,13 @@ final class SettingsModel: ObservableObject {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
             guard let self, self.highlightSerial == serial else { return }
-            withAnimation(.easeOut(duration: 0.3)) { self.highlight = nil }
+            withAnimation(DS.Motion.change) { self.highlight = nil }
         }
     }
 
     /// A tool that is off may stand behind Add.
     private func showSelection() {
-        if let selection, case .place = place, !items.contains(selection) { showMore() }
+        if let selection, case .place = place, !items.contains(selection) { openMore() }
     }
 
     /// The places from Home to a tool, or to the page one of its controls is
@@ -666,7 +714,7 @@ final class SettingsModel: ObservableObject {
         } else if destination.page == .features {
             if !isInside { changeTabs { $0.goToTab(showing: [{ $0 == .home }]) } }
             goHome()
-            showMore()
+            openMore()
         } else if FeatureVisibilitySupport.features(for: destination.page).isEmpty {
             if !isInside { changeTabs { $0.goToTab(showing: [{ $0 == .app }]) } }
             if place != .app { stack = [.home, .app] }
@@ -777,8 +825,14 @@ final class SettingsModel: ObservableObject {
         case .leftMouseDown, .leftMouseDragged, .leftMouseUp, .otherMouseDown: tabsMove = true
         default: tabsMove = false
         }
+        tabsClose = next.all.count < tabs.all.count && next.all.count > 1
         tabs = next
-        strip?.fit()
+        if tabsClose, tabsMove {
+            // The strip keeps its width until they have, or it would cut them.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.strip?.fit() }
+        } else {
+            strip?.fit()
+        }
         if switches { unstash() }
     }
 
@@ -801,7 +855,7 @@ final class SettingsModel: ObservableObject {
         found = places(named: query) + search(query)
         opened = tab.opened
         stack = tab.stack
-        pointerNavigation = false
+        arrival = nil
         selection = tab.selection
         showSelection()
         scrollOffsets = tab.offsets

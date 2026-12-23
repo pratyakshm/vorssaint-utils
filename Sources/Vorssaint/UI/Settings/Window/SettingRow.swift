@@ -168,9 +168,10 @@ struct SettingRow: View, Equatable {
                                inset: isFound ? DS.Settings.rowInset : 8))
             .onHover { inside in
                 guard isInteractiveNavigation else { return }
-                withAnimation(.linear(duration: 0.08)) { isHovered = inside }
+                withAnimation(DS.Motion.hover) { isHovered = inside }
             }
-            .opensInTab(state.isEnabled ? model.page(of: .setting(tool: tool.id, id: setting.id)) : nil, model)
+            .opensInTab(state.isEnabled ? model.page(of: .setting(tool: tool.id, id: setting.id)) : nil, model,
+                        sometimes: isInteractiveNavigation)
             .id(setting.id)
     }
 
@@ -253,17 +254,31 @@ struct SettingRow: View, Equatable {
         let isOn = Binding(get: { state.value == .on(true) }, set: set)
         if case .shortcut(let role)? = setting.beside {
             recorder(role, isOn: isOn)
-        } else if case .choice(let options, let get, let pick)? = setting.beside, isOn.wrappedValue {
-            sided {
-                HStack(spacing: DS.Space.medium) {
+        } else if case .choice(let options, let get, let pick)? = setting.beside {
+            // One layout for on and off: the switch stays the same view, so its
+            // knob can slide.
+            HStack(spacing: DS.Space.medium) {
+                Button { isOn.wrappedValue.toggle() } label: {
+                    HStack(spacing: 0) {
+                        label
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+                if isOn.wrappedValue {
                     SettingsChoice(title: setting.title, options: options(), chosen: get(), custom: t.custom,
                                    isMenu: true) { picked in
                         model.change(setting, of: tool) { pick(picked) }
                     }
-                    Toggle(isOn: isOn) { Text(setting.title) }
-                        .toggleStyle(SettingsToggleStyle(showsLabel: false))
+                    .layoutPriority(1)
                 }
+                Toggle(isOn: isOn) { Text(setting.title) }
+                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
+                    .layoutPriority(1)
             }
+            .padding(.vertical, state.note != nil || state.warning != nil || isFound ? 6 : 2)
         } else {
             Toggle(isOn: isOn) { label }
                 .toggleStyle(SettingsToggleStyle())
@@ -321,7 +336,7 @@ struct SettingRow: View, Equatable {
                 .frame(minHeight: DS.Settings.controlHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SettingsPressStyle.row)
 
             Toggle(isOn: Binding(get: { isOn }, set: set)) { Text(setting.title) }
                 .toggleStyle(SettingsToggleStyle(showsLabel: false))
@@ -416,7 +431,7 @@ struct SettingRow: View, Equatable {
             .frame(minHeight: DS.Settings.controlHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressStyle.row)
     }
 
     private func readout(_ text: String) -> some View {
@@ -516,6 +531,8 @@ struct SettingList: View {
                                 }
                             }
                         }
+                        // A row that comes or goes stays inside the card while it grows.
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
                         .modifier(GroupSurface())
                     }
                 }

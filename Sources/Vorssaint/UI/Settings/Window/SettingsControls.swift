@@ -10,7 +10,34 @@ struct SettingsToggleStyle: ToggleStyle {
     var showsLabel = true
 
     func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
+        Switch(configuration: configuration, showsLabel: showsLabel)
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+            }
+    }
+
+    private struct Switch: View {
+        let configuration: Configuration
+        let showsLabel: Bool
+        @State private var clicked = false
+
+        var body: some View {
+            Button {
+                clicked = DS.Motion.isClick
+                configuration.isOn.toggle()
+            } label: {
+                configuration.label
+            }
+            .buttonStyle(Look(isOn: configuration.isOn, showsLabel: showsLabel))
+            .modifier(ClickMotion(value: configuration.isOn, clicked: $clicked))
+        }
+    }
+
+    private struct Look: ButtonStyle {
+        let isOn: Bool
+        let showsLabel: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
             if showsLabel {
                 HStack(spacing: DS.Space.medium) {
                     configuration.label
@@ -19,42 +46,87 @@ struct SettingsToggleStyle: ToggleStyle {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    SwitchArt(isOn: configuration.isOn)
+                    SwitchArt(isOn: isOn, isPressed: configuration.isPressed)
                 }
                 .contentShape(Rectangle())
             } else {
-                SwitchArt(isOn: configuration.isOn)
+                SwitchArt(isOn: isOn, isPressed: configuration.isPressed)
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+    }
+}
+
+/// Moves a control to its new value after a click on it, also where the value
+/// comes back later than the click. Without one the change that is under way
+/// decides, so a key stays instant.
+struct ClickMotion<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Binding var clicked: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .transaction(value: value) { if clicked, !reduceMotion { $0.animation = DS.Motion.change } }
+            .onChange(of: value) { _, _ in clicked = false }
+    }
+}
+
+/// Gives way a little while it is held. The one press of every button here.
+struct PressMotion: ViewModifier {
+    let isPressed: Bool
+    var scale: CGFloat = 0.97
+    var anchor = UnitPoint.center
+    var dim = 0.8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // Only these two: a button that its own click moves must not drift there.
+        content.animation(DS.Motion.press) {
+            $0.scaleEffect(isPressed && !reduceMotion ? scale : 1, anchor: anchor)
+                .opacity(isPressed ? dim : 1)
         }
+    }
+}
+
+/// For a button that draws its own look.
+struct SettingsPressStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+    var anchor = UnitPoint.center
+    var dim = 0.8
+
+    /// A whole line keeps its size and only dims.
+    static let row = SettingsPressStyle(scale: 1, dim: 0.6)
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(PressMotion(isPressed: configuration.isPressed, scale: scale, anchor: anchor, dim: dim))
     }
 }
 
 private struct SwitchArt: View {
     let isOn: Bool
+    /// The knob reaches for the other side while it is held.
+    var isPressed = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
+        let knob: CGFloat = isPressed && !reduceMotion ? 20 : 16
         ZStack {
             Capsule()
                 .fill(isOn ? DS.Settings.accent : (contrast == .increased ? DS.Settings.ink2 : DS.Settings.off))
                 .frame(width: 36, height: 22)
-            Circle()
+            Capsule()
                 .fill(DS.Settings.onAccent)
-                .frame(width: 16, height: 16)
+                .frame(width: knob, height: 16)
                 .shadow(color: .black.opacity(0.22), radius: 1.5, y: 1)
-                .offset(x: isOn ? 7 : -7)
+                .offset(x: (15 - knob / 2) * (isOn ? 1 : -1))
+                .animation(DS.Motion.press, value: isPressed)
         }
         .frame(width: 38, height: 24)
         .contentShape(Rectangle())
         .opacity(isEnabled ? 1 : 0.42)
-        .animation(!reduceMotion && NSApp.currentEvent?.type == .leftMouseUp
-                   ? .timingCurve(0.22, 1, 0.36, 1, duration: 0.12) : nil, value: isOn)
     }
 }
 
@@ -68,8 +140,7 @@ struct SettingsPillStyle: ButtonStyle {
             .frame(minHeight: 27)
             .background(DS.Settings.accent, in: Capsule())
             .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .modifier(PressMotion(isPressed: configuration.isPressed))
             .contentShape(Capsule())
     }
 }
@@ -86,8 +157,8 @@ struct SettingsQuietStyle: ButtonStyle {
             .frame(minHeight: DS.Settings.capHeight)
             .background(DS.Settings.fill, in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
             .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .opacity(configuration.isPressed ? 0.72 : isEnabled ? 1 : 0.42)
+            .modifier(PressMotion(isPressed: configuration.isPressed))
+            .opacity(isEnabled ? 1 : 0.42)
             .contentShape(Rectangle())
     }
 }
@@ -104,6 +175,7 @@ struct SettingsSlider: View {
     @State private var held: Double?
     @FocusState private var focused: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let width: CGFloat = 170
     private static let knob: CGFloat = 16
@@ -127,6 +199,8 @@ struct SettingsSlider: View {
                     .frame(width: max(0, center), height: 3)
                 Circle().fill(DS.Settings.ink)
                     .frame(width: Self.knob, height: Self.knob)
+                    .scaleEffect(held != nil && !reduceMotion ? 1.12 : 1)
+                    .animation(DS.Motion.press, value: held != nil)
                     .shadow(color: .black.opacity(0.28), radius: 2.5, y: 1)
                     .offset(x: center - Self.knob / 2)
             }
@@ -173,7 +247,9 @@ struct SettingsSlider: View {
 
     private func letGo() {
         if spec.commit == .onRelease, let held, held != value { commit(held) }
-        held = nil
+        // The rows read the new value a moment later; the knob waits for it
+        // instead of going back to the old one and moving again.
+        DispatchQueue.main.async { held = nil }
     }
 }
 
@@ -196,6 +272,7 @@ struct SettingsChoice: View {
     let custom: String
     var isMenu = false
     let pick: (String) -> Void
+    @State private var clicked = false
     @Environment(\.isEnabled) private var isEnabled
 
     static func fitsAsChips(_ options: [Choice], chosen: String? = "any") -> Bool {
@@ -220,7 +297,10 @@ struct SettingsChoice: View {
             }
             ForEach(options, id: \.id) { option in
                 let isChosen = option.id == chosen
-                Button { pick(option.id) } label: {
+                Button {
+                    clicked = DS.Motion.isClick
+                    pick(option.id)
+                } label: {
                     Text(option.title)
                         .font(DS.Settings.cap)
                         .foregroundStyle(isChosen ? DS.Settings.onAccent : DS.Settings.ink)
@@ -231,10 +311,11 @@ struct SettingsChoice: View {
                                     in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SettingsPressStyle())
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
         }
+        .modifier(ClickMotion(value: chosen, clicked: $clicked))
     }
 
     private var menu: some View {
@@ -308,12 +389,16 @@ struct SettingsSwatches: View {
     let options: [Choice]
     let chosen: String
     let pick: (String) -> Void
+    @State private var clicked = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.id) { option in
-                Button { pick(option.id) } label: {
+                Button {
+                    clicked = DS.Motion.isClick
+                    pick(option.id)
+                } label: {
                     (option.art ?? AnyView(EmptyView()))
                         .foregroundStyle(option.id == chosen ? DS.Settings.ink : DS.Settings.ink2)
                         .frame(width: 34, height: 28)
@@ -321,12 +406,13 @@ struct SettingsSwatches: View {
                                     in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SettingsPressStyle())
                 .help(option.title)
                 .accessibilityLabel(option.title)
                 .accessibilityAddTraits(option.id == chosen ? .isSelected : [])
             }
         }
+        .modifier(ClickMotion(value: chosen, clicked: $clicked))
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -339,13 +425,17 @@ struct SettingsTiles: View {
     let options: [Choice]
     let chosen: String?
     let pick: (String) -> Void
+    @State private var clicked = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(options, id: \.id) { option in
                 let isChosen = option.id == chosen
-                Button { pick(option.id) } label: {
+                Button {
+                    clicked = DS.Motion.isClick
+                    pick(option.id)
+                } label: {
                     VStack(spacing: 7) {
                         (option.art ?? AnyView(EmptyView()))
                             .foregroundStyle(isChosen ? DS.Settings.onAccent : DS.Settings.ghost)
@@ -363,10 +453,11 @@ struct SettingsTiles: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SettingsPressStyle(scale: 0.98))
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
         }
+        .modifier(ClickMotion(value: chosen, clicked: $clicked))
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -469,7 +560,7 @@ struct SettingsAppList: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SettingsPressStyle(scale: 0.92))
             .accessibilityLabel("\(FeatureStrings.windowPreviewExclusions(l10n.language).removeButton) \(InstalledApps.name(for: app))")
         }
         .frame(minHeight: 34)

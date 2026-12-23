@@ -229,7 +229,7 @@ private struct LayoutActionShortcutRow: View {
             .padding(.horizontal, DS.Settings.rowInset)
             .frame(minHeight: 42)
             .background(isHovered ? DS.Settings.hover : Color.clear)
-            .onHover { inside in withAnimation(.linear(duration: 0.08)) { isHovered = inside } }
+            .onHover { inside in withAnimation(DS.Motion.hover) { isHovered = inside } }
 
             if let errorText {
                 Text(errorText)

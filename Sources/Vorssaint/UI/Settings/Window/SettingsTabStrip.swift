@@ -68,7 +68,7 @@ struct SettingsTabStrip: View {
     @State private var drag: (id: Int, x: CGFloat)?
 
     private var motion: Animation? {
-        reduceMotion || !model.tabsMove ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
+        reduceMotion || !model.tabsMove ? nil : DS.Motion.change
     }
 
     var body: some View {
@@ -92,6 +92,8 @@ struct SettingsTabStrip: View {
                 }
                 PlusButton(title: model.catalog.context.t.newTab, action: model.newTab)
                     .frame(width: Self.plusWidth)
+                    // It follows the tabs back, but is out of the way of a new one at once.
+                    .animation(model.tabsClose ? motion : nil, value: tabs.count)
             }
             .frame(maxHeight: .infinity)
         }
@@ -114,9 +116,12 @@ struct SettingsTabStrip: View {
                     .animation(isDragged ? nil : motion, value: index)
                     .zIndex(isDragged ? 1 : 0)
                     .gesture(dragging(tab.id, index, width, tabs.count))
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
         .frame(width: width * CGFloat(tabs.count), alignment: .leading)
+        // Opening or closing one: it fades while the others make room.
+        .animation(motion, value: Set(tabs.map(\.id)))
         .coordinateSpace(name: "tabs")
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
@@ -182,7 +187,7 @@ private struct TabItem: View, Equatable {
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SettingsPressStyle(scale: 0.92))
                 .help(close)
             }
         }
@@ -191,11 +196,11 @@ private struct TabItem: View, Equatable {
         .frame(height: 30)
         .background {
             let shape = RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous)
-            if isFront {
-                shape.fill(DS.Settings.group)
-            } else if isHovered {
-                shape.fill(DS.Settings.hover)
-            }
+            // The front tab changes at once: that is done all day.
+            shape.fill(isFront ? DS.Settings.group : .clear)
+            shape.fill(DS.Settings.hover)
+                .opacity(isHovered && !isFront ? 1 : 0)
+                .animation(DS.Motion.hover, value: isHovered)
         }
         .contentShape(Rectangle())
         .onHover { inside in
@@ -223,13 +228,13 @@ private struct PlusButton: View {
                 .foregroundStyle(isHovered ? DS.Settings.ink : DS.Settings.ink2)
                 .frame(width: 28, height: 28)
                 .background {
-                    if isHovered {
-                        RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous).fill(DS.Settings.hover)
-                    }
+                    RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous).fill(DS.Settings.hover)
+                        .opacity(isHovered ? 1 : 0)
                 }
+                .animation(DS.Motion.hover, value: isHovered)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressStyle(scale: 0.94))
         .onHover { isHovered = $0 }
         .help(title)
         .accessibilityLabel(title)
@@ -238,25 +243,32 @@ private struct PlusButton: View {
 
 extension View {
     /// Middle click and the right-click menu open `place` in a new tab. Nil
-    /// for a row that leads nowhere.
-    func opensInTab(_ place: SettingsModel.Place?, _ model: SettingsModel) -> some View {
-        modifier(OpensInTab(place: place, model: model))
+    /// for a row that leads nowhere; `sometimes` when it may yet lead there.
+    func opensInTab(_ place: SettingsModel.Place?, _ model: SettingsModel, sometimes: Bool = false) -> some View {
+        modifier(OpensInTab(place: place, applies: sometimes || place != nil, model: model))
     }
 }
 
 private struct OpensInTab: ViewModifier {
     let place: SettingsModel.Place?
+    /// The same for the life of a row. A switch can give its row a page, and a
+    /// row that then became another view would cut its own animation short.
+    let applies: Bool
     let model: SettingsModel
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if let place {
+        if applies {
             content
                 .onHover { inside in
+                    guard let place else { return }
                     if inside { model.hoveredPlace = place } else { leave(place) }
                 }
-                .onDisappear { leave(place) }
-                .contextMenu { Button(model.catalog.context.t.openInNewTab) { model.openTab(place) } }
+                .onChange(of: place) { previous, _ in if let previous { leave(previous) } }
+                .onDisappear { if let place { leave(place) } }
+                .contextMenu(place.map { place in
+                    ContextMenu { Button(model.catalog.context.t.openInNewTab) { model.openTab(place) } }
+                })
         } else {
             content
         }

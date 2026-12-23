@@ -15,6 +15,14 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-24 01:09 — Settings motion
+
+- New `DS.Motion` in `Theme.swift`: `press`, `hover`, `change`, `enter`, `travel`, `rise`, `stagger`. No other curve or duration in `UI/Settings/Window/`. Calm springs without a bounce; a click moves things, a key acts at once.
+- `SettingsEntrance.swift`: a page slides in from the side it lies on; tiles and cards behind More or Add, and Home of a window opened by a click, rise one after the other. The page before it is gone at once, so only one is ever laid out.
+- `SettingsModel.touch(moves:)` draws what a click changed in one animated pass: switch, chosen option, and the rows that come or go with them. Ask `DS.Motion.isClick` in the action, never while drawing.
+- `SettingsControls.swift`: one `PressMotion` for every button; the switch knob stretches while held; `ClickMotion` for controls whose value comes back later. Reduce Motion keeps fades and drops movement.
+- Cards on a place page watch the model. They only held it, so a switch flipped there kept its old look.
+
 ### 2026-12-23 23:27 — Option pages of the most used tools
 
 - Command Bar, Monitor, Clipboard, Text snippets, Volume mixer, Keep awake, Dynamic Island and Color picker: the few settings people come for first, the rest in named groups or one page deeper. Every row is `SettingRow` or `SettingLine`, 40 high.
