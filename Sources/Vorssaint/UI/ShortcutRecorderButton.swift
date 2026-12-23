@@ -405,11 +405,13 @@ struct ShortcutPreferenceRow: View {
     private let includeInactiveConflicts: Bool
     private let reservesClearButtonSpace: Bool
     private let drawsKeyCaps: Bool
+    private let isOn: Binding<Bool>?
     private let onChange: () -> Void
     private let additionalConflict: (GlobalShortcut) -> String?
     @AppStorage private var rawValue: String
     @State private var errorText: String?
     @State private var isRecording = false
+    @State private var isHovered = false
     @State private var pendingTakeOver: GlobalShortcut?
 
     init(role: GlobalShortcutRole,
@@ -424,6 +426,7 @@ struct ShortcutPreferenceRow: View {
          includeInactiveConflicts: Bool = false,
          reservesClearButtonSpace: Bool = false,
          drawsKeyCaps: Bool = false,
+         isOn: Binding<Bool>? = nil,
          additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
          onChange: @escaping () -> Void) {
         self.role = role
@@ -438,6 +441,7 @@ struct ShortcutPreferenceRow: View {
         self.includeInactiveConflicts = includeInactiveConflicts
         self.reservesClearButtonSpace = reservesClearButtonSpace
         self.drawsKeyCaps = drawsKeyCaps
+        self.isOn = isOn
         self.additionalConflict = additionalConflict
         self.onChange = onChange
         _rawValue = AppStorage(wrappedValue: role.defaultShortcut.storageValue, role.storageKey)
@@ -542,13 +546,30 @@ struct ShortcutPreferenceRow: View {
                 .font(DS.Settings.control)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DS.Space.medium)
-            if isEnabled, assignedShortcut != role.defaultShortcut {
-                keyCapsButton("arrow.counterclockwise", l10n.s.shortcutReset, action: reset)
+            if isOn?.wrappedValue != false { keyCaps }
+            if let isOn {
+                Toggle(isOn: isOn) { Text(label ?? l10n.s.shelfHotkeyLabel) }
+                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
+                    .disabled(!isEnabled)
+                    .padding(.leading, DS.Space.xSmall)
             }
-            if isEnabled, role.supportsClearing, assignedShortcut != nil {
-                keyCapsButton("xmark", l10n.s.shortcutClear, action: clear)
-            }
-            ShortcutRecorderButton(shortcut: pendingTakeOver ?? shortcut,
+        }
+        .frame(minHeight: DS.Settings.controlHeight)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+    }
+
+    @ViewBuilder
+    private var keyCaps: some View {
+        // With a switch beside it, off is the switch: clearing is for the
+        // Delete key alone.
+        if isEnabled, assignedShortcut != role.defaultShortcut {
+            keyCapsButton("arrow.counterclockwise", l10n.s.shortcutReset, action: reset)
+        }
+        if isEnabled, isOn == nil, role.supportsClearing, assignedShortcut != nil {
+            keyCapsButton("xmark", l10n.s.shortcutClear, action: clear)
+        }
+        ShortcutRecorderButton(shortcut: pendingTakeOver ?? shortcut,
                                    isEnabled: isEnabled,
                                    waitingTitle: l10n.s.shortcutPressKeys,
                                    emptyTitle: role.supportsClearing && assignedShortcut == nil
@@ -572,8 +593,6 @@ struct ShortcutPreferenceRow: View {
             .disabled(!isEnabled)
             .accessibilityLabel(label ?? l10n.s.shelfHotkeyLabel)
             .accessibilityValue(assignedShortcut?.displayString ?? l10n.s.shortcutNone)
-        }
-        .frame(minHeight: DS.Settings.controlHeight)
     }
 
     private func keyCapsButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
@@ -585,6 +604,7 @@ struct ShortcutPreferenceRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .opacity(isHovered ? 1 : 0.01) // Unseen at rest, still there for VoiceOver.
         .help(title)
         .accessibilityLabel(title)
     }

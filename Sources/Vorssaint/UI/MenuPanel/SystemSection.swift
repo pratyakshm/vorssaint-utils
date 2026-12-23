@@ -1275,7 +1275,7 @@ struct SystemSection: View {
                     }
                 }
                 if alertsExpanded {
-                    MonitorAlertsControls(compact: true)
+                    MonitorAlertsControls()
                 }
             }
         }

@@ -48,8 +48,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchHideUntilHover) private var hideUntilHover = false
     @AppStorage(DefaultsKey.notchHiddenShowsActivity) private var hiddenShowsActivity = false
     @AppStorage(DefaultsKey.notchCoversMenus) private var coversMenus = true
-    @AppStorage(DefaultsKey.notchReturnHome) private var returnHome = false
-    @AppStorage(DefaultsKey.notchHomeModule) private var homeModule = NotchModule.controls.rawValue
     @AppStorage(DefaultsKey.notchOpensActivity) private var opensActivity = true
     @AppStorage(DefaultsKey.notchHiddenModules) private var hidden = ""
     @AppStorage(DefaultsKey.notchModuleOrder) private var order = ""
@@ -88,9 +86,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchCapsuleFitHeight) private var capsuleFitHeight = 0.0
     @AppStorage(DefaultsKey.notchCapsuleFitDrop) private var capsuleFitDrop = 0.0
     @AppStorage(DefaultsKey.notchHapticFeedback) private var hapticFeedback = true
-    @AppStorage(DefaultsKey.notchRestingGlass) private var restingGlass = false
-    @AppStorage(DefaultsKey.notchRestingGlassTint) private var restingGlassTint = NotchRestingGlass.defaultTint
-    @AppStorage(DefaultsKey.notchRestingGlassFrost) private var restingGlassFrost = NotchRestingGlass.defaultFrost
     @AppStorage(DefaultsKey.notchShelf) private var shelfWindow = true
     @AppStorage(DefaultsKey.notchDragReveal) private var dragReveal = true
     @AppStorage(DefaultsKey.notchCaptureControls) private var captureControls = true
@@ -127,7 +122,7 @@ struct NotchSettings: View {
          String(brightness), String(keyboardLight),
          String(microphone), String(battery), String(clipboard), String(clipboardWindow), clipboardCardSize,
          String(capture), String(trackChange), captureAction, String(showInCaptures),
-         String(returnHome), homeModule, String(opensActivity), String(scratchpad),
+         String(opensActivity), String(scratchpad),
          String(agentsEnabled), String(watchEnabled), String(keepAwakeActivity), String(shortcutEnabled)]
     }
 
@@ -142,7 +137,7 @@ struct NotchSettings: View {
     }
 
     enum Hosted {
-        case layout, sections, resting, reopening, frost, options(NotchModule)
+        case layout, sections, resting, options(NotchModule)
     }
 
     private let hosted: Hosted
@@ -163,8 +158,6 @@ struct NotchSettings: View {
                     preview(width: 280, limit: 300)
                 }
             case .resting: restingEditor
-            case .reopening: reopeningEditor
-            case .frost: glassSliders
             case .options(let module): moduleOptions(module)
             }
         }
@@ -217,46 +210,6 @@ struct NotchSettings: View {
             }
             if restingChoice == .battery { lowBatteryControls }
             switchRow("menubar.rectangle", text.coverMenus, caption: text.coverMenusHint, isOn: $coversMenus)
-        }
-    }
-
-    @ViewBuilder private var reopeningEditor: some View {
-        SettingsRow(symbol: "arrow.uturn.backward", title: editor.reopening) {
-            Picker(editor.reopening, selection: Binding(get: {
-                guard returnHome else { return "" }
-                return NotchModule(rawValue: homeModule) != nil
-                    || NotchReopeningDestination(rawValue: homeModule) != nil
-                    ? homeModule : NotchModule.controls.rawValue
-            }, set: { value in
-                returnHome = !value.isEmpty
-                if returnHome { homeModule = value }
-            })) {
-                Text(editor.lastPage).tag("")
-                Text(text.panel).tag(NotchReopeningDestination.appPanel.rawValue)
-                Text(text.sectionsTitle).tag(NotchReopeningDestination.explore.rawValue)
-                ForEach(NotchSupport.modules()) { module in
-                    Text(module.title(l10n.language)).tag(module.rawValue)
-                }
-                if let saved = NotchModule(rawValue: homeModule), !NotchSupport.modules().contains(saved) {
-                    Text(saved.title(l10n.language)).tag(homeModule).disabled(true)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-        }
-    }
-
-    @ViewBuilder private var glassSliders: some View {
-        if restingGlass {
-            // Transparency reads as the opposite of the stored tint.
-            restingGlassSlider(text.restingGlassTransparency,
-                               value: Binding(
-                                   get: { 1 - NotchRestingGlass.level(restingGlassTint, fallback: NotchRestingGlass.defaultTint) },
-                                   set: { restingGlassTint = 1 - NotchRestingGlass.level($0, fallback: 1 - NotchRestingGlass.defaultTint) }))
-            restingGlassSlider(text.restingGlassFrost,
-                               value: Binding(
-                                   get: { NotchRestingGlass.level(restingGlassFrost, fallback: NotchRestingGlass.defaultFrost) },
-                                   set: { restingGlassFrost = NotchRestingGlass.level($0, fallback: NotchRestingGlass.defaultFrost) }))
         }
     }
 
@@ -613,21 +566,6 @@ struct NotchSettings: View {
             Text(text.title).tag(true)
             Text(editor.separate).tag(false)
         }.disabled(!available)
-    }
-
-    private func restingGlassSlider(_ title: String, value: Binding<Double>) -> some View {
-        let formatted = value.wrappedValue.formatted(.percent.precision(.fractionLength(0))
-            .locale(Locale(identifier: l10n.language.rawValue)))
-        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(formatted).monospacedDigit().foregroundStyle(.secondary)
-            }
-            Slider(value: value, in: 0...1, step: 0.05) {
-                Text(title)
-            }.labelsHidden().accessibilityValue(formatted)
-        }
     }
 
     /// An option with its icon, one line and a switch, like every other page.

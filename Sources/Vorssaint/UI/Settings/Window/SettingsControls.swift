@@ -194,6 +194,7 @@ struct SettingsChoice: View {
     let options: [Choice]
     let chosen: String?
     let custom: String
+    var isMenu = false
     let pick: (String) -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -201,7 +202,7 @@ struct SettingsChoice: View {
         chosen != nil && options.count <= 3 && options.reduce(0) { $0 + $1.title.count } <= 26
     }
 
-    private var fitsAsChips: Bool { Self.fitsAsChips(options, chosen: chosen) }
+    private var fitsAsChips: Bool { !isMenu && Self.fitsAsChips(options, chosen: chosen) }
 
     var body: some View {
         Group {
@@ -256,6 +257,79 @@ struct SettingsChoice: View {
         .buttonStyle(SettingsQuietStyle())
         .menuIndicator(.hidden)
         .accessibilityValue(options.first { $0.id == chosen }?.title ?? custom)
+    }
+}
+
+/// A menu where several options can be on at once. Its label names them while
+/// they fit, else says how many.
+struct SettingsChecks: View {
+    let title: String
+    let options: [Choice]
+    let chosen: Set<String>
+    let none: String
+    var all: String? = nil
+    var locked: Set<String> = []
+    let set: (String, Bool) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var summary: String {
+        let on = options.filter { chosen.contains($0.id) }
+        if on.isEmpty { return none }
+        if on.count == options.count, let all { return all }
+        let names = on.map(\.title).joined(separator: ", ")
+        return on.count == 1 || names.count <= 34 ? names : "\(on.count)/\(options.count)"
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(options, id: \.id) { option in
+                Toggle(option.title, isOn: Binding(get: { chosen.contains(option.id) }, set: { set(option.id, $0) }))
+                    .disabled(locked.contains(option.id))
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(summary).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(DS.Settings.ink2)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(SettingsQuietStyle())
+        .menuIndicator(.hidden)
+        .accessibilityLabel(title)
+        .accessibilityValue(summary)
+    }
+}
+
+/// A few small pictures or colors side by side; the chosen one has a plate.
+struct SettingsSwatches: View {
+    let title: String
+    let options: [Choice]
+    let chosen: String
+    let pick: (String) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.id) { option in
+                Button { pick(option.id) } label: {
+                    (option.art ?? AnyView(EmptyView()))
+                        .foregroundStyle(option.id == chosen ? DS.Settings.ink : DS.Settings.ink2)
+                        .frame(width: 34, height: 28)
+                        .background(option.id == chosen ? DS.Settings.track : .clear,
+                                    in: RoundedRectangle(cornerRadius: DS.Settings.capRadius, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(option.title)
+                .accessibilityLabel(option.title)
+                .accessibilityAddTraits(option.id == chosen ? .isSelected : [])
+            }
+        }
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }
 

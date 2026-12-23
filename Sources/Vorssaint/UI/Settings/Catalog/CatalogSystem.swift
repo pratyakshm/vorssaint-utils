@@ -36,9 +36,18 @@ extension Catalog {
         let sensors = parts.map { part in
             Setting("monitor.\(part.rawValue)", c.title(part), .feature(part))
         }
-        return Tool("monitor", .system, s.tabMonitor, s.obStepMonitorBody, features: parts, pages: [.monitor], settings: [
-            Setting("monitor.parts", c.hub.tabFeatures, .page(sensors), tier: .core, worksWhileOff: true),
-            Setting("monitor.alerts", alerts.section, .toggle(get: {
+        let sync = {
+            MonitorAlertService.shared.syncWithPreferences()
+            // The first alert asks for notifications; look again after an answer.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Permissions.shared.refresh() }
+        }
+        let anyAlert = { keys().contains { d.bool(forKey: $0) } }
+        let muted = { anyAlert() && Permissions.shared.notifications == .denied }
+        return Tool("monitor", .system, s.tabMonitor, parts.map(c.title).joined(separator: ", "),
+                    features: parts, keywords: [s.obStepMonitorBody], pages: [.monitor], settings: [
+            Setting("monitor.parts", SettingsOptionStrings(c.language).whatToWatch, .page(sensors),
+                    tier: .core, keywords: [c.hub.tabFeatures], worksWhileOff: true),
+            Setting("monitor.alerts", alerts.section, .togglePage(get: {
                 keys().contains { d.bool(forKey: $0) }
             }, set: { on in
                 let available = keys()
@@ -52,10 +61,10 @@ extension Catalog {
                     if !active.isEmpty { d.set(active, forKey: DefaultsKey.monitorAlertSavedKeys) }
                     for key in available { d.set(false, forKey: key) }
                 }
-            }), tier: .core, note: keys().contains { d.bool(forKey: $0) } && keys().contains { !d.bool(forKey: $0) }
-                        ? c.t.custom : nil,
+            }, canOpen: { true }, settings: monitorAlerts(c, muted: muted, changed: sync)), tier: .core,
+                    warning: muted() ? alerts.notificationsDenied : nil,
                     links: [FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts)],
-                    enabled: !keys().isEmpty, changed: { MonitorAlertService.shared.syncWithPreferences() }),
+                    enabled: !keys().isEmpty, changed: sync),
             Setting("monitor.interval", s.monitorIntervalLabel, .choice(int: DefaultsKey.monitorInterval, [
                 Choice("1", s.monitorInterval1), Choice("2", s.monitorInterval2), Choice("5", s.monitorInterval5)
             ]), tier: .core),
@@ -65,12 +74,64 @@ extension Catalog {
             Setting("monitor.speed", layout.networkSpeedUnit, .choice(DefaultsKey.networkSpeedUnit, [
                 Choice(NetworkSpeedUnit.bytes.rawValue, "MB/s"), Choice(NetworkSpeedUnit.bits.rawValue, "Mbps")
             ]), tier: .core, feature: .monitorNetwork),
-            Setting("monitor.limits", alerts.section, .custom { MonitorAlertsControls(compact: false) },
-                    section: alerts.section, keywords: [alerts.cpuThreshold, alerts.diskThreshold, alerts.batteryThreshold]),
             Setting("monitor.memoryMetric", s.monitorMemoryMetricLabel, .choice(DefaultsKey.monitorMemoryMetric, [
                 Choice("used", s.memoryMetricUsed), Choice("app", s.memoryMetricApp)
-            ]), section: layout.shared, feature: .monitorMemory)
+            ]), feature: .monitorMemory)
         ])
+    }
+
+    /// One row per alert: its name, the limit it waits for, its switch.
+    private static func monitorAlerts(_ c: CatalogContext, muted: @escaping () -> Bool,
+                                      changed: @escaping () -> Void) -> [Setting] {
+        let t = FeatureStrings.monitorAlerts(c.language)
+        let d = UserDefaults.standard
+        let percent: (Int) -> String = { "\($0)%" }
+        let degrees: (Int) -> String = {
+            MetricFormat.temperature(Double($0), unit: TemperatureUnit(
+                rawValue: d.string(forKey: DefaultsKey.temperatureUnit) ?? "") ?? .celsius)
+        }
+        func alert(_ key: String, _ title: String, _ feature: AppFeature,
+                   limit: (key: String, name: String, range: ClosedRange<Int>, fallback: Int,
+                           format: (Int) -> String)? = nil) -> Setting {
+            var beside: Control?
+            if let limit {
+                let saved = {
+                    Defaults.sanitizedPercent(d.integer(forKey: limit.key), fallback: limit.fallback, range: limit.range)
+                }
+                beside = .choice(options: {
+                    // A saved limit between two steps is shown as it is.
+                    Set(Array(stride(from: limit.range.lowerBound, through: limit.range.upperBound, by: 5)) + [saved()])
+                        .sorted().map { Choice("\($0)", limit.format($0)) }
+                }, get: { "\(saved())" }, set: { if let value = Int($0) { d.set(value, forKey: limit.key) } })
+            }
+            return Setting("monitor.alert." + key, title, .toggle(key), beside: beside,
+                           help: limit?.name, keywords: [limit?.name].compactMap { $0 },
+                           visible: feature.isAvailable && (feature != .monitorPower || PowerSampler.hasInternalBattery),
+                           changed: changed)
+        }
+        return [
+            Setting("monitor.notifications", AppPermission.notifications.name(c.hub), .permission(.notifications),
+                    warning: t.notificationsDenied, visible: muted()),
+            alert(DefaultsKey.monitorAlertCPU, t.cpu, .monitorCPU,
+                  limit: (DefaultsKey.monitorAlertCPUThreshold, t.cpuThreshold, 50...100, 90, percent)),
+            alert(DefaultsKey.monitorAlertCPUTemperature, t.cpuTemperature, .monitorCPU,
+                  limit: (DefaultsKey.monitorAlertCPUTemperatureThreshold, t.cpuTemperatureThreshold, 70...105, 90, degrees)),
+            alert(DefaultsKey.monitorAlertMemory, t.memory, .monitorMemory),
+            alert(DefaultsKey.monitorAlertDisk, t.disk, .monitorDisk,
+                  limit: (DefaultsKey.monitorAlertDiskFreePercent, t.diskThreshold, 5...30, 10, percent)),
+            alert(DefaultsKey.monitorAlertBatteryTemperature, t.batteryTemperature, .monitorPower,
+                  limit: (DefaultsKey.monitorAlertBatteryTemperatureThreshold, t.batteryTemperatureThreshold,
+                          30...50, 40, degrees)),
+            alert(DefaultsKey.monitorAlertBattery, t.battery, .monitorPower,
+                  limit: (DefaultsKey.monitorAlertBatteryPercent, t.batteryThreshold, 5...50, 15, percent)),
+            Setting("monitor.cooldown", t.cooldown, .choice(options: { [
+                Choice("2", t.cooldown2), Choice("5", t.cooldown5), Choice("15", t.cooldown15),
+                Choice("30", t.cooldown30), Choice("60", t.cooldown60)
+            ] }, get: {
+                "\(Defaults.sanitizedMonitorAlertCooldown(d.integer(forKey: DefaultsKey.monitorAlertCooldownMinutes)))"
+            }, set: { if let minutes = Int($0) { d.set(minutes, forKey: DefaultsKey.monitorAlertCooldownMinutes) } }),
+                    enabled: MonitorAlertService.anyEnabled(in: .standard, includingDisk: false))
+        ]
     }
 
     private static func fans(_ c: CatalogContext) -> Tool {

@@ -10,7 +10,6 @@ extension Catalog {
         let defaults = UserDefaults.standard
         let cb = FeatureStrings.commandBar(c.language)
         let ls = FeatureStrings.launchSettings(c.language)
-        let appearance = FeatureStrings.appearance(c.language).label
         let sync = { CommandBarService.shared.syncWithPreferences() }
         let sourceEnabled: (CommandBarSource) -> Bool = { source in
             CommandBarPreferences.isEnabled(
@@ -21,19 +20,42 @@ extension Catalog {
         let sourceSettings: [Setting] = CommandBarSource.allCases
             .filter { !$0.isAlwaysOn }
             .map { source in
-                Setting("commandBar.source.\(source.rawValue)",
-                        commandBarSourceTitle(source, c: c, cb: cb),
-                        .toggle(get: {
-                            sourceEnabled(source)
-                        }, set: { isOn in
-                            var disabled = CommandBarPreferences.disabledSources(
-                                from: defaults.string(forKey: DefaultsKey.commandBarDisabledSources) ?? "")
-                            if isOn { disabled.remove(source) } else { disabled.insert(source) }
-                            defaults.set(CommandBarPreferences.storageValue(for: disabled),
-                                         forKey: DefaultsKey.commandBarDisabledSources)
-                        }),
-                        changed: sync)
+                let title = commandBarSourceTitle(source, c: c, cb: cb)
+                let get = { sourceEnabled(source) }
+                let set: (Bool) -> Void = { isOn in
+                    var disabled = CommandBarPreferences.disabledSources(
+                        from: defaults.string(forKey: DefaultsKey.commandBarDisabledSources) ?? "")
+                    if isOn { disabled.remove(source) } else { disabled.insert(source) }
+                    defaults.set(CommandBarPreferences.storageValue(for: disabled),
+                                 forKey: DefaultsKey.commandBarDisabledSources)
+                }
+                // Files are looked for only in folders the person names.
+                let control: Control = source == .files
+                    ? .togglePage(get: get, set: set, canOpen: get, settings: [
+                        Setting("commandBar.files", cb.filesTitle, .custom { CommandBarFolderList() },
+                                section: cb.filesTitle,
+                                keywords: [cb.filesAddFolder, cb.filesCaption]),
+                        Setting("commandBar.fileIgnores", cb.hiddenTitle, .custom { CommandBarIgnoreList() },
+                                section: cb.hiddenTitle,
+                                keywords: [cb.filesIgnorePlaceholder, cb.filesIgnoreCaption]),
+                    ])
+                    : .toggle(get: get, set: set)
+                return Setting("commandBar.source.\(source.rawValue)", title, control, changed: sync)
             }
+        let emojiSettings: [Setting] = [
+            Setting("commandBar.emojiSkinTone", cb.emojiSkinToneLabel,
+                    .choice(DefaultsKey.commandBarEmojiSkinTone,
+                            CommandBarEmoji.SkinTone.allCases.map { Choice($0.rawValue, $0.swatch) })),
+            Setting("commandBar.emojiTileSize", cb.emojiTileSizeLabel,
+                    .choice(DefaultsKey.commandBarEmojiTileSize, [
+                        Choice(CommandBarEmojiTileSize.small.rawValue, cb.emojiTileSizeSmall),
+                        Choice(CommandBarEmojiTileSize.medium.rawValue, cb.emojiTileSizeMedium),
+                        Choice(CommandBarEmojiTileSize.large.rawValue, cb.emojiTileSizeLarge),
+                    ])),
+            Setting("commandBar.emojiShortcut", s.shelfHotkeyLabel,
+                    .custom { CommandBarEmojiShortcutControl() },
+                    keywords: [cb.emojiShortcutToggle, cb.emojiShortcutCaption]),
+        ]
 
         return Tool(
             "commandBar", .launch, c.title(.commandBar), c.line(.commandBar),
@@ -46,58 +68,38 @@ extension Catalog {
                     : nil
             },
             settings: [
-                Setting("commandBar.open", cb.openButton,
-                        .button(c.t.open) { CommandBarService.shared.show() }),
-                Setting("commandBar.recenter", cb.resetPositionButton,
-                        .button(s.shortcutReset) { CommandBarService.shared.resetPanelPosition() },
-                        enabled: AppFeature.commandBar.isOn && CommandBarService.shared.hasCustomPosition),
-                Setting("commandBar.shortcutEnabled", cb.shortcutToggle,
-                        .toggle(DefaultsKey.commandBarShortcutEnabled),
-                        changed: sync),
-                Setting("commandBar.shortcut", s.shelfHotkeyLabel, .shortcut(.commandBar),
-                        warning: AppFeature.commandBar.isOn && CommandBarService.shared.shortcutRegistrationFailed
-                            ? s.shortcutUnavailable : nil,
-                        visible: defaults.bool(forKey: DefaultsKey.commandBarShortcutEnabled),
+                Setting("commandBar.shortcut", s.shelfHotkeyLabel,
+                        .toggle(DefaultsKey.commandBarShortcutEnabled), beside: .shortcut(.commandBar),
+                        tier: .core,
+                        warning: AppFeature.commandBar.isOn
+                            && defaults.bool(forKey: DefaultsKey.commandBarShortcutEnabled)
+                            && CommandBarService.shared.shortcutRegistrationFailed ? s.shortcutUnavailable : nil,
+                        keywords: [cb.shortcutToggle],
                         changed: sync),
                 Setting("commandBar.secureInput", s.secureInputTitle,
                         .custom { CommandBarSecureInputNotice() },
                         visible: SecureInputMonitor.shared.holder != .off),
-
                 Setting("commandBar.openingStyle", cb.openingStyleTitle,
-                        .tiles(DefaultsKey.commandBarOpeningStyle, [
-                            Choice(CommandBarOpeningStyle.island.rawValue, cb.openingStyleIsland) {
-                                CommandBarOpeningArt(style: .island)
-                            },
-                            Choice(CommandBarOpeningStyle.popup.rawValue, cb.openingStylePopup) {
-                                CommandBarOpeningArt(style: .popup)
-                            },
+                        .choice(DefaultsKey.commandBarOpeningStyle, [
+                            Choice(CommandBarOpeningStyle.island.rawValue, cb.openingStyleIsland),
+                            Choice(CommandBarOpeningStyle.popup.rawValue, cb.openingStylePopup),
                         ]),
-                        section: appearance),
+                        tier: .core, keywords: [cb.openingStyleCaption]),
                 Setting("commandBar.compactMode", cb.compactModeToggle,
                         .toggle(DefaultsKey.commandBarCompactMode),
-                        section: appearance),
+                        tier: .core, help: cb.compactModeCaption),
                 Setting("commandBar.oneLineRows", ls.oneLineRows,
                         .toggle(DefaultsKey.commandBarMinimalLook),
-                        section: appearance,
+                        tier: .core,
                         keywords: [cb.minimalLookToggle, cb.minimalLookCaption]),
-                Setting("commandBar.asciiLayout", cb.asciiLayoutToggle,
-                        .toggle(DefaultsKey.commandBarASCIILayoutEnabled),
-                        section: appearance,
-                        keywords: [cb.asciiLayoutCaption]),
+                Setting("commandBar.sources", cb.sourcesTitle,
+                        .page(sourceSettings), tier: .core,
+                        keywords: [cb.sourcesCaption]),
 
                 Setting("commandBar.appShortcuts", cb.appCenterTitle,
                         .editor { CommandBarAppShortcutsView(embedded: true) },
                         section: ls.results,
                         keywords: [cb.appAliasLabel, cb.appShortcutLabel, cb.appShortcutsFilter]),
-                Setting("commandBar.sources", cb.sourcesTitle,
-                        .page(sourceSettings),
-                        section: ls.results,
-                        keywords: [cb.sourcesCaption]),
-                Setting("commandBar.files", cb.filesTitle,
-                        .editor { CommandBarFileSearchEditor() },
-                        section: ls.results,
-                        keywords: [cb.filesAddFolder, cb.filesIgnorePlaceholder, cb.filesIgnoreAdd, cb.filesCaption],
-                        visible: sourceEnabled(.files)),
                 Setting("commandBar.savedPlaces", ls.savedPlaces,
                         .editor { CommandBarSavedPlacesEditor() },
                         section: ls.results,
@@ -107,34 +109,28 @@ extension Catalog {
                         .editor { CommandBarChangedRowsEditor() },
                         section: ls.results,
                         keywords: [cb.rowShortcutsTitle, cb.namedTitle, cb.pinnedTitle, cb.hiddenTitle]),
-                Setting("commandBar.forgetRanking", cb.forgetAllButton,
-                        .button(cb.forgetAllButton) { CommandBarService.shared.forgetLearnedRanking() },
-                        section: ls.results),
-
-                Setting("commandBar.emojiSkinTone", cb.emojiSkinToneLabel,
-                        .choice(DefaultsKey.commandBarEmojiSkinTone,
-                                CommandBarEmoji.SkinTone.allCases.map { Choice($0.rawValue, $0.swatch) }),
-                        section: cb.sourceEmoji,
-                        visible: sourceEnabled(.emoji)),
-                Setting("commandBar.emojiTileSize", cb.emojiTileSizeLabel,
-                        .choice(DefaultsKey.commandBarEmojiTileSize, [
-                            Choice(CommandBarEmojiTileSize.small.rawValue, cb.emojiTileSizeSmall),
-                            Choice(CommandBarEmojiTileSize.medium.rawValue, cb.emojiTileSizeMedium),
-                            Choice(CommandBarEmojiTileSize.large.rawValue, cb.emojiTileSizeLarge),
-                        ]),
-                        section: cb.sourceEmoji,
-                        visible: sourceEnabled(.emoji)),
-                Setting("commandBar.emojiShortcut", cb.emojiShortcutToggle,
-                        .custom { CommandBarEmojiShortcutControl() },
-                        section: cb.sourceEmoji,
-                        keywords: [cb.sourceEmoji, cb.emojiShortcutCaption],
+                Setting("commandBar.emoji", cb.sourceEmoji,
+                        .page(emojiSettings),
+                        section: ls.results,
                         visible: sourceEnabled(.emoji)),
 
                 Setting("commandBar.transition", ls.openingMotion,
                         .editor { CommandBarTransitionEditor(embedded: true) },
-                        section: ls.openingMotion,
-                        note: ls.openingMotionNote,
+                        section: c.t.more,
                         keywords: ["invoke transition", "animation", "spring", "droplet", "copy config"]),
+                Setting("commandBar.asciiLayout", cb.asciiLayoutToggle,
+                        .toggle(DefaultsKey.commandBarASCIILayoutEnabled),
+                        section: c.t.more, help: cb.asciiLayoutCaption),
+                Setting("commandBar.forgetRanking", cb.forgetAllButton,
+                        .button(s.actionClear) { CommandBarService.shared.forgetLearnedRanking() },
+                        section: c.t.more),
+                Setting("commandBar.recenter", cb.resetPositionButton,
+                        .button(s.shortcutReset) { CommandBarService.shared.resetPanelPosition() },
+                        section: c.t.more,
+                        visible: AppFeature.commandBar.isOn && CommandBarService.shared.hasCustomPosition),
+                Setting("commandBar.open", cb.openButton,
+                        .button(c.t.open) { CommandBarService.shared.show() },
+                        section: c.t.more),
             ])
     }
 
@@ -164,38 +160,6 @@ extension Catalog {
     }
 }
 
-/// Drawn in the tile's own foreground ink so selected tiles invert cleanly.
-private struct CommandBarOpeningArt: View {
-    let style: CommandBarOpeningStyle
-
-    var body: some View {
-        Group {
-            switch style {
-            case .island:
-                ZStack(alignment: .bottom) {
-                    NotchShape(attached: true, radius: NotchLayout.surfaceRadius(height: 32))
-                        .opacity(0.28)
-                        .frame(width: 92, height: 34)
-                    Capsule()
-                        .frame(width: 38, height: 3)
-                        .padding(.bottom, 6)
-                }
-            case .popup:
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .opacity(0.28)
-                        .frame(width: 84, height: 18)
-                    Capsule()
-                        .frame(width: 38, height: 3)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            }
-        }
-        .frame(height: 38, alignment: .top)
-        .accessibilityHidden(true)
-    }
-}
-
 /// Shows only while secure input blocks the Command Bar's typing actions.
 private struct CommandBarSecureInputNotice: View {
     @ObservedObject private var secureInput = SecureInputMonitor.shared
@@ -214,6 +178,7 @@ private struct CommandBarEmojiShortcutControl: View {
     @ObservedObject private var service = CommandBarService.shared
     @AppStorage(DefaultsKey.commandBarEmojiShortcutEnabled) private var emojiShortcutEnabled = false
     @State private var pendingTakeOver: GlobalShortcut?
+    @Environment(\.isEnabled) private var isEnabled
 
     private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
 
@@ -240,11 +205,14 @@ private struct CommandBarEmojiShortcutControl: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            Toggle(text.emojiShortcutToggle, isOn: binding)
-                .onChange(of: emojiShortcutEnabled) { _, _ in
-                    CommandBarService.shared.syncWithPreferences()
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            ShortcutPreferenceRow(role: .commandBarEmoji, isEnabled: isEnabled, drawsKeyCaps: true, isOn: binding) {
+                CommandBarService.shared.acknowledgeEmojiShortcutSwitchOff()
+                CommandBarService.shared.syncWithPreferences()
+            }
+            .onChange(of: emojiShortcutEnabled) { _, _ in
+                CommandBarService.shared.syncWithPreferences()
+            }
             if let takeOver = pendingTakeOver {
                 SystemShortcutTakeOverOffer(
                     shortcut: takeOver,
@@ -262,89 +230,98 @@ private struct CommandBarEmojiShortcutControl: View {
                         pendingTakeOver = nil
                     })
             }
-            if emojiShortcutEnabled {
-                ShortcutPreferenceRow(role: .commandBarEmoji, isEnabled: emojiShortcutEnabled) {
-                    CommandBarService.shared.acknowledgeEmojiShortcutSwitchOff()
-                    CommandBarService.shared.syncWithPreferences()
-                }
-            }
             if emojiShortcutEnabled, service.emojiShortcutRegistrationFailed {
-                Text(l10n.s.shortcutUnavailable)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
+                warning(l10n.s.shortcutUnavailable)
             }
             if service.emojiShortcutSwitchedOff {
-                Text(String(format: l10n.s.shortcutConflictFormat, "macOS"))
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
+                warning(String(format: l10n.s.shortcutConflictFormat, "macOS"))
+            }
+        }
+    }
+
+    private func warning(_ line: String) -> some View {
+        Text(line).font(DS.Settings.caption).foregroundStyle(DS.Settings.warn).padding(.bottom, 6)
+    }
+}
+
+/// Lines of one group: a name, a quieter detail, and what can be done to it.
+private struct CommandBarLines<Item: Identifiable, Actions: View>: View {
+    let items: [Item]
+    let empty: String
+    let name: (Item) -> String
+    var detail: (Item) -> String = { _ in "" }
+    var warning: (Item) -> String? = { _ in nil }
+    @ViewBuilder let actions: (Item) -> Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if items.isEmpty {
+                Text(empty)
+                    .font(DS.Settings.control)
+                    .foregroundStyle(DS.Settings.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
+            }
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Rectangle().fill(DS.Settings.rule).frame(height: 1) }
+                HStack(spacing: DS.Space.medium) {
+                    Text(name(item)).font(DS.Settings.control).foregroundStyle(DS.Settings.ink)
+                        .lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                    Text(detail(item)).font(DS.Settings.readout).foregroundStyle(DS.Settings.ink2)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    if let warning = warning(item) {
+                        Text(warning).font(DS.Settings.caption).foregroundStyle(DS.Settings.warn)
+                    }
+                    actions(item)
+                }
+                .frame(minHeight: DS.Settings.controlHeight)
             }
         }
     }
 }
 
-/// Pushed editor for Command Bar file search folders and ignored patterns.
-private struct CommandBarFileSearchEditor: View {
+private struct CommandBarRemoveButton: View {
+    let name: String
+    let action: () -> Void
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let title = FeatureStrings.commandBar(l10n.language).removeButton
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(DS.Settings.ink2)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel("\(title) \(name)")
+    }
+}
+
+private struct CommandBarNamed: Identifiable {
+    let id: String
+}
+
+/// The folders whose files the Command Bar finds.
+private struct CommandBarFolderList: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.commandBarFileScopes) private var fileScopesRaw = ""
-    @AppStorage(DefaultsKey.commandBarFileIgnores) private var fileIgnoresRaw = ""
-    @State private var ignoreDraft = ""
 
     private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
     private var fileScopes: [String] { CommandBarFileSearchSupport.decodeList(fileScopesRaw) }
-    private var fileIgnores: [String] { CommandBarFileSearchSupport.decodeList(fileIgnoresRaw) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.large) {
-            VStack(alignment: .leading, spacing: DS.Space.small) {
-                Text(text.filesTitle)
-                    .font(DS.Font.cardTitle)
-                if fileScopes.isEmpty {
-                    Text(text.filesEmpty)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(fileScopes, id: \.self) { scope in
-                    HStack(spacing: DS.Space.rowTitleGap) {
-                        Text(scope)
-                            .font(DS.Font.body)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Button(text.removeButton) { removeFileScope(scope) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                    }
-                }
-                Button(text.filesAddFolder) { addFileScope() }
+        VStack(alignment: .leading, spacing: 0) {
+            CommandBarLines(items: fileScopes.map(CommandBarNamed.init), empty: text.filesEmpty, name: \.id) { scope in
+                CommandBarRemoveButton(name: scope.id) { removeFileScope(scope.id) }
             }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: DS.Space.small) {
-                Text(text.filesIgnoreCaption)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                ForEach(fileIgnores, id: \.self) { pattern in
-                    HStack(spacing: DS.Space.rowTitleGap) {
-                        Text(pattern)
-                            .font(DS.Font.body)
-                            .lineLimit(1)
-                        Spacer()
-                        Button(text.removeButton) { removeFileIgnore(pattern) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                    }
-                }
-                HStack(spacing: DS.Space.rowTitleGap) {
-                    TextField(text.filesIgnorePlaceholder, text: $ignoreDraft)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { addFileIgnore() }
-                    Button(text.filesIgnoreAdd) { addFileIgnore() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(ignoreDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
+            Rectangle().fill(DS.Settings.rule).frame(height: 1)
+            Button(text.filesAddFolder) { addFileScope() }
+                .buttonStyle(SettingsQuietStyle())
+                .frame(minHeight: DS.Settings.controlHeight)
         }
     }
 
@@ -362,6 +339,39 @@ private struct CommandBarFileSearchEditor: View {
     private func removeFileScope(_ scope: String) {
         fileScopesRaw = CommandBarFileSearchSupport.encodeList(fileScopes.filter { $0 != scope })
         CommandBarService.shared.syncWithPreferences()
+    }
+}
+
+/// File names and endings the Command Bar never shows.
+private struct CommandBarIgnoreList: View {
+    @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.commandBarFileIgnores) private var fileIgnoresRaw = ""
+    @State private var ignoreDraft = ""
+
+    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
+    private var fileIgnores: [String] { CommandBarFileSearchSupport.decodeList(fileIgnoresRaw) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !fileIgnores.isEmpty {
+                CommandBarLines(items: fileIgnores.map(CommandBarNamed.init), empty: "", name: \.id) { pattern in
+                    CommandBarRemoveButton(name: pattern.id) { removeFileIgnore(pattern.id) }
+                }
+                Rectangle().fill(DS.Settings.rule).frame(height: 1)
+            }
+            HStack(spacing: DS.Space.medium) {
+                TextField(text.filesIgnorePlaceholder, text: $ignoreDraft, prompt: Text(text.filesIgnorePlaceholder))
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .font(DS.Settings.control)
+                    .onSubmit { addFileIgnore() }
+                Button(text.filesIgnoreAdd) { addFileIgnore() }
+                    .buttonStyle(SettingsQuietStyle())
+                    .disabled(ignoreDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .frame(minHeight: DS.Settings.controlHeight)
+            .help(text.filesIgnoreCaption)
+        }
     }
 
     private func addFileIgnore() {
@@ -390,33 +400,15 @@ private struct CommandBarSavedPlacesEditor: View {
     private var links: [CommandBarLink] { CommandBarLinks.decode(linksData) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            if links.isEmpty {
-                Text(text.linksEmpty)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            CommandBarLines(items: links, empty: text.linksEmpty, name: \.name, detail: \.destination) { link in
+                Button(editLabel) { editing = link }.buttonStyle(SettingsQuietStyle())
+                CommandBarRemoveButton(name: link.name) { remove(link) }
             }
-            ForEach(links) { link in
-                HStack(spacing: DS.Space.rowTitleGap) {
-                    Text(link.name)
-                        .font(DS.Font.body)
-                    Text(link.destination)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    Button(editLabel) { editing = link }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(text.removeButton) { remove(link) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-            }
-            Button(text.linkAddButton) {
-                editing = CommandBarLink()
-            }
+            .padding(.horizontal, DS.Settings.rowInset)
+            .modifier(GroupSurface())
+            Button(text.linkAddButton) { editing = CommandBarLink() }
+                .buttonStyle(SettingsQuietStyle())
         }
         .sheet(item: $editing) { link in
             CommandBarLinkEditor(draft: link, text: text, common: common) { saved in
@@ -453,7 +445,8 @@ private struct CommandBarChangedRowsEditor: View {
     @AppStorage(DefaultsKey.commandBarPins) private var pinsRaw = ""
     @AppStorage(DefaultsKey.commandBarHidden) private var hiddenRaw = ""
 
-    private struct RowEntry {
+    private struct RowEntry: Identifiable {
+        var id: String { key }
         let key: String
         let title: String
         let detail: String
@@ -491,14 +484,11 @@ private struct CommandBarChangedRowsEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.large) {
+        VStack(alignment: .leading, spacing: 14) {
             group(title: text.rowShortcutsTitle, empty: text.rowShortcutsEmpty, rows: boundRows,
                   refusedKeys: service.refusedRowShortcutKeys, remove: removeRowShortcut)
-            Divider()
             group(title: text.namedTitle, empty: text.namedEmpty, rows: namedRows, remove: removeAlias)
-            Divider()
             group(title: text.pinnedTitle, empty: text.pinnedEmpty, rows: pinnedRows, remove: removePin)
-            Divider()
             group(title: text.hiddenTitle, empty: text.hiddenEmpty, rows: hiddenRows, remove: unhide)
         }
     }
@@ -506,35 +496,18 @@ private struct CommandBarChangedRowsEditor: View {
     private func group(title: String, empty: String, rows: [RowEntry],
                        refusedKeys: Set<String> = [],
                        remove: @escaping (String) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(DS.Font.cardTitle)
-            if rows.isEmpty {
-                Text(empty)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
+                .font(DS.Settings.captionEmphasis)
+                .foregroundStyle(DS.Settings.ink2)
+                .padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
+            CommandBarLines(items: rows, empty: empty, name: \.title, detail: \.detail,
+                            warning: { refusedKeys.contains($0.key) ? l10n.s.shortcutUnavailable : nil }) { entry in
+                CommandBarRemoveButton(name: entry.title) { remove(entry.key) }
             }
-            ForEach(rows, id: \.key) { entry in
-                HStack(spacing: DS.Space.rowTitleGap) {
-                    if !entry.detail.isEmpty {
-                        Text(entry.detail)
-                            .font(DS.Font.body.weight(.medium))
-                    }
-                    Text(entry.title)
-                        .font(DS.Font.body)
-                        .foregroundStyle(entry.detail.isEmpty ? Color.primary : Color.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    if refusedKeys.contains(entry.key) {
-                        Text(l10n.s.shortcutUnavailable)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.orange)
-                    }
-                    Button(text.removeButton) { remove(entry.key) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-            }
+            .padding(.horizontal, DS.Settings.rowInset)
+            .modifier(GroupSurface())
         }
     }
 

@@ -12,7 +12,10 @@ extension Catalog {
         let s = c.s
         let defaults = UserDefaults.standard
         let mixerStrings = FeatureStrings.mixer(c.language)
-        let headphonesDropOn = { defaults.bool(forKey: DefaultsKey.mixerLowerVolumeOnHeadphonesDisconnect) }
+        let headphonesVolume = {
+            Defaults.sanitizedMixerHeadphonesDisconnectVolumePercent(
+                defaults.integer(forKey: DefaultsKey.mixerHeadphonesDisconnectVolumePercent))
+        }
         let preciseOn = { defaults.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled) }
 
         return Tool(
@@ -30,22 +33,15 @@ extension Catalog {
                         visible: AppVolumeMixer.isSupported),
                 Setting("mixer.headphonesDisconnect", s.mixerLowerOnHeadphonesDisconnect,
                         .toggle(DefaultsKey.mixerLowerVolumeOnHeadphonesDisconnect),
-                        tier: .core),
-                Setting("mixer.headphonesVolume", s.mixerHeadphonesDisconnectVolume,
-                        .slider(Double(Defaults.minimumMixerHeadphonesDisconnectVolumePercent)...100,
-                                step: 5,
-                                format: { "\(Int($0))%" },
-                                get: {
-                                    Double(Defaults.sanitizedMixerHeadphonesDisconnectVolumePercent(
-                                        defaults.integer(forKey: DefaultsKey.mixerHeadphonesDisconnectVolumePercent)))
-                                },
-                                set: { value in
-                                    defaults.set(
-                                        Defaults.sanitizedMixerHeadphonesDisconnectVolumePercent(Int(value.rounded())),
-                                        forKey: DefaultsKey.mixerHeadphonesDisconnectVolumePercent)
-                                }),
-                        tier: .core,
-                        visible: headphonesDropOn()),
+                        beside: .choice(options: {
+                            Set(Array(stride(from: Defaults.minimumMixerHeadphonesDisconnectVolumePercent, through: 100, by: 5))
+                                + [headphonesVolume()]).sorted().map { Choice("\($0)", "\($0)%") }
+                        }, get: { "\(headphonesVolume())" }, set: {
+                            guard let value = Int($0) else { return }
+                            defaults.set(Defaults.sanitizedMixerHeadphonesDisconnectVolumePercent(value),
+                                         forKey: DefaultsKey.mixerHeadphonesDisconnectVolumePercent)
+                        }),
+                        tier: .core, keywords: [s.mixerHeadphonesDisconnectVolume]),
                 Setting("mixer.preciseVolume", s.preciseVolumeRollerEnable,
                         .toggle(DefaultsKey.preciseVolumeRollerEnabled),
                         tier: .core,
@@ -57,7 +53,7 @@ extension Catalog {
                         }),
                 Setting("mixer.visibleApps", s.mixerVisibleApps,
                         .custom { MixerHiddenAppsControl() },
-                        section: s.mixerVisibleApps,
+                        tier: .core,
                         visible: AppVolumeMixer.isSupported),
             ])
     }
@@ -254,41 +250,22 @@ private struct MixerHiddenAppsControl: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.small) {
-            if items.isEmpty {
-                Text(l10n.s.mixerAllShown)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(items) { item in
-                    HStack {
-                        Text(item.name)
-                            .font(DS.Font.body)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Toggle(item.name, isOn: binding(for: item))
-                            .labelsHidden()
-                            .disabled(!item.canToggle)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { mixer.refreshApps() }
-    }
-
-    private func binding(for item: ChoiceItem) -> Binding<Bool> {
-        Binding(
-            get: { item.isListed },
-            set: { listed in
+        let items = items
+        let all = l10n.s.mixerAllShown
+        SettingLine(title: l10n.s.mixerVisibleApps) {
+            SettingsChecks(title: l10n.s.mixerVisibleApps, options: items.map { Choice($0.id, $0.name) },
+                           chosen: Set(items.filter(\.isListed).map(\.id)),
+                           none: items.isEmpty ? all : "0/\(items.count)", all: all,
+                           locked: Set(items.filter { !$0.canToggle }.map(\.id))) { id, listed in
                 if listed {
-                    mixer.showInList(id: item.id)
-                } else if let app = mixer.apps.first(where: { ($0.persistenceID ?? $0.id) == item.id }) {
+                    mixer.showInList(id: id)
+                } else if let app = mixer.apps.first(where: { ($0.persistenceID ?? $0.id) == id }) {
                     mixer.hideFromList(app)
                 }
             }
-        )
+            .disabled(items.isEmpty)
+        }
+        .onAppear { mixer.refreshApps() }
     }
 }
 

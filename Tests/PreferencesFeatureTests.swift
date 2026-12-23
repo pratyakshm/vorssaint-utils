@@ -332,7 +332,7 @@ enum PreferencesFeatureTests {
             contentsOfFile: "Sources/Vorssaint/UI/KeepAwakeAutomationView.swift",
             encoding: .utf8)) ?? ""
         suite.expect(automationEditor.contains(".pickerStyle(.segmented)")
-                && automationEditor.contains(".controlSize(compact ? .small : .regular)"),
+                && automationEditor.contains(".controlSize(.small)"),
                "the match mode picker follows the compact layout of the panel card")
         let matchModeWidth = 308.0 - 20 - 19 - 22
         for language in AppLanguage.allCases {

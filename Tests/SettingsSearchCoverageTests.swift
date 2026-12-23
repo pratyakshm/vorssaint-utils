@@ -100,9 +100,9 @@ enum SettingsSearchCoverageTests {
             let launchStrings = FeatureStrings.launchSettings(language)
             let captureStrings = FeatureStrings.captureCatalog(language)
             let windowsStrings = FeatureStrings.windowsInput(language)
-            let islandStrings = IslandStrings(language)
+            let optionStrings = SettingsOptionStrings(language)
             let labels = [catalogStrings.appSettings, appStrings.readings, launchStrings.results,
-                          captureStrings.videoAndGIF, windowsStrings.mouseButtonsTitle, islandStrings.changes]
+                          captureStrings.videoAndGIF, windowsStrings.mouseButtonsTitle, optionStrings.popUps, optionStrings.black]
             let tools = labels.enumerated().map { index, title in
                 Tool("localized.\(index)", .windows, title, "", features: [.switcher])
             }

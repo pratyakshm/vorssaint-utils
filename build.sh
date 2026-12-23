@@ -529,7 +529,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/SettingsCatalogStrings.swift
         Sources/Vorssaint/Core/CaptureCatalogStrings.swift
         Sources/Vorssaint/Core/CatalogAppStrings.swift
-        Sources/Vorssaint/Core/IslandStrings.swift
+        Sources/Vorssaint/Core/SettingsOptionStrings.swift
         Sources/Vorssaint/Core/LaunchSettingsStrings.swift
         Sources/Vorssaint/Core/WindowsInputStrings.swift
         Sources/Vorssaint/App/MenuBarSpacingSupport.swift

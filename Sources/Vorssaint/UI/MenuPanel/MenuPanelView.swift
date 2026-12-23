@@ -4167,8 +4167,7 @@ struct KeepAwakeCard: View {
                 rulesOptionsContent
             case .icon:
                 KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
-                                    tintValue: $keepAwakeIconTint,
-                                    compact: true)
+                                    tintValue: $keepAwakeIconTint)
             }
         }
     }
@@ -4188,7 +4187,7 @@ struct KeepAwakeCard: View {
                 Label(automationStrings.automationSection, systemImage: "bolt.fill")
                     .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.secondary)
-                KeepAwakeAutomationEditor(compact: true)
+                KeepAwakeAutomationEditor()
                 compactOptionToggle(
                     icon: "lock.fill",
                     title: automationStrings.pauseWhenLockedToggle,

@@ -1506,10 +1506,10 @@ enum RecorderFeatureTests {
         let commandBarSettingsSource = (try? String(
             contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogLaunchFiles+CommandBar.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(commandBarSettingsSource.contains("Setting(\"commandBar.shortcutEnabled\", cb.shortcutToggle,")
-                && commandBarSettingsSource.contains(".shortcut(.commandBar)")
+        suite.expect(commandBarSettingsSource.contains(".toggle(DefaultsKey.commandBarShortcutEnabled), beside: .shortcut(.commandBar)")
+                && commandBarSettingsSource.contains("keywords: [cb.shortcutToggle]")
                 && !commandBarSettingsSource.contains("l10n.s.quickToolShortcutToggle"),
-               "the command bar shortcut toggle says what the shortcut opens and binds the commandBar shortcut role")
+               "the command bar shortcut and its switch are one row, found by what the shortcut opens")
         suite.expect(Set(GlobalShortcutRole.allCases.map(\.defaultShortcut)).count
                 == GlobalShortcutRole.allCases.count,
                "no two shortcut roles share a default combination")

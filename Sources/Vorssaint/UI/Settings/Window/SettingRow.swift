@@ -33,6 +33,23 @@ struct SettingLabel: View {
     }
 }
 
+/// The row every setting uses, for views that draw their own control.
+struct SettingLine<Content: View>: View {
+    let title: String
+    var note: String? = nil
+    @ViewBuilder let control: Content
+
+    var body: some View {
+        HStack(spacing: DS.Space.medium) {
+            SettingLabel(title: title, note: note, warning: nil)
+            Spacer(minLength: 0)
+            control.layoutPriority(1)
+        }
+        .padding(.vertical, note == nil ? 2 : 6)
+        .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
+    }
+}
+
 /// Text with the searched part in a heavier weight.
 struct SearchedText: View {
     let text: String
@@ -68,6 +85,7 @@ struct SettingState: Equatable {
     let warning: String?
     let isEnabled: Bool
     let value: Value
+    let beside: Value
 
     init(_ setting: Setting, of tool: Tool, parentEnabled: Bool = true) {
         title = setting.title
@@ -75,21 +93,26 @@ struct SettingState: Equatable {
         note = setting.note()
         warning = setting.warning()
         isEnabled = parentEnabled && tool.allows(setting)
-        switch setting.control {
-        case .toggle(let get, _): value = .on(get())
-        case .feature(let feature): value = .on(feature.isOn)
-        case .togglePage(let get, _, let canOpen, _): value = .togglePage(get(), canOpen())
+        value = Self.value(of: setting.control)
+        beside = setting.beside.map(Self.value) ?? Value.none
+    }
+
+    private static func value(of control: Control) -> Value {
+        switch control {
+        case .toggle(let get, _): return .on(get())
+        case .feature(let feature): return .on(feature.isOn)
+        case .togglePage(let get, _, let canOpen, _): return .togglePage(get(), canOpen())
         case .choice(let options, let get, _), .tiles(let options, let get, _):
-            value = .chosen(get(), options().map(\.title))
-        case .slider(let spec): value = .number(spec.get())
-        case .text(_, let get, _): value = .text(get())
-        case .value(let get): value = .text(get())
-        case .button(_, let get, _): value = .text(get() ?? "")
-        case .permission(let permission): value = .access(permission.access)
+            return .chosen(get(), options().map(\.title))
+        case .slider(let spec): return .number(spec.get())
+        case .text(_, let get, _): return .text(get())
+        case .value(let get): return .text(get())
+        case .button(_, let get, _): return .text(get() ?? "")
+        case .permission(let permission): return .access(permission.access)
         case .apps(let spec):
             let apps = spec.get()
-            value = .apps(apps, spec.options.isEmpty ? [] : apps.map(spec.option))
-        case .shortcut, .page, .editorView, .customView: value = .none
+            return .apps(apps, spec.options.isEmpty ? [] : apps.map(spec.option))
+        case .shortcut, .page, .editorView, .customView: return .none
         }
     }
 }
@@ -185,27 +208,7 @@ struct SettingRow: View, Equatable {
                 }
             }
         case .shortcut(let role):
-            VStack(alignment: .leading, spacing: 0) {
-                // The brightness keys are held for as long as they are saved,
-                // so they may not meet a shortcut that is only resting.
-                ShortcutPreferenceRow(role: role, isEnabled: state.isEnabled, label: setting.title,
-                                      includeInactiveConflicts: [.displayBrightnessDecrease, .displayBrightnessIncrease,
-                                                                 .keyboardBrightnessDecrease, .keyboardBrightnessIncrease]
-                                          .contains(role),
-                                      drawsKeyCaps: true,
-                                      additionalConflict: { shortcut in
-                                          guard AppFeature.windowLayout.isAvailable else { return nil }
-                                          return WindowLayoutService.shared.shortcutConflictTitle(shortcut)
-                                      }) {
-                    model.change(setting, of: tool) {}
-                }
-                if let line = isFound ? inTool : state.note {
-                    Text(line).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2).padding(.bottom, 6)
-                }
-                if let warning = state.warning {
-                    Text(warning).font(DS.Settings.caption).foregroundStyle(DS.Settings.warn).padding(.bottom, 6)
-                }
-            }
+            recorder(role)
         case .text(let prompt, let get, let set):
             sided {
                 SettingsTextLine(title: setting.title, prompt: prompt, value: get()) { text in
@@ -245,11 +248,53 @@ struct SettingRow: View, Equatable {
         }
     }
 
+    @ViewBuilder
     private func toggle(_ set: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { state.value == .on(true) }, set: set)) { label }
-            .toggleStyle(SettingsToggleStyle())
-            .padding(.vertical, state.note != nil || state.warning != nil || isFound ? 6 : 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let isOn = Binding(get: { state.value == .on(true) }, set: set)
+        if case .shortcut(let role)? = setting.beside {
+            recorder(role, isOn: isOn)
+        } else if case .choice(let options, let get, let pick)? = setting.beside, isOn.wrappedValue {
+            sided {
+                HStack(spacing: DS.Space.medium) {
+                    SettingsChoice(title: setting.title, options: options(), chosen: get(), custom: t.custom,
+                                   isMenu: true) { picked in
+                        model.change(setting, of: tool) { pick(picked) }
+                    }
+                    Toggle(isOn: isOn) { Text(setting.title) }
+                        .toggleStyle(SettingsToggleStyle(showsLabel: false))
+                }
+            }
+        } else {
+            Toggle(isOn: isOn) { label }
+                .toggleStyle(SettingsToggleStyle())
+                .padding(.vertical, state.note != nil || state.warning != nil || isFound ? 6 : 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// A shortcut, with the switch that puts it to work when it has one.
+    private func recorder(_ role: GlobalShortcutRole, isOn: Binding<Bool>? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The brightness keys are held for as long as they are saved,
+            // so they may not meet a shortcut that is only resting.
+            ShortcutPreferenceRow(role: role, isEnabled: state.isEnabled, label: setting.title,
+                                  includeInactiveConflicts: [.displayBrightnessDecrease, .displayBrightnessIncrease,
+                                                             .keyboardBrightnessDecrease, .keyboardBrightnessIncrease]
+                                      .contains(role),
+                                  drawsKeyCaps: true, isOn: isOn,
+                                  additionalConflict: { shortcut in
+                                      guard AppFeature.windowLayout.isAvailable else { return nil }
+                                      return WindowLayoutService.shared.shortcutConflictTitle(shortcut)
+                                  }) {
+                model.change(setting, of: tool) {}
+            }
+            if let line = isFound ? inTool : state.note {
+                Text(line).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2).padding(.bottom, 6)
+            }
+            if let warning = state.warning {
+                Text(warning).font(DS.Settings.caption).foregroundStyle(DS.Settings.warn).padding(.bottom, 6)
+            }
+        }
     }
 
     private func togglePageRow(_ set: @escaping (Bool) -> Void) -> some View {

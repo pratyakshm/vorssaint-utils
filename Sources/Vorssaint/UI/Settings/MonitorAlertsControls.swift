@@ -4,10 +4,10 @@
 import SwiftUI
 import UserNotifications
 
+/// The menu bar panel's compact list. Settings lists the same keys as rows.
 struct MonitorAlertsControls: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    let compact: Bool
     @State private var notificationsDenied = false
     @AppStorage(DefaultsKey.monitorAlertCPU) private var alertCPU = false
     @AppStorage(DefaultsKey.monitorAlertCPUTemperature) private var alertCPUTemperature = false
@@ -36,15 +36,7 @@ struct MonitorAlertsControls: View {
     }
 
     var body: some View {
-        // The panel keeps its compact checkbox list; Settings draws one label
-        // per alert, with its limit on the label's options half.
-        Group {
-            if compact {
-                checklist
-            } else {
-                tiles
-            }
-        }
+        checklist
         .onAppear {
             sanitizeAlertValues()
             refreshNotificationStatus()
@@ -61,74 +53,6 @@ struct MonitorAlertsControls: View {
         .onChange(of: alertDiskFreePercent) { _, _ in sanitizeAlertValues() }
         .onChange(of: alertBatteryPercent) { _, _ in sanitizeAlertValues() }
         .onChange(of: alertCooldown) { _, _ in sanitizeAlertValues() }
-    }
-
-    private var tiles: some View {
-        VStack(alignment: .leading, spacing: DS.Space.cardStack) {
-            LazyVGrid(columns: monitorTokenColumns, spacing: DS.Space.small) {
-                if AppFeature.monitorCPU.isAvailable {
-                    alertToken(text.cpu, symbol: "cpu", isOn: $alertCPU,
-                               limit: .init(label: text.cpuThreshold, value: $alertCPUThreshold,
-                                            range: 50...100, step: 5, formatValue: { "\($0)%" }))
-                    alertToken(text.cpuTemperature, symbol: "thermometer.medium", isOn: $alertCPUTemperature,
-                               limit: .init(label: text.cpuTemperatureThreshold, value: $alertCPUTemperatureThreshold,
-                                            range: 70...105, step: 5, formatValue: formattedTemperature))
-                }
-                if AppFeature.monitorMemory.isAvailable {
-                    alertToken(text.memory, symbol: "memorychip", isOn: $alertMemory, limit: nil)
-                }
-                if AppFeature.monitorDisk.isAvailable {
-                    alertToken(text.disk, symbol: "internaldrive", isOn: $alertDisk,
-                               limit: .init(label: text.diskThreshold, value: $alertDiskFreePercent,
-                                            range: 5...30, step: 5, formatValue: { "\($0)%" }))
-                }
-                if AppFeature.monitorPower.isAvailable, PowerSampler.hasInternalBattery {
-                    alertToken(text.batteryTemperature, symbol: "thermometer.high", isOn: $alertBatteryTemperature,
-                               limit: .init(label: text.batteryTemperatureThreshold,
-                                            value: $alertBatteryTemperatureThreshold,
-                                            range: 30...50, step: 5, formatValue: formattedTemperature))
-                    alertToken(text.battery, symbol: "battery.25percent", isOn: $alertBattery,
-                               limit: .init(label: text.batteryThreshold, value: $alertBatteryPercent,
-                                            range: 5...50, step: 5, formatValue: { "\($0)%" }))
-                }
-            }
-            SettingsRow(symbol: "bell.badge", title: text.cooldown) {
-                SettingsChoice(title: text.cooldown, options: [
-                    Choice("2", text.cooldown2), Choice("5", text.cooldown5),
-                    Choice("15", text.cooldown15), Choice("30", text.cooldown30),
-                    Choice("60", text.cooldown60)
-                ], chosen: String(alertCooldown), custom: text.cooldown) { value in
-                    if let minutes = Int(value) { alertCooldown = minutes }
-                }
-            }
-            .disabled(!repeatSettingApplies)
-            if notificationsDenied, anyAlertEnabled {
-                Text(text.notificationsDenied)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, DS.Space.rowGap)
-    }
-
-    private struct Limit {
-        let label: String
-        let value: Binding<Int>
-        let range: ClosedRange<Int>
-        let step: Int
-        let formatValue: (Int) -> String
-    }
-
-    /// One alert as a label, with the limit it fires at on its options half.
-    private func alertToken(_ title: String, symbol: String, isOn: Binding<Bool>, limit: Limit?) -> some View {
-        MonitorToken(symbol: symbol, title: title, included: isOn,
-                     options: limit.map { limit in
-                         AnyView(Stepper(value: limit.value, in: limit.range, step: limit.step) {
-                             Text("\(limit.label) \(limit.formatValue(limit.value.wrappedValue))").monospacedDigit()
-                         })
-                     },
-                     optionsSummary: limit.map { $0.formatValue($0.value.wrappedValue) } ?? "")
     }
 
     private var cooldownPicker: some View {

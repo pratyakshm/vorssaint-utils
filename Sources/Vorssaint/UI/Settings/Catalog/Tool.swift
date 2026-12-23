@@ -84,6 +84,9 @@ struct Setting: Identifiable {
     let id: String
     let title: String
     let control: Control
+    /// For a switch that needs one more thing: its shortcut or a short choice,
+    /// drawn left of the switch while that is on.
+    let beside: Control?
     /// Core settings show at once, five at most. The others sit under More.
     let tier: Tier
     /// Heading above the first setting that carries it, under More or on a page.
@@ -108,7 +111,7 @@ struct Setting: Identifiable {
     let enabled: () -> Bool
     let changed: () -> Void
 
-    init(_ id: String, _ title: String, _ control: Control, tier: Tier = .more,
+    init(_ id: String, _ title: String, _ control: Control, beside: Control? = nil, tier: Tier = .more,
          section: String? = nil, icon: String? = nil,
          help: String? = nil, note: @escaping @autoclosure () -> String? = nil,
          warning: @escaping @autoclosure () -> String? = nil,
@@ -120,6 +123,7 @@ struct Setting: Identifiable {
         self.id = id
         self.title = title
         self.control = control
+        self.beside = beside
         self.tier = tier
         self.section = section
         self.icon = icon

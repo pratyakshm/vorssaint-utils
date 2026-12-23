@@ -16,7 +16,11 @@ extension Catalog {
         let disp = FeatureStrings.keepAwakeDisplaySleep(c.language)
         let cap = FeatureStrings.captureCatalog(c.language)
         let hotkeyOn = { defaults.bool(forKey: DefaultsKey.hotkeyEnabled) }
-        let jiggleOn = { defaults.bool(forKey: DefaultsKey.keepAwakeMouseJiggleEnabled) }
+        let words = SettingsOptionStrings(c.language)
+        let triggers = [DefaultsKey.keepAwakeExternalDisplay, DefaultsKey.keepAwakeConnectedToPower,
+                        DefaultsKey.keepAwakeRunningApps]
+        let triggersOn = { triggers.filter { defaults.bool(forKey: $0) }.count }
+        let automationChanged = { KeepAwakeManager.shared.automationPreferencesDidChange() }
 
         return Tool(
             "keepAwake", .display, c.title(.keepAwake), c.line(.keepAwake),
@@ -34,8 +38,7 @@ extension Catalog {
                 hotkeyOn() ? GlobalShortcutRole.keepAwake.assignedShortcut()?.displayString : nil
             },
             settings: [
-                // Core (5 + live session row)
-                Setting("keepAwake.session", s.keepAwakeTitle,
+                Setting("keepAwake.session", words.keepAwakeNow,
                         .custom { KeepAwakeSessionRow() },
                         tier: .core, visible: AppFeature.keepAwake.isOn),
                 Setting("keepAwake.defaultDuration", s.defaultDurationLabel,
@@ -101,53 +104,66 @@ extension Catalog {
                             ? s.sudoersFailed : nil,
                         keywords: [s.clamshellTitle, s.dimScreenOnLidCloseTitle, disp.sleepDisplaysOnLidClose],
                         enabled: !(AppFeature.keepAwake.isOn && KeepAwakeManager.shared.clamshellSetupInProgress)),
-                Setting("keepAwake.shortcut", s.globalHotkeySection, .shortcut(.keepAwake),
+                Setting("keepAwake.shortcut", s.shelfHotkeyLabel,
+                        .toggle(DefaultsKey.hotkeyEnabled), beside: .shortcut(.keepAwake),
                         tier: .core,
                         warning: (AppFeature.keepAwake.isOn && hotkeyOn()
                                   && HotkeyManager.shared.registrationFailed)
                             ? s.shortcutUnavailable : nil,
-                        visible: hotkeyOn(),
+                        keywords: [s.globalHotkeySection, s.hotkeyToggle],
                         changed: { HotkeyManager.shared.syncWithPreferences() }),
 
-                // More — Automation
-                Setting("keepAwake.hotkeyEnabled", s.hotkeyToggle,
-                        .toggle(DefaultsKey.hotkeyEnabled),
-                        section: s.globalHotkeySection,
-                        warning: (AppFeature.keepAwake.isOn && hotkeyOn()
-                                  && HotkeyManager.shared.registrationFailed)
-                            ? s.shortcutUnavailable : nil,
-                        changed: { HotkeyManager.shared.setEnabled(hotkeyOn()) }),
-                Setting("keepAwake.automation", auto.automationSection,
-                        .custom { KeepAwakeAutomationEditor().padding(.vertical, DS.Space.rowGap) },
-                        section: auto.automationSection,
-                        keywords: [
-                            auto.externalDisplayToggle, auto.powerToggle, auto.runningAppsToggle,
-                            auto.powerDisconnectDelay, auto.runningAppsListTitle,
-                        ]),
-                Setting("keepAwake.pauseWhenLocked", auto.pauseWhenLockedToggle,
-                        .toggle(DefaultsKey.keepAwakePauseWhenLocked),
-                        section: auto.automationSection,
-                        help: auto.pauseWhenLockedCaption),
-
-                // More — Options
-                Setting("keepAwake.dimOnLidClose", s.dimScreenOnLidCloseTitle,
-                        .toggle(get: { KeepAwakeManager.shared.dimScreenOnLidClose },
-                                set: { KeepAwakeManager.shared.dimScreenOnLidClose = $0 }),
-                        section: s.keepAwakeOptions,
-                        visible: defaults.bool(forKey: DefaultsKey.clamshellPreferred)),
-                Setting("keepAwake.sleepDisplaysOnLidClose", disp.sleepDisplaysOnLidClose,
-                        .toggle(get: { KeepAwakeManager.shared.sleepDisplaysOnLidClose },
-                                set: { KeepAwakeManager.shared.sleepDisplaysOnLidClose = $0 }),
-                        section: s.keepAwakeOptions,
-                        visible: defaults.bool(forKey: DefaultsKey.clamshellPreferred)),
+                Setting("keepAwake.externalDisplay", auto.externalDisplayToggle,
+                        .toggle(DefaultsKey.keepAwakeExternalDisplay),
+                        section: words.turnsOnByItself, keywords: [auto.automationSection],
+                        changed: automationChanged),
+                Setting("keepAwake.power", auto.powerToggle,
+                        .toggle(DefaultsKey.keepAwakeConnectedToPower),
+                        section: words.turnsOnByItself, keywords: [auto.automationSection],
+                        changed: automationChanged),
+                Setting("keepAwake.powerDelay", auto.powerDisconnectDelay,
+                        .choice(options: {
+                            Defaults.allowedKeepAwakePowerDisconnectDelays.map { seconds in
+                                Choice("\(seconds)", Duration.seconds(seconds).formatted(.units(
+                                    allowed: [.seconds], width: .abbreviated
+                                ).locale(Locale(identifier: c.language.rawValue))))
+                            }
+                        }, get: {
+                            "\(Defaults.sanitizedKeepAwakePowerDisconnectDelay(defaults.integer(forKey: DefaultsKey.keepAwakePowerDisconnectDelay)))"
+                        }, set: { raw in
+                            if let seconds = Int(raw) {
+                                defaults.set(seconds, forKey: DefaultsKey.keepAwakePowerDisconnectDelay)
+                            }
+                        }),
+                        section: words.turnsOnByItself,
+                        visible: defaults.bool(forKey: DefaultsKey.keepAwakeConnectedToPower)),
+                Setting("keepAwake.runningApps", auto.runningAppsToggle,
+                        .toggle(DefaultsKey.keepAwakeRunningApps),
+                        section: words.turnsOnByItself, keywords: [auto.automationSection],
+                        changed: automationChanged),
+                Setting("keepAwake.runningAppList", auto.runningAppsListTitle,
+                        .apps(DefaultsKey.keepAwakeRunningAppBundleIDs, reachesEveryApp: true),
+                        section: words.turnsOnByItself, help: auto.runningAppsListCaption,
+                        visible: defaults.bool(forKey: DefaultsKey.keepAwakeRunningApps),
+                        changed: automationChanged),
+                // One condition cannot be combined with anything, so the mode
+                // would be a control with no effect (issue #1587).
+                Setting("keepAwake.requireAll", words.conditionsNeeded,
+                        .choice(options: { [Choice("any", auto.matchAny), Choice("all", auto.matchAll)] },
+                                get: { defaults.bool(forKey: DefaultsKey.keepAwakeAutomationRequireAll) ? "all" : "any" },
+                                set: { defaults.set($0 == "all", forKey: DefaultsKey.keepAwakeAutomationRequireAll) }),
+                        section: words.turnsOnByItself,
+                        visible: triggersOn() > 1,
+                        changed: automationChanged),
                 Setting("keepAwake.autoStart", s.keepAwakeAutoStart,
                         .toggle(DefaultsKey.keepAwakeAutoStart),
-                        section: s.keepAwakeOptions,
+                        section: words.turnsOnByItself,
                         help: s.keepAwakeAutoStartCaption),
-                Setting("keepAwake.rightClickToggle", s.keepAwakeRightClickToggle,
-                        .toggle(DefaultsKey.keepAwakeRightClickToggle),
-                        section: s.keepAwakeOptions,
-                        help: s.keepAwakeRightClickToggleCaption),
+
+                Setting("keepAwake.pauseWhenLocked", auto.pauseWhenLockedToggle,
+                        .toggle(DefaultsKey.keepAwakePauseWhenLocked),
+                        section: c.t.more,
+                        help: auto.pauseWhenLockedCaption),
                 Setting("keepAwake.batteryLimit", s.batteryDisableBelow,
                         .choice(options: { [
                             Choice("0", s.batteryNever),
@@ -164,15 +180,12 @@ extension Catalog {
                                              forKey: DefaultsKey.batteryLimit)
                             }
                         }),
-                        section: s.keepAwakeOptions,
+                        section: c.t.more,
                         help: s.batteryProtectionCaption,
                         visible: PowerSampler.hasInternalBattery),
                 Setting("keepAwake.mouseJiggle", s.keepAwakeMouseJiggle,
                         .toggle(DefaultsKey.keepAwakeMouseJiggleEnabled),
-                        section: s.keepAwakeOptions,
-                        help: s.keepAwakeMouseJiggleCaption),
-                Setting("keepAwake.mouseJiggleInterval", s.keepAwakeMouseJiggleInterval,
-                        .choice(options: {
+                        beside: .choice(options: {
                             Defaults.allowedKeepAwakeMouseJiggleIntervals.map { minutes in
                                 Choice("\(minutes)", KeepAwakeMouseJiggleIntervalPicker.label(for: minutes))
                             }
@@ -185,17 +198,18 @@ extension Catalog {
                                              forKey: DefaultsKey.keepAwakeMouseJiggleInterval)
                             }
                         }),
-                        section: s.keepAwakeOptions,
-                        visible: jiggleOn()),
-
-                // More — Menu bar
-                Setting("keepAwake.showCountdown", s.showCountdown,
-                        .toggle(DefaultsKey.showCountdown),
-                        section: s.menuBarSection),
-                Setting("keepAwake.iconPicker", s.keepAwakeActiveIconLabel,
-                        .custom { KeepAwakeIconPickerHost().padding(.vertical, DS.Space.rowGap) },
-                        section: s.menuBarSection,
-                        keywords: [s.keepAwakeIconTintLabel, s.keepAwakeActiveIconCoffee, s.keepAwakeActiveIconEye]),
+                        section: c.t.more,
+                        help: s.keepAwakeMouseJiggleCaption, keywords: [s.keepAwakeMouseJiggleInterval]),
+                Setting("keepAwake.menuBar", s.menuBarSection, .page([
+                    Setting("keepAwake.showCountdown", s.showCountdown, .toggle(DefaultsKey.showCountdown)),
+                    Setting("keepAwake.rightClickToggle", s.keepAwakeRightClickToggle,
+                            .toggle(DefaultsKey.keepAwakeRightClickToggle),
+                            help: s.keepAwakeRightClickToggleCaption),
+                    Setting("keepAwake.iconPicker", s.keepAwakeActiveIconLabel,
+                            .custom { KeepAwakeIconRow() },
+                            keywords: [s.keepAwakeActiveIconCoffee, s.keepAwakeActiveIconEye]),
+                    Setting("keepAwake.iconTint", s.keepAwakeIconTintLabel, .custom { KeepAwakeTintRow() }),
+                ]), section: c.t.more),
             ])
     }
 
@@ -450,13 +464,11 @@ private struct KeepAwakeSessionRow: View {
         FeatureStrings.keepAwakeAutomation(l10n.language)
     }
 
-    private var statusText: String {
-        guard awake.isActive else { return l10n.s.keepAwakeNormalRules }
-        if awake.sessionTrigger == .automation || awake.waitingForPower {
-            return automationStrings.activeStatus(for: awake.activeAutomationConditions,
-                                                  waitingForPower: awake.waitingForPower)
-        }
-        return l10n.s.keepAwakeUntilDisabled
+    /// Nothing at rest: the switch says it.
+    private var statusText: String? {
+        guard awake.isActive, awake.sessionTrigger == .automation || awake.waitingForPower else { return nil }
+        return automationStrings.activeStatus(for: awake.activeAutomationConditions,
+                                              waitingForPower: awake.waitingForPower)
     }
 
     private var sessionBinding: Binding<Bool> {
@@ -485,26 +497,51 @@ private struct KeepAwakeSessionRow: View {
         .onAppear { awake.refreshPasswordlessStatus() }
     }
 
-    private func row(status: String) -> some View {
+    private func row(status: String?) -> some View {
         Toggle(isOn: sessionBinding) {
-            SettingLabel(title: l10n.s.keepAwakeTitle, note: status, warning: nil)
+            SettingLabel(title: SettingsOptionStrings(l10n.language).keepAwakeNow, note: status, warning: nil)
         }
-        .toggleStyle(SettingsToggleStyle())
-        .padding(.vertical, DS.Space.xxSmall)
+        .padding(.vertical, status == nil ? 2 : 6)
         .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
     }
 }
 
-private struct KeepAwakeIconPickerHost: View {
+private struct KeepAwakeIconRow: View {
+    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var iconValue = KeepAwakeActiveIcon.vorssaint.rawValue
+
+    var body: some View {
+        let title = l10n.s.keepAwakeActiveIconLabel
+        SettingLine(title: title) {
+            SettingsSwatches(title: title, options: KeepAwakeActiveIcon.allCases.map { icon in
+                Choice(icon.rawValue, KeepAwakeIconPicker.title(icon, l10n)) {
+                    if let image = BlackHoleGlyph.activeImage(style: icon, tint: .none) {
+                        Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
+                            .frame(width: 19, height: 16)
+                    }
+                }
+            }, chosen: Defaults.sanitizedKeepAwakeActiveIcon(iconValue).rawValue) { iconValue = $0 }
+        }
+    }
+}
+
+private struct KeepAwakeTintRow: View {
+    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.keepAwakeIconTint) private var tintValue = KeepAwakeIconTint.orange.rawValue
 
     var body: some View {
-        KeepAwakeIconPicker(
-            iconValue: Binding(get: { Defaults.sanitizedKeepAwakeActiveIcon(iconValue).rawValue },
-                               set: { iconValue = $0 }),
-            tintValue: Binding(get: { Defaults.sanitizedKeepAwakeIconTint(tintValue).rawValue },
-                               set: { tintValue = $0 }))
+        let title = l10n.s.keepAwakeIconTintLabel
+        SettingLine(title: title) {
+            SettingsSwatches(title: title, options: KeepAwakeIconTint.allCases.map { tint in
+                Choice(tint.rawValue, tint.title(l10n.s)) {
+                    if let color = KeepAwakeIconPicker.color(tint) {
+                        Circle().fill(color).frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: "circle.slash").font(.system(size: 15))
+                    }
+                }
+            }, chosen: Defaults.sanitizedKeepAwakeIconTint(tintValue).rawValue) { tintValue = $0 }
+        }
     }
 }
 

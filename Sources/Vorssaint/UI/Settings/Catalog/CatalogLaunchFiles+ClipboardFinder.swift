@@ -14,8 +14,13 @@ extension Catalog {
         let retention = FeatureStrings.clipboardRetention(c.language)
         let ignored = FeatureStrings.clipboardIgnoredApps(c.language)
         let ls = FeatureStrings.launchSettings(c.language)
+        let words = SettingsOptionStrings(c.language)
+        let appearance = FeatureStrings.appearance(c.language).label
         let syncHotkey = { ClipboardHistoryService.shared.syncHotkey() }
         let syncAutoClear = { ClipboardAutoClearService.shared.syncWithPreferences() }
+        let clearDelay = {
+            Defaults.sanitizedClipboardAutoClearDelay(defaults.integer(forKey: DefaultsKey.clipboardAutoClearDelay))
+        }
 
         return Tool(
             "clipboard", .files, c.title(.clipboardHistory), c.line(.clipboardHistory),
@@ -28,74 +33,43 @@ extension Catalog {
                 return count > 0 ? String(format: ls.itemsCountFormat, count) : nil
             },
             settings: [
-                Setting("clipboard.shortcut", s.shelfHotkeyLabel, .shortcut(.clipboard),
+                Setting("clipboard.shortcut", s.shelfHotkeyLabel,
+                        .toggle(DefaultsKey.clipboardHistoryShortcutEnabled), beside: .shortcut(.clipboard),
                         tier: .core,
                         warning: AppFeature.clipboardHistory.isOn
                             && ClipboardHistoryService.shared.shortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
                         keywords: [clip.shortcut],
-                        enabled: defaults.bool(forKey: DefaultsKey.clipboardHistoryShortcutEnabled),
                         changed: syncHotkey),
-                Setting("clipboard.includeImagesFiles", clip.includeImagesFiles,
-                        .toggle(DefaultsKey.clipboardHistoryIncludeImagesFiles),
-                        tier: .core),
-                Setting("clipboard.skipSensitive", clip.skipSensitive,
-                        .toggle(DefaultsKey.clipboardHistoryFilterSensitiveText),
-                        tier: .core),
-                Setting("clipboard.pastePlain", s.pastePlainName, .feature(.pastePlain),
-                        tier: .core, keywords: [s.pastePlainCaption], worksWhileOff: true),
-                Setting("clipboard.pastePlainShortcut", s.shelfHotkeyLabel, .shortcut(.pastePlain),
+                Setting("clipboard.pastePlain", s.pastePlainName,
+                        .feature(.pastePlain), beside: .shortcut(.pastePlain),
                         tier: .core,
                         warning: AppFeature.pastePlain.isOn && PastePlainService.shared.shortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
-                        keywords: [s.pastePlainName],
-                        feature: .pastePlain, worksWhileOff: true,
-                        changed: { PastePlainService.shared.syncWithPreferences() }),
-
-                Setting("clipboard.ignoredApps", ignored.listTitle,
-                        .apps(DefaultsKey.clipboardHistoryIgnoredApps),
-                        section: ls.whatIsSaved, note: ignored.caption,
-                        changed: { ClipboardIgnoredApps.shared.reload() }),
-                Setting("clipboard.limit", clip.limit,
-                        .custom { ClipboardLimitControl() },
-                        section: ls.whatIsSaved,
-                        keywords: [clip.limitUnlimited], visible: AppFeature.clipboardHistory.isAvailable),
+                        keywords: [s.pastePlainCaption], worksWhileOff: true,
+                        changed: { if AppFeature.pastePlain.isOn { PastePlainService.shared.syncWithPreferences() } }),
+                Setting("clipboard.includeImagesFiles", clip.includeImagesFiles,
+                        .toggle(DefaultsKey.clipboardHistoryIncludeImagesFiles),
+                        tier: .core),
+                Setting("clipboard.limit", words.keepUpTo,
+                        .custom { ClipboardKeepControl(.limit) },
+                        tier: .core,
+                        keywords: [clip.limit, clip.limitUnlimited], visible: AppFeature.clipboardHistory.isAvailable),
                 Setting("clipboard.retention", retention.title,
-                        .custom { ClipboardRetentionControl() },
-                        section: ls.whatIsSaved,
+                        .custom { ClipboardKeepControl(.retention) },
+                        tier: .core,
                         keywords: [retention.forever, retention.caption],
                         visible: AppFeature.clipboardHistory.isAvailable),
 
-                Setting("clipboard.open", ls.savedItems,
-                        .button(c.t.open, value: {
-                            guard AppFeature.clipboardHistory.isAvailable else { return nil }
-                            let count = ClipboardHistoryService.shared.entries.count
-                            return count > 0 ? String(format: ls.itemsCountFormat, count) : nil
-                        }) { ClipboardHistoryService.shared.showHistoryWindow() },
-                        section: ls.savedItems,
-                        worksWhileOff: true, visible: AppFeature.clipboardHistory.isAvailable,
-                        enabled: AppFeature.clipboardHistory.isAvailable
-                            && !ClipboardHistoryService.shared.entries.isEmpty),
-                Setting("clipboard.clearRecent", clip.clearRecent,
-                        .custom { ClipboardClearRecentControl() },
-                        section: ls.savedItems,
-                        keywords: [clip.clearRecentKeywords, clip.pinned, clip.recent],
-                        worksWhileOff: true, visible: AppFeature.clipboardHistory.isAvailable),
-                Setting("clipboard.sourceAppIcons", clip.showSourceAppIconsInList,
-                        .toggle(DefaultsKey.clipboardHistoryShowSourceAppIcons),
-                        section: ls.savedItems),
                 Setting("clipboard.showInPanel", clip.showInPanel,
                         .toggle(DefaultsKey.panelUtilityClipboard),
-                        section: ls.savedItems, worksWhileOff: true),
-                Setting("clipboard.shortcutEnabled", s.quickToolShortcutToggle,
-                        .toggle(DefaultsKey.clipboardHistoryShortcutEnabled),
-                        section: ls.savedItems,
-                        keywords: [clip.shortcut],
-                        changed: syncHotkey),
-
+                        section: appearance, worksWhileOff: true),
+                Setting("clipboard.sourceAppIcons", clip.showSourceAppIconsInList,
+                        .toggle(DefaultsKey.clipboardHistoryShowSourceAppIcons),
+                        section: appearance),
                 Setting("clipboard.menuBarPreview", clip.menuBarPreview,
                         .toggle(DefaultsKey.clipboardHistoryMenuBarPreview),
-                        section: s.menuBarSection),
+                        section: appearance, keywords: [s.menuBarSection]),
                 Setting("clipboard.menuBarPreviewLength", clip.menuBarPreviewLength,
                         .slider(Double(Defaults.allowedClipboardMenuBarPreviewLengthRange.lowerBound)
                                     ... Double(Defaults.allowedClipboardMenuBarPreviewLengthRange.upperBound),
@@ -110,77 +84,55 @@ extension Catalog {
                                         Defaults.sanitizedClipboardMenuBarPreviewLength(Int($0.rounded())),
                                         forKey: DefaultsKey.clipboardHistoryMenuBarPreviewLength)
                                 }),
-                        section: s.menuBarSection,
+                        section: appearance,
                         visible: defaults.bool(forKey: DefaultsKey.clipboardHistoryMenuBarPreview)),
 
-                Setting("clipboard.autoClearDelayEnabled", ls.afterCopy,
-                        .toggle(get: {
-                            AppFeature.clipboardHistory.isOn
-                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay)
-                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnDelay) }),
-                        section: ls.emptying,
-                        keywords: [clip.autoClearEnable],
-                        changed: syncAutoClear),
-                // Delay does not call syncWithPreferences: the running poll
-                // reads the new value on its next tick without resetting wait.
-                Setting("clipboard.autoClearDelay", "\(ls.afterCopy) (\(clip.autoClearSecondsSuffix))",
-                        .text(prompt: "\(Defaults.defaultClipboardAutoClearDelay)",
-                              get: {
-                                  "\(Defaults.sanitizedClipboardAutoClearDelay(defaults.integer(forKey: DefaultsKey.clipboardAutoClearDelay)))"
-                              },
-                              set: { raw in
-                                  let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                                  guard let value = Int(trimmed) else { return }
-                                  defaults.set(Defaults.sanitizedClipboardAutoClearDelay(value),
-                                               forKey: DefaultsKey.clipboardAutoClearDelay)
-                              }),
-                        section: ls.emptying,
-                        visible: AppFeature.clipboardHistory.isOn
-                            && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay)),
-                Setting("clipboard.steppingAway", ls.steppingAway,
-                        .choice(options: { [
-                            Choice("off", s.switcherWindowlessAppsOff),
-                            Choice("lock", ls.lockOnly),
-                            Choice("all", ls.lockOrSleep),
-                        ] }, get: {
-                            guard AppFeature.clipboardHistory.isOn else { return "off" }
-                            let sleep = defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnSleep)
-                            let displaySleep = defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep)
-                            let lock = defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnScreenLock)
-                            switch (sleep, displaySleep, lock) {
-                            case (false, false, false): return "off"
-                            case (false, false, true): return "lock"
-                            case (true, true, true): return "all"
-                            default: return nil
-                            }
-                        }, set: { choice in
-                            defaults.set(choice == "all", forKey: DefaultsKey.clipboardAutoClearOnSleep)
-                            defaults.set(choice == "all", forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep)
-                            defaults.set(choice == "lock" || choice == "all",
-                                         forKey: DefaultsKey.clipboardAutoClearOnScreenLock)
-                        }),
-                        section: ls.emptying,
-                        keywords: [clip.autoClearOnSleep, clip.autoClearOnDisplaySleep,
-                                   clip.autoClearOnScreenLock],
-                        changed: syncAutoClear),
-                Setting("clipboard.clearOnSleep", clip.autoClearOnSleep,
-                        .toggle(get: {
-                            AppFeature.clipboardHistory.isOn
-                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnSleep)
-                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnSleep) }),
-                        section: ls.emptying, changed: syncAutoClear),
-                Setting("clipboard.clearOnDisplaySleep", clip.autoClearOnDisplaySleep,
-                        .toggle(get: {
-                            AppFeature.clipboardHistory.isOn
-                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep)
-                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep) }),
-                        section: ls.emptying, changed: syncAutoClear),
-                Setting("clipboard.clearOnLock", clip.autoClearOnScreenLock,
-                        .toggle(get: {
-                            AppFeature.clipboardHistory.isOn
-                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnScreenLock)
-                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnScreenLock) }),
-                        section: ls.emptying, changed: syncAutoClear),
+                Setting("clipboard.privacy", FeatureStrings.notchEditor(c.language).privacy, .page([
+                    Setting("clipboard.skipSensitive", clip.skipSensitive,
+                            .toggle(DefaultsKey.clipboardHistoryFilterSensitiveText),
+                            help: clip.skipSensitiveCaption),
+                    Setting("clipboard.ignoredApps", ignored.listTitle,
+                            .apps(DefaultsKey.clipboardHistoryIgnoredApps),
+                            help: ignored.caption,
+                            changed: { ClipboardIgnoredApps.shared.reload() }),
+                    // One question out of two keys: whether, and how long after.
+                    // A saved wait outside the usual ones is offered as it is.
+                    Setting("clipboard.autoClearDelay", ls.afterCopy,
+                            .choice(options: {
+                                let saved = clearDelay()
+                                let waits = Set([5, 10, 20, 30, 60, 120, 300, 600, 1_800, 3_600] + [saved]).sorted()
+                                return [Choice("never", s.batteryNever)] + waits.map { wait in
+                                    Choice("\(wait)", Duration.seconds(wait).formatted(.units(
+                                        allowed: [.hours, .minutes, .seconds], width: .wide
+                                    ).locale(Locale(identifier: c.language.rawValue))))
+                                }
+                            }, get: {
+                                AppFeature.clipboardHistory.isOn
+                                    && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay)
+                                    ? "\(clearDelay())" : "never"
+                            }, set: { picked in
+                                // The running poll reads a new wait on its next
+                                // tick; only the switch has to be told.
+                                if let wait = Int(picked) {
+                                    defaults.set(wait, forKey: DefaultsKey.clipboardAutoClearDelay)
+                                }
+                                let on = picked != "never"
+                                guard on != defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay) else { return }
+                                defaults.set(on, forKey: DefaultsKey.clipboardAutoClearOnDelay)
+                                syncAutoClear()
+                            }),
+                            section: ls.emptying, help: clip.autoClearCaption,
+                            keywords: [clip.autoClearEnable]),
+                    Setting("clipboard.steppingAway", ls.steppingAway,
+                            .custom { ClipboardSteppingAwayControl() },
+                            section: ls.emptying,
+                            keywords: [clip.autoClearOnSleep, clip.autoClearOnDisplaySleep,
+                                       clip.autoClearOnScreenLock]),
+                ])),
+                Setting("clipboard.open", ls.savedItems,
+                        .custom { ClipboardSavedItemsControl() },
+                        keywords: [clip.clearRecent, clip.clearRecentKeywords, clip.pinned, clip.recent],
+                        worksWhileOff: true, visible: AppFeature.clipboardHistory.isAvailable),
             ])
     }
 
@@ -281,152 +233,122 @@ private struct PendingClipboardTrim: Identifiable {
     let dropped: Int
 }
 
-/// Limit picker that confirms before writing when a smaller limit would trim
-/// saved history entries right away.
-private struct ClipboardLimitControl: View {
+/// How much, or how long, the history keeps. Asks before writing a value that
+/// would remove saved copies right away.
+private struct ClipboardKeepControl: View {
+    enum Kind { case limit, retention }
+
     @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var history = ClipboardHistoryService.shared
     @AppStorage(DefaultsKey.clipboardHistoryLimit) private var storedLimit = 50
     @AppStorage(DefaultsKey.clipboardHistoryRetentionDays) private var storedRetention = 0
     @State private var pending: PendingClipboardTrim?
+    private let kind: Kind
 
-    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard(l10n.language) }
+    init(_ kind: Kind) { self.kind = kind }
+
     private var ls: LaunchSettingsStrings { FeatureStrings.launchSettings(l10n.language) }
+    private var limit: Int { Defaults.sanitizedClipboardHistoryLimit(storedLimit) }
+    private var days: Int { Defaults.sanitizedClipboardHistoryRetentionDays(storedRetention) }
 
-    private var selection: Binding<Int> {
-        Binding(
-            get: { Defaults.sanitizedClipboardHistoryLimit(storedLimit) },
-            set: { next in
-                let sanitized = Defaults.sanitizedClipboardHistoryLimit(next)
-                guard sanitized != Defaults.sanitizedClipboardHistoryLimit(storedLimit) else { return }
-                let retention = Defaults.sanitizedClipboardHistoryRetentionDays(storedRetention)
-                let retained = ClipboardHistoryEditing.retainedEntries(
-                    history.entries,
-                    recentLimit: sanitized,
-                    retentionDays: retention,
-                    ageExemptIDs: Set([history.editingEntryID].compactMap { $0 }))
-                let dropped = max(0, history.entries.count - retained.count)
-                if dropped > 0 {
-                    pending = PendingClipboardTrim(value: sanitized, dropped: dropped)
-                } else {
-                    storedLimit = sanitized
-                    ClipboardHistoryService.shared.trimToLimit()
-                }
-            })
+    private var title: String {
+        kind == .limit ? SettingsOptionStrings(l10n.language).keepUpTo
+            : FeatureStrings.clipboardRetention(l10n.language).title
+    }
+
+    private var options: [Choice] {
+        switch kind {
+        case .limit:
+            let unlimited = FeatureStrings.clipboard(l10n.language).limitUnlimited
+            return Defaults.allowedClipboardHistoryLimits.map {
+                Choice("\($0)", $0 == 0 ? unlimited : String(format: ls.itemsCountFormat, $0))
+            }
+        case .retention:
+            let text = FeatureStrings.clipboardRetention(l10n.language)
+            return Defaults.allowedClipboardHistoryRetentionDays.map { Choice("\($0)", text.label(days: $0)) }
+        }
     }
 
     var body: some View {
-        HStack {
-            Text(text.limit)
-            Spacer()
-            Picker(text.limit, selection: selection) {
-                ForEach(Defaults.allowedClipboardHistoryLimits, id: \.self) { value in
-                    Text(value == 0 ? text.limitUnlimited : "\(value)").tag(value)
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
+        SettingLine(title: title) {
+            SettingsChoice(title: title, options: options, chosen: "\(kind == .limit ? limit : days)",
+                           custom: "", isMenu: true) { if let value = Int($0) { pick(value) } }
         }
         .alert(String(format: ls.trimTitleFormat, pending?.dropped ?? 0),
                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                presenting: pending) { trim in
             Button(l10n.s.uninstallerCancel, role: .cancel) {}
-            Button(l10n.s.actionRemove, role: .destructive) {
-                storedLimit = trim.value
-                ClipboardHistoryService.shared.trimToLimit()
-            }
+            Button(l10n.s.actionRemove, role: .destructive) { save(trim.value) }
         } message: { _ in
             Text(ls.trimMessage)
         }
     }
+
+    private func pick(_ value: Int) {
+        guard value != (kind == .limit ? limit : days) else { return }
+        let history = ClipboardHistoryService.shared
+        let retained = ClipboardHistoryEditing.retainedEntries(
+            history.entries,
+            recentLimit: kind == .limit ? value : limit,
+            retentionDays: kind == .limit ? days : value,
+            ageExemptIDs: Set([history.editingEntryID].compactMap { $0 }))
+        let dropped = max(0, history.entries.count - retained.count)
+        if dropped > 0 { pending = PendingClipboardTrim(value: value, dropped: dropped) } else { save(value) }
+    }
+
+    private func save(_ value: Int) {
+        if kind == .limit { storedLimit = value } else { storedRetention = value }
+        ClipboardHistoryService.shared.trimToLimit()
+    }
 }
 
-/// Retention picker that confirms before writing when a shorter retention
-/// window would trim saved history entries right away.
-private struct ClipboardRetentionControl: View {
+/// What empties the clipboard while nobody is at the Mac.
+private struct ClipboardSteppingAwayControl: View {
     @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var history = ClipboardHistoryService.shared
-    @AppStorage(DefaultsKey.clipboardHistoryLimit) private var storedLimit = 50
-    @AppStorage(DefaultsKey.clipboardHistoryRetentionDays) private var storedRetention = 0
-    @State private var pending: PendingClipboardTrim?
-
-    private var retentionText: ClipboardRetentionStrings { FeatureStrings.clipboardRetention(l10n.language) }
-    private var ls: LaunchSettingsStrings { FeatureStrings.launchSettings(l10n.language) }
-
-    private var selection: Binding<Int> {
-        Binding(
-            get: { Defaults.sanitizedClipboardHistoryRetentionDays(storedRetention) },
-            set: { next in
-                let sanitized = Defaults.sanitizedClipboardHistoryRetentionDays(next)
-                guard sanitized != Defaults.sanitizedClipboardHistoryRetentionDays(storedRetention) else { return }
-                let limit = Defaults.sanitizedClipboardHistoryLimit(storedLimit)
-                let retained = ClipboardHistoryEditing.retainedEntries(
-                    history.entries,
-                    recentLimit: limit,
-                    retentionDays: sanitized,
-                    ageExemptIDs: Set([history.editingEntryID].compactMap { $0 }))
-                let dropped = max(0, history.entries.count - retained.count)
-                if dropped > 0 {
-                    pending = PendingClipboardTrim(value: sanitized, dropped: dropped)
-                } else {
-                    storedRetention = sanitized
-                    ClipboardHistoryService.shared.trimToLimit()
-                }
-            })
-    }
+    @AppStorage(DefaultsKey.clipboardAutoClearOnSleep) private var onSleep = false
+    @AppStorage(DefaultsKey.clipboardAutoClearOnDisplaySleep) private var onDisplaySleep = false
+    @AppStorage(DefaultsKey.clipboardAutoClearOnScreenLock) private var onLock = false
 
     var body: some View {
-        HStack {
-            Text(retentionText.title)
-            Spacer()
-            Picker(retentionText.title, selection: selection) {
-                ForEach(Defaults.allowedClipboardHistoryRetentionDays, id: \.self) { value in
-                    Text(retentionText.label(days: value)).tag(value)
-                }
+        let ls = FeatureStrings.launchSettings(l10n.language)
+        let words = SettingsOptionStrings(l10n.language)
+        let moments = [("lock", ls.lockOnly, $onLock), ("display", words.displaySleeps, $onDisplaySleep),
+                       ("mac", words.macSleeps, $onSleep)]
+        SettingLine(title: ls.steppingAway) {
+            SettingsChecks(title: ls.steppingAway, options: moments.map { Choice($0.0, $0.1) },
+                           chosen: Set(moments.filter { $0.2.wrappedValue }.map(\.0)),
+                           none: l10n.s.batteryNever) { id, isOn in
+                moments.first { $0.0 == id }?.2.wrappedValue = isOn
+                ClipboardAutoClearService.shared.syncWithPreferences()
             }
-            .labelsHidden()
-            .fixedSize()
-        }
-        .alert(String(format: ls.trimTitleFormat, pending?.dropped ?? 0),
-               isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-               presenting: pending) { trim in
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
-            Button(l10n.s.actionRemove, role: .destructive) {
-                storedRetention = trim.value
-                ClipboardHistoryService.shared.trimToLimit()
-            }
-        } message: { _ in
-            Text(ls.trimMessage)
         }
     }
 }
 
-/// Shows pinned/recent counts and confirms before clearing unpinned history.
-private struct ClipboardClearRecentControl: View {
+/// How many copies are saved, with the two things to do with them.
+private struct ClipboardSavedItemsControl: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var history = ClipboardHistoryService.shared
     @State private var clearingIDs: [UUID: Date]?
 
-    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard(l10n.language) }
-
     var body: some View {
-        HStack {
-            Text("\(history.pinnedEntries.count)")
-                .monospacedDigit()
-            Text(text.pinned)
-                .foregroundStyle(.secondary)
-            Text("·")
-                .foregroundStyle(.tertiary)
-            Text("\(history.recentEntries.count)")
-                .monospacedDigit()
-            Text(text.recent)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button(text.clearRecent) {
-                clearingIDs = history.recentEntriesSnapshot
+        let text = FeatureStrings.clipboard(l10n.language)
+        let ls = FeatureStrings.launchSettings(l10n.language)
+        SettingLine(title: ls.savedItems) {
+            HStack(spacing: DS.Space.small) {
+                Text(String(format: ls.itemsCountFormat, history.entries.count))
+                    .font(DS.Settings.readout.monospacedDigit())
+                    .foregroundStyle(DS.Settings.ink2)
+                    .padding(.trailing, DS.Space.xSmall)
+                Button(l10n.s.actionClear) { clearingIDs = history.recentEntriesSnapshot }
+                    .buttonStyle(SettingsQuietStyle())
+                    .disabled(!history.entries.contains { !$0.isPinned })
+                    .help(text.clearRecent)
+                    .accessibilityLabel(text.clearRecent)
+                    .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
+                Button(FeatureStrings.settingsCatalog(l10n.language).open) { history.showHistoryWindow() }
+                    .buttonStyle(SettingsQuietStyle())
+                    .disabled(history.entries.isEmpty)
             }
-            .disabled(history.recentEntries.isEmpty)
-            .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
         }
     }
 }

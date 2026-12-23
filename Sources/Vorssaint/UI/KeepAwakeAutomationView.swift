@@ -3,6 +3,7 @@
 
 import SwiftUI
 
+/// The menu bar panel's compact form. Settings lists the same keys as rows.
 struct KeepAwakeAutomationEditor: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
@@ -13,11 +14,9 @@ struct KeepAwakeAutomationEditor: View {
     @AppStorage(DefaultsKey.keepAwakeRunningApps) private var runningApps = false
     @AppStorage(DefaultsKey.keepAwakeAutomationRequireAll) private var requireAll = false
 
-    var compact = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? DS.Space.small : DS.Space.medium) {
-            HStack(alignment: .top, spacing: compact ? DS.Space.xSmall : DS.Space.small) {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            HStack(alignment: .top, spacing: DS.Space.xSmall) {
                 conditionTile(
                     title: strings.externalDisplayToggle,
                     icon: "display",
@@ -52,8 +51,8 @@ struct KeepAwakeAutomationEditor: View {
                 } label: { EmptyView() }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .controlSize(compact ? .small : .regular)
-                    .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.panelBody)
+                .controlSize(.small)
+                    .font(DS.Font.panelFloorEmphasis)
                 .onChange(of: requireAll) { _, _ in
                     awake.automationPreferencesDidChange()
                 }
@@ -61,7 +60,7 @@ struct KeepAwakeAutomationEditor: View {
             if connectedToPower {
                 HStack(alignment: .firstTextBaseline) {
                     Text(strings.powerDisconnectDelay)
-                        .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.bar)
+                        .font(DS.Font.panelFloorEmphasis)
                     Spacer()
                     Picker(strings.powerDisconnectDelay, selection: powerDisconnectDelaySelection) {
                         ForEach(Defaults.allowedKeepAwakePowerDisconnectDelays, id: \.self) { seconds in
@@ -73,7 +72,7 @@ struct KeepAwakeAutomationEditor: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
-                    .controlSize(compact ? .small : .regular)
+                    .controlSize(.small)
                     .fixedSize()
                 }
             }
@@ -116,41 +115,36 @@ struct KeepAwakeAutomationEditor: View {
                                selected: Bool,
                                action: @escaping () -> Void) -> some View {
         let activeTint = PanelPalette.awakeActive(for: colorScheme)
-        let shape = RoundedRectangle(cornerRadius: compact ? DS.Radius.pill : DS.Radius.tile, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.pill, style: .continuous)
         return Button(action: action) {
-            VStack(alignment: .leading, spacing: compact ? DS.Space.xSmall : DS.Space.small) {
+            VStack(alignment: .leading, spacing: DS.Space.xSmall) {
                 HStack {
                     Image(systemName: icon)
-                        .font(compact ? DS.Font.rowIcon : DS.Font.cardTitle)
+                        .font(DS.Font.rowIcon)
                         .foregroundStyle(selected ? activeTint : Color.secondary)
                     Spacer(minLength: DS.Space.xxSmall)
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.rowIcon)
+                            .font(DS.Font.panelFloorEmphasis)
                             .foregroundStyle(activeTint)
                     }
                 }
                 Text(title)
-                    .font(compact ? DS.Font.panelFloorEmphasis : DS.Font.panelBody)
+                    .font(DS.Font.panelFloorEmphasis)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
-            .padding(compact ? DS.Space.small : DS.Space.medium)
-            .frame(maxWidth: .infinity, minHeight: compact ? 64 : 78, alignment: .topLeading)
+            .padding(DS.Space.small)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
             .background(
                 shape.fill(selected
                     ? activeTint.opacity(colorScheme == .light ? 0.12 : 0.18)
                     : PanelSurface.tileFill(for: colorScheme))
             )
-            .overlay(alignment: .trailing) {
-                if compact {
-                    shape.strokeBorder(
-                        selected ? activeTint.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
-                        lineWidth: selected ? 1.0 : 0.7
-                    )
-                }
-            }
+            .overlay(shape.strokeBorder(
+                selected ? activeTint.opacity(0.45) : PanelSurface.tileBorder(for: colorScheme),
+                lineWidth: selected ? 1.0 : 0.7))
             .contentShape(shape)
         }
         .buttonStyle(TactilePressStyle())

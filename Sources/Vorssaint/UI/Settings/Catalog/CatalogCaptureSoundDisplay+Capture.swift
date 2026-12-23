@@ -583,30 +583,34 @@ extension Catalog {
             keywords: [s.colorPickerFormatLabel, s.colorPickerBareHexToggle, "hex", "rgb", "hsl", "eyedropper"],
             readout: { currentFormat().label },
             settings: [
+                // The # is part of the same question, so its key is a format too.
                 Setting("colorPicker.format", s.colorPickerFormatLabel,
-                        .choice(DefaultsKey.colorPickerFormat, ColorCopyFormat.allCases.map {
-                            Choice($0.rawValue, $0.label)
+                        .choice(options: {
+                            [Choice("hex", "HEX  #FF8800"), Choice("bareHex", "HEX  FF8800")]
+                                + ColorCopyFormat.allCases.filter { $0 != .hex }.map { Choice($0.rawValue, $0.label) }
+                        }, get: {
+                            let format = currentFormat()
+                            return format == .hex && defaults.bool(forKey: DefaultsKey.colorPickerBareHex)
+                                ? "bareHex" : format.rawValue
+                        }, set: { picked in
+                            let isHex = picked == "hex" || picked == "bareHex"
+                            if isHex { defaults.set(picked == "bareHex", forKey: DefaultsKey.colorPickerBareHex) }
+                            defaults.set(isHex ? ColorCopyFormat.hex.rawValue : picked,
+                                         forKey: DefaultsKey.colorPickerFormat)
                         }),
-                        tier: .core),
-                Setting("colorPicker.bareHex", s.colorPickerBareHexToggle,
-                        .toggle(DefaultsKey.colorPickerBareHex),
-                        tier: .core,
-                        visible: currentFormat() == .hex),
-                Setting("colorPicker.shortcutEnabled", s.quickToolShortcutToggle,
-                        .toggle(DefaultsKey.colorPickerShortcutEnabled),
+                        tier: .core, keywords: [s.colorPickerBareHexToggle]),
+                Setting("colorPicker.shortcut", s.shelfHotkeyLabel,
+                        .toggle(DefaultsKey.colorPickerShortcutEnabled), beside: .shortcut(.colorPicker),
                         tier: .core,
                         warning: (AppFeature.colorPicker.isOn && shortcutOn()
                                   && ScreenCaptureService.shared.toolShortcutRegistrationFailures.contains(.color))
                             ? s.shortcutUnavailable : nil,
-                        changed: syncCapture),
-                Setting("colorPicker.shortcut", s.shelfHotkeyLabel, .shortcut(.colorPicker),
-                        tier: .core,
-                        visible: shortcutOn(),
+                        keywords: [s.quickToolShortcutToggle],
                         changed: syncCapture),
                 Setting("colorPicker.captureMenu", ss.showCaptureMenuOnShortcut,
                         .toggle(DefaultsKey.colorPickerShowCaptureMenuOnShortcut),
-                        section: s.shortcutsPageTitle,
-                        enabled: shortcutOn()),
+                        tier: .core,
+                        visible: shortcutOn()),
             ])
     }
 

@@ -18,56 +18,71 @@ extension Catalog {
         let e = FeatureStrings.notchEditor(c.language)
         let t = FeatureStrings.notch(c.language)
         let d = UserDefaults.standard
-        let destinations = [
-            (DefaultsKey.notchAppPanel, t.panel), (DefaultsKey.notchQuickPanel, t.tools),
-            (DefaultsKey.notchClipboardWindow, NotchModule.clipboard.title(c.language)),
-            (DefaultsKey.notchShelf, t.files), (DefaultsKey.notchCaptureControls, t.captures),
-            (DefaultsKey.notchScratchpad, NotchModule.scratchpad.title(c.language))
-        ]
-        let merged = islandChoice(destinations.map { $0.0 }, [
-            (Choice("here", t.title), Array(repeating: true, count: destinations.count)),
-            (Choice("separate", e.separate), Array(repeating: false, count: destinations.count))
-        ])
-        let individual = destinations.map { islandToggle($0.0, $0.1) }
+        let ms: (Double) -> String = { "\(Int(($0 * 1000).rounded())) ms" }
         return [
-            Setting("island.hiddenActivity", e.hiddenShowsActivity, .toggle(DefaultsKey.notchHiddenShowsActivity),
-                    visible: d.bool(forKey: DefaultsKey.notchHideUntilHover), changed: syncIsland),
-            islandToggle(DefaultsKey.notchShortcutEnabled, c.s.quickToolShortcutToggle),
-            Setting("island.shortcut", c.s.shelfHotkeyLabel, .shortcut(.notch),
-                    warning: NotchService.shared.shortcutRegistrationFailed ? c.s.shortcutUnavailable : nil,
-                    visible: d.bool(forKey: DefaultsKey.notchShortcutEnabled), changed: syncIsland),
+            Setting("island.shortcut", c.s.shelfHotkeyLabel, .toggle(DefaultsKey.notchShortcutEnabled),
+                    beside: .shortcut(.notch),
+                    warning: d.bool(forKey: DefaultsKey.notchShortcutEnabled)
+                        && NotchService.shared.shortcutRegistrationFailed ? c.s.shortcutUnavailable : nil,
+                    changed: syncIsland),
             Setting("island.gestures", c.title(.notchGestures), .feature(.notchGestures)),
             islandToggle(DefaultsKey.notchHapticFeedback, t.hapticFeedback),
-            Setting("island.reopen", e.reopening, .custom { NotchSettings(.reopening) }),
+            Setting("island.reopen", e.reopening, islandReopening(c), changed: syncIsland),
             islandToggle(DefaultsKey.notchOpensActivity, e.openActivity),
-            Setting("island.destinations", e.destinations, merged, changed: syncIsland),
-            Setting("island.individual", c.t.custom, .page(individual)),
-            Setting("island.commandBar", FeatureStrings.commandBar(c.language).pageTitle,
-                    .editor { NotchMascotSettings(hosted: .commandBar) },
-                    keywords: [FeatureStrings.notchMascot(c.language).opensAs]),
-            islandToggle(DefaultsKey.notchHidesMenuBarIcon, e.hideMenuBarIcon),
-            islandToggle(DefaultsKey.notchHideInFullscreen, t.hideInFullscreen),
+            Setting("island.hoverDelay", e.activationTime,
+                    .slider(DefaultsKey.notchHoverDelay, NotchSupport.hoverDelayRange, step: 0.05, format: ms),
+                    changed: syncIsland),
+            Setting("island.closeDelay", e.closeTime,
+                    .slider(DefaultsKey.notchCloseDelay, NotchSupport.closeDelayRange, step: 0.05, format: ms),
+                    changed: syncIsland),
+            Setting("island.spring", e.openingAnimation, .editor { NotchSpringTunerPopover() },
+                    keywords: ["spring", "mass", "stiffness", "damping"]),
+            Setting("island.open", t.open, .button(c.t.open) { NotchService.shared.open() }),
+
+            Setting("island.hiddenActivity", e.hiddenShowsActivity, .toggle(DefaultsKey.notchHiddenShowsActivity),
+                    section: c.t.more,
+                    visible: d.bool(forKey: DefaultsKey.notchHideUntilHover), changed: syncIsland),
+            Setting("island.hideFullscreen", t.hideInFullscreen, .toggle(DefaultsKey.notchHideInFullscreen),
+                    section: c.t.more, changed: syncIsland),
             Setting("island.fullscreen", t.hoverInFullscreen, .toggle(DefaultsKey.notchHoverInFullscreen),
+                    section: c.t.more,
                     visible: d.bool(forKey: DefaultsKey.notchHideInFullscreen), changed: syncIsland),
-            islandToggle(DefaultsKey.notchShowInCaptures, t.showInCaptures)
+            Setting("island.showInCaptures", t.showInCaptures, .toggle(DefaultsKey.notchShowInCaptures),
+                    section: c.t.more, changed: syncIsland),
+            Setting("island.hideMenuBarIcon", e.hideMenuBarIcon, .toggle(DefaultsKey.notchHidesMenuBarIcon),
+                    section: c.t.more, help: e.hideMenuBarIconHint, changed: syncIsland)
         ]
     }
 
-    static func islandChanges(_ c: CatalogContext) -> Control {
-        let labels = FeatureStrings.keepAwakeHUD(c.language)
-        let keys = [DefaultsKey.notchVolume, DefaultsKey.notchBrightness, DefaultsKey.notchKeyboardLight,
-                    DefaultsKey.notchMicrophone, DefaultsKey.notchInputSource, DefaultsKey.notchLevelBelow,
-                    DefaultsKey.brightnessOSDEnabled]
-        return islandChoice(keys, [
-            (Choice("on", labels.on), [true, true, true, true, true, false, true]),
-            (Choice("off", labels.off), Array(repeating: false, count: keys.count))
-        ])
+    /// The page the island opens on: the last one, or a chosen one.
+    private static func islandReopening(_ c: CatalogContext) -> Control {
+        let e = FeatureStrings.notchEditor(c.language)
+        let t = FeatureStrings.notch(c.language)
+        let d = UserDefaults.standard
+        let saved = { () -> String in
+            guard d.bool(forKey: DefaultsKey.notchReturnHome) else { return "" }
+            let id = d.string(forKey: DefaultsKey.notchHomeModule) ?? ""
+            return NotchModule(rawValue: id) != nil || NotchReopeningDestination(rawValue: id) != nil
+                ? id : NotchModule.controls.rawValue
+        }
+        return .choice(options: {
+            var modules = NotchSupport.modules()
+            // A chosen section that is hidden now still says its name.
+            if let chosen = NotchModule(rawValue: saved()), !modules.contains(chosen) { modules.append(chosen) }
+            return [Choice("", e.lastPage), Choice(NotchReopeningDestination.appPanel.rawValue, t.panel),
+                    Choice(NotchReopeningDestination.explore.rawValue, t.sectionsTitle)]
+                + modules.map { Choice($0.rawValue, $0.title(c.language)) }
+        }, get: saved, set: { id in
+            d.set(!id.isEmpty, forKey: DefaultsKey.notchReturnHome)
+            if !id.isEmpty { d.set(id, forKey: DefaultsKey.notchHomeModule) }
+        })
     }
 
     static func islandFeedback(_ c: CatalogContext) -> [Setting] {
         let t = FeatureStrings.notch(c.language)
         let brightness = FeatureStrings.brightness(c.language)
         let lock = FeatureStrings.notchLockScreen(c.language)
+        let activity = FeatureStrings.notchEditor(c.language).activity
         return [
             islandToggle(DefaultsKey.notchVolume, t.volume),
             islandToggle(DefaultsKey.notchBrightness, t.brightness),
@@ -84,12 +99,15 @@ extension Catalog {
                     }),
             Setting("island.access", t.menuBarAccessHint, .permission(.accessibility),
                     visible: !Permissions.shared.accessibility),
-            Setting("island.battery", t.battery, .toggle(DefaultsKey.notchBattery),
+            Setting("island.battery", t.battery, .toggle(DefaultsKey.notchBattery), section: activity,
                     visible: PowerSampler.hasInternalBattery, changed: syncIsland),
-            Setting("island.accessories", c.title(.notchAccessories), .feature(.notchAccessories)),
-            islandToggle(DefaultsKey.notchTrackChange, t.newTrack),
-            islandToggle(DefaultsKey.notchLockScreen, lock.show),
-            islandToggle(DefaultsKey.notchLockSounds, lock.sounds)
+            Setting("island.accessories", c.title(.notchAccessories), .feature(.notchAccessories), section: activity),
+            Setting("island.trackChange", t.newTrack, .toggle(DefaultsKey.notchTrackChange),
+                    section: activity, changed: syncIsland),
+            Setting("island.lockScreen", lock.show, .toggle(DefaultsKey.notchLockScreen),
+                    section: activity, changed: syncIsland),
+            Setting("island.lockSounds", lock.sounds, .toggle(DefaultsKey.notchLockSounds),
+                    section: activity, changed: syncIsland)
         ]
     }
 }
