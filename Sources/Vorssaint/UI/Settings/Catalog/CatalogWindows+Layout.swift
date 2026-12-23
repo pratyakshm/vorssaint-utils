@@ -427,7 +427,8 @@ extension Catalog {
                             defaults.set(value == "close" || value == "both",
                                          forKey: DefaultsKey.quitProtectionCloseEnabled)
                         }),
-                        tier: .core, changed: sync),
+                        tier: .core, worksWhileOff: true,
+                        enabled: AppFeature.quitWindowProtection.isAvailable, changed: sync),
                 Setting("quitProtection.mode", qp.mode,
                         .choice(options: { modeChoices }, get: {
                             switch (quitOn(), closeOn()) {
