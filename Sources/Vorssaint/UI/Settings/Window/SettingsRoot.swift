@@ -38,9 +38,11 @@ struct SettingsRoot: View {
 
     private var header: some View {
         ZStack(alignment: .leading) {
-            if asks { question } else { pageTitle }
+            if asks { question.padding(.leading, 38) } else { pageTitle }
         }
-        .frame(width: DS.Settings.column, height: 40, alignment: .leading)
+        .frame(width: DS.Settings.column + 38, height: 40, alignment: .leading)
+        .padding(.trailing, 38)
+        .modifier(HeaderMotion(depth: model.stack.count, pointer: model.pointerNavigation))
         .padding(.top, 42)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
@@ -69,23 +71,22 @@ struct SettingsRoot: View {
     }
 
     private var pageTitle: some View {
-        HStack(spacing: 0) {
-            Text(title).font(DS.Settings.question).tracking(-0.5).foregroundStyle(DS.Settings.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .accessibilityAddTraits(.isHeader)
-        }
-        .overlay(alignment: .leading) {
-            Button(action: model.back) {
+        let back = SettingsNavigationStrings.localized(model.catalog.context.language).back
+        return Button(action: model.back) {
+            HStack(spacing: 6) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(DS.Settings.ink2)
-                    .frame(width: 32, height: 36)
-                    .contentShape(Rectangle())
+                    .frame(width: 32)
+                Text(title).font(DS.Settings.question).tracking(-0.5).foregroundStyle(DS.Settings.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .buttonStyle(.plain)
-            .offset(x: -38)
-            .accessibilityLabel(SettingsNavigationStrings.localized(model.catalog.context.language).back)
+            .frame(height: 40)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(BackTitleStyle())
+        .accessibilityLabel(Text("\(back), \(title)"))
+        .accessibilityAddTraits(.isHeader)
     }
 
     private var title: String {
@@ -114,8 +115,7 @@ struct SettingsRoot: View {
     // MARK: - List
 
     private var list: some View {
-        let identity = scrollIdentity
-        return ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
                     GeometryReader { geo in
@@ -124,7 +124,6 @@ struct SettingsRoot: View {
                             value: geo.frame(in: .named("settingsScroll")).minY)
                     }
                     .frame(height: 0)
-                    .background(ScrollRestore(offset: model.scrollOffsets[identity] ?? 0))
                     Group {
                         if model.isSearching {
                             results
@@ -142,7 +141,6 @@ struct SettingsRoot: View {
             }
             .coordinateSpace(name: "settingsScroll")
             .onPreferenceChange(SettingsScrollOffsetKey.self) { minY in
-                model.scrollOffsets[identity] = max(0, -minY)
                 let isScrolled = minY < -2
                 if isScrolled != scrolled { scrolled = isScrolled }
             }
@@ -171,7 +169,7 @@ struct SettingsRoot: View {
         let permissions = model.place == .home ? states.compactMap(\.permission) : []
         let counts = Dictionary(permissions.map { ($0, 1) }, uniquingKeysWith: +)
         let shared = AppPermission.allCases.filter { counts[$0, default: 0] > 1 }
-        return VStack(spacing: 0) {
+        return LazyVStack(spacing: 0) {
             ForEach(shared, id: \.self) { permission in
                 HStack(spacing: DS.Space.medium) {
                     Text(String(format: t.waitingFormat, permission.name(model.catalog.context.hub)))
@@ -253,7 +251,7 @@ struct SettingsRoot: View {
         let match = model.query.trimmingCharacters(in: .whitespaces)
         let recentlyOff = model.recentlyOff
         let foundItems = model.found
-        return VStack(spacing: 0) {
+        return LazyVStack(spacing: 0) {
             ForEach(Array(foundItems.enumerated()), id: \.element.id) { index, item in
                 let position = GroupPosition(isFirst: index == 0, isLast: index == foundItems.count - 1)
                 switch item {
@@ -387,24 +385,33 @@ private struct EditorHost: View, Equatable {
     }
 }
 
-/// Restore once when the scroll view is recreated. Offset updates never publish.
-private struct ScrollRestore: NSViewRepresentable {
-    let offset: CGFloat
+private struct BackTitleStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeNSView(context: Context) -> NSView {
-        let marker = NSView()
-        if offset > 0 {
-            DispatchQueue.main.async { [weak marker] in
-                guard let scroll = marker?.enclosingScrollView else { return }
-                let clip = scroll.contentView
-                var bounds = clip.bounds
-                bounds.origin.y = offset
-                clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
-                scroll.reflectScrolledClipView(clip)
-            }
-        }
-        return marker
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1, anchor: .leading)
+            .opacity(configuration.isPressed ? 0.72 : 1)
     }
+}
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+/// Move only the heading. The list and its scroll position change immediately.
+private struct HeaderMotion: ViewModifier {
+    let depth: Int
+    let pointer: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shift: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: shift)
+            .opacity(shift == 0 ? 1 : 0.8)
+            .onChange(of: depth) { previous, next in
+                guard pointer, !reduceMotion else { shift = 0; return }
+                shift = next > previous ? 6 : -6
+                DispatchQueue.main.async {
+                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.14)) { shift = 0 }
+                }
+            }
+    }
 }

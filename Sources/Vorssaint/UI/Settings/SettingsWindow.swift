@@ -5,6 +5,19 @@ import AppKit
 
 /// Handles side buttons before the hosted SwiftUI controls can consume them.
 class SettingsWindow: NSWindow {
+    /// Outermost scroll view, before any tables or editors inside the page.
+    var settingsScroller: NSScrollView? {
+        guard let contentView else { return nil }
+        var queue = [contentView]
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            if view.isHidden { continue }
+            if let scroll = view as? NSScrollView, scroll.frame.height > 60 { return scroll }
+            queue += view.subviews
+        }
+        return nil
+    }
+
     var router = SettingsRouter.shared
     var onClosed: (() -> Void)?
 

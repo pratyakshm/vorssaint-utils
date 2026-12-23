@@ -39,12 +39,40 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    var scrollOffsets: [String: CGFloat] = [:]
+    // Read AppKit once per push. Geometry preferences can reset to zero
+    // while SwiftUI dismantles the outgoing scroll view.
+    private var scrollOffsets: [Int: CGFloat] = [:]
 
-    @Published private(set) var stack: [Place] = [.home]
+    private func rememberScroll() {
+        scrollOffsets[stack.count] = window?.settingsScroller?.contentView.bounds.minY
+    }
+
+    private func restoreScroll() {
+        let depth = stack.count
+        guard let offset = scrollOffsets.removeValue(forKey: depth), offset > 0 else { return }
+        let destination = place
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.place == destination, !self.isSearching, let window = self.window else { return }
+            window.contentView?.layoutSubtreeIfNeeded()
+            guard let scroll = window.settingsScroller else { return }
+            let clip = scroll.contentView
+            var bounds = clip.bounds
+            bounds.origin.y = offset
+            clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+        }
+    }
+
+    private(set) var pointerNavigation = false
+    @Published private(set) var stack: [Place] = [.home] {
+        didSet { pointerNavigation = NSApp.currentEvent?.type == .leftMouseUp }
+    }
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
+            let wasSearching = !oldValue.trimmingCharacters(in: .whitespaces).isEmpty
+            if !wasSearching && isSearching { rememberScroll() }
+            if wasSearching && !isSearching { restoreScroll() }
             selection = nil
             found = search(query)
         }
@@ -284,8 +312,8 @@ final class SettingsModel: ObservableObject {
 
     /// Which of the two permissions a tool cannot work without is missing for
     /// a feature that is on right now.
-    func need(of tool: Tool) -> ToolNeed? {
-        guard tool.isOn else { return nil }
+    func need(of tool: Tool, isOn: Bool? = nil) -> ToolNeed? {
+        guard isOn ?? tool.isOn else { return nil }
         for permission in [AppPermission.accessibility, .screenRecording] where permission.access == .missing {
             guard tool.features.contains(where: { $0.permissions.contains(permission) }),
                   users(of: permission).contains(where: tool.features.contains) else { continue }
@@ -355,7 +383,7 @@ final class SettingsModel: ObservableObject {
         query = ""
         selection = nil
         guard self.place != place else { return }
-        scrollOffsets["\(place)"] = nil
+        rememberScroll()
         stack.append(place)
         if case .page(let tool, let setting) = place {
             if setting == nil, let owner = catalog.tool(tool) { refreshNotices(for: owner) }
@@ -370,6 +398,7 @@ final class SettingsModel: ObservableObject {
             highlight = nil
             stack.removeLast()
             selection = nil
+            restoreScroll()
         }
         focusRequest += 1
     }
@@ -490,24 +519,29 @@ final class SettingsModel: ObservableObject {
         let offered = tools.filter(\.isOffered)
         let named = offered.filter { names($0.title) }
             .sorted { $0.title.count < $1.title.count }
-        let settings = catalog.settings.filter { $0.tool.isOffered && $0.tool.shows($0) }
+        let offeredIDs = Set(offered.map(\.id))
+        let settings = catalog.settings
         for (index, tool) in named.enumerated() {
             add(.tool(tool.id))
+            if result.count == 40 { return result }
             guard index == 0 else { continue }
             for setting in core(of: tool).filter({ $0.control.isLiveInResults }).prefix(3) {
                 add(.setting(tool: tool.id, id: setting.id))
             }
         }
-        for found in settings where names(found.setting.title) {
+        for found in settings where offeredIDs.contains(found.tool.id) && names(found.setting.title) && found.tool.shows(found) {
             add(.setting(tool: found.tool.id, id: found.setting.id))
+            if result.count == 40 { return result }
         }
         for tool in offered where SettingsSearchSupport.matches(query: query, title: tool.line, keywords:
             tool.keywords + tool.features.map { catalog.context.title($0) }) {
             add(.tool(tool.id))
+            if result.count == 40 { return result }
         }
-        for found in settings where SettingsSearchSupport.matches(query: query, title: "", keywords:
-            found.setting.keywords + found.setting.optionTitles) {
+        for found in settings where offeredIDs.contains(found.tool.id) && SettingsSearchSupport.matches(query: query, title: "", keywords:
+            found.setting.keywords + found.setting.optionTitles) && found.tool.shows(found) {
             add(.setting(tool: found.tool.id, id: found.setting.id))
+            if result.count == 40 { return result }
         }
         return Array(result.prefix(40))
     }

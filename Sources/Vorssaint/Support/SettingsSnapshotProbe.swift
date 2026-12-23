@@ -199,7 +199,7 @@ enum SettingsSnapshotProbe {
     }
 
     /// The list's own scroll view: the largest one.
-    private static func scroller(in window: NSWindow) -> NSScrollView? {
+    static func scroller(in window: NSWindow) -> NSScrollView? {
         guard let content = window.contentView else { return nil }
         return scrollViews(in: content)
             .filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 60 }

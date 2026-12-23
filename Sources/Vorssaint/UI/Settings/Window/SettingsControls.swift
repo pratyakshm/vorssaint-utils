@@ -58,7 +58,8 @@ private struct SwitchArt: View {
         .frame(width: 38, height: 24)
         .contentShape(Rectangle())
         .opacity(isEnabled ? 1 : 0.42)
-        .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.12), value: isOn)
+        .animation(!reduceMotion && NSApp.currentEvent?.type == .leftMouseUp
+                   ? .timingCurve(0.22, 1, 0.36, 1, duration: 0.12) : nil, value: isOn)
     }
 }
 

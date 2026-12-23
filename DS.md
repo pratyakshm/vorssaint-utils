@@ -15,6 +15,10 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 21:45 — Settings title and motion
+
+- SettingsRoot.swift joins title and chevron in one Back button. Pointer navigation moves only the heading. SettingsControls.swift keeps keyboard switching instant. ToolRow.swift reuses active state.
+
 ### 2026-12-23 21:36 — Settings navigation
 
 - SettingsRoot.swift and ToolRow.swift use grouped detail pages for tool settings. Removed folding layout and list dimming. Kept DS icons and switches.

@@ -87,7 +87,9 @@ enum SettingsTimingProbe {
                 SettingsWindowVisibility.shared.set(true)
             })
 
-            let pages = destinations()
+            let pages = CommandLine.arguments.contains("--navigation-only")
+                ? destinations().filter { [.switcher, .clipboard, .windowLayout, .mouse, .dock].contains($0.page) }
+                : destinations()
             for visit in ["first", "again"] {
                 for page in pages {
                     log("\(name(of: page)), \(visit)", measure(pageSeconds) {
@@ -102,6 +104,11 @@ enum SettingsTimingProbe {
             if let model = SettingsModel.current {
                 model.goHome()
                 SettingsSnapshotProbe.advance(restSeconds)
+                if CommandLine.arguments.contains("--navigation-only") {
+                    checkNavigation(window, model: model, failures: &failures)
+                    model.goHome()
+                    SettingsSnapshotProbe.advance(restSeconds)
+                }
                 for id in ["switcher", "windowLayout", "clipboard", "mouseButtons"] {
                     guard let tool = model.catalog.tool(id), tool.isOffered else { continue }
                     log("open row \(id)", measure(pageSeconds) { model.activate(tool) })
@@ -156,6 +163,54 @@ enum SettingsTimingProbe {
 
     /// Every screen the app can ask for by itself: plain pages once, and pages
     /// that show one tool at a time once a tool.
+    /// Deliver clicks only to this process's clear probe window.
+    private static func checkNavigation(_ window: NSWindow, model: SettingsModel, failures: inout [String]) {
+        func click(_ x: CGFloat, expecting place: SettingsModel.Place) {
+            let location = NSPoint(x: (window.frame.width - DS.Settings.column) / 2 + x,
+                                   y: window.frame.height - 62)
+            // Flush launch and focus events before posting the first click.
+            while let event = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+            while let event = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+            SettingsSnapshotProbe.advance(0.35)
+            print("title click", x, model.place, "pointer", model.pointerNavigation)
+            if model.place != place { failures.append("click at \(x) expected \(place), got \(model.place)") }
+        }
+        model.push(.all)
+        SettingsSnapshotProbe.advance(0.35)
+        guard let list = SettingsSnapshotProbe.scroller(in: window) else {
+            failures.append("missing All tools scroll view")
+            return
+        }
+        list.contentView.scroll(to: NSPoint(x: 0, y: 240))
+        list.reflectScrolledClipView(list.contentView)
+        SettingsSnapshotProbe.advance(0.25)
+        let offset = list.contentView.bounds.minY
+        let detail = SettingsModel.Place.page(tool: "windowLayout", setting: nil)
+        model.push(detail)
+        SettingsSnapshotProbe.advance(0.35)
+        model.push(.page(tool: "windowLayout", setting: "windowLayout.layoutShortcuts"))
+        SettingsSnapshotProbe.advance(0.35)
+        click(20, expecting: detail)
+        click(20, expecting: .all)
+        let restored = SettingsSnapshotProbe.scroller(in: window)?.contentView.bounds.minY ?? -1
+        print("scroll", offset, restored)
+        if offset < 1 || abs(restored - offset) > 1 { failures.append("scroll \(offset) restored to \(restored)") }
+        click(-3, expecting: .home)
+        model.push(.app)
+        SettingsSnapshotProbe.advance(0.35)
+        click(-22, expecting: .home)
+    }
+
     private static func destinations() -> [FeatureSettingsDestination] {
         let perTool: Set<SettingsPage> = [.general, .energy, .screenshot]
         let plain: [SettingsPage] = [.general, .features, .shortcuts, .advanced, .about, .releaseNotes, .support]

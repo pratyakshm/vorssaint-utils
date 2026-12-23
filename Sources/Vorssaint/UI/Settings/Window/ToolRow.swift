@@ -102,18 +102,18 @@ struct ToolState: Equatable {
         unavailableText = nil
         isOn = tool.main.map(\.isOn)
         counts = tool.isOn
-        let need = model.need(of: tool)
+        let need = model.need(of: tool, isOn: counts)
         permission = need?.permission
         needText = need?.text
         needButton = need?.button
         if need != nil {
             readout = nil
-        } else if let off = recentlyOff[tool.id], !tool.isOn, Calendar.current.isDateInToday(off) {
+        } else if let off = recentlyOff[tool.id], !counts, Calendar.current.isDateInToday(off) {
             readout = t.offSinceToday
         } else if tool.main == nil, tool.features.count > 1 {
             readout = tool.readout() ?? String(format: t.onCountFormat, tool.featuresOn)
         } else {
-            readout = tool.isOn || tool.features.isEmpty ? tool.readout() : nil
+            readout = counts || tool.features.isEmpty ? tool.readout() : nil
         }
         if case .window = tool.opens { opensWindow = tool.main?.isAvailable ?? true } else { opensWindow = false }
     }
