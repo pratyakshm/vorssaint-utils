@@ -5,6 +5,10 @@
 import AppKit
 import SwiftUI
 
+@_silgen_name("sandbox_init")
+private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
+                          _ error: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32
+
 /// Renders the real Settings window offscreen to PNGs, so its pages can be
 /// inspected beside a running copy of the app. Usage:
 /// `--settings-snapshot <dir>`, with any of
@@ -19,7 +23,9 @@ import SwiftUI
 ///
 /// Prints one line per page with its content height and how many windowfuls
 /// that is. Reads this Mac's preferences and never writes them: every
-/// `UserDefaults` write is dropped for the life of the process.
+/// `UserDefaults` write is dropped for the life of the process, and a sandbox
+/// refuses every other write to the home folder outside the output directory.
+/// Pages still load what they show, such as Homebrew packages.
 enum SettingsSnapshotProbe {
     private struct Target {
         var name: String
@@ -70,6 +76,7 @@ enum SettingsSnapshotProbe {
         } catch {
             fail("cannot create \(directory.path): \(error)")
         }
+        refuseFileWrites(except: directory)
         dropPreferenceWrites()
         Defaults.register()
         NotchControlItem.keyboardLightIsSupported = { BrightnessService.keyboardLightIsSupported }
@@ -83,7 +90,24 @@ enum SettingsSnapshotProbe {
         exit(1)
     }
 
-    // MARK: Preferences
+    // MARK: Owner's data
+
+    /// Services tidy their stores as they load. The clipboard history deletes
+    /// images its file does not list, and the installed app may be about to
+    /// list one.
+    private static func refuseFileWrites(except directory: URL) {
+        func quoted(_ url: URL) -> String { "\"\(url.resolvingSymlinksInPath().path)\"" }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let profile = "(version 1)(allow default)(deny file-write* (subpath \(quoted(home))))"
+            + "(allow file-write* (subpath \(quoted(directory))))"
+        guard enterSandbox(profile, 0, nil) == 0 else { fail("cannot guard the home folder against writes") }
+        // The guard is worth nothing if a write still lands.
+        let trial = home.appendingPathComponent(".settings-snapshot-probe")
+        guard !FileManager.default.createFile(atPath: trial.path, contents: nil) else {
+            try? FileManager.default.removeItem(at: trial)
+            fail("home folder writes are not refused")
+        }
+    }
 
     /// Pages tidy their stored values as they appear, and this process shares
     /// its preferences with the installed Developer app.
