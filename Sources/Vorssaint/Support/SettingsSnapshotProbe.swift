@@ -26,6 +26,9 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// `UserDefaults` write is dropped for the life of the process, and a sandbox
 /// refuses every other write to the home folder outside the output directory.
 /// Pages still load what they show, such as Homebrew packages.
+///
+/// `--settings-timing <dir>` times the same window instead of drawing it; see
+/// `SettingsTimingProbe`.
 enum SettingsSnapshotProbe {
     private struct Target {
         var name: String
@@ -50,12 +53,13 @@ enum SettingsSnapshotProbe {
     private static let settleSeconds: TimeInterval = 3
 
     static func runIfRequestedAndExit(arguments: [String] = CommandLine.arguments) {
-        guard let flag = arguments.firstIndex(of: "--settings-snapshot") else { return }
+        let modes = ["--settings-snapshot", "--settings-timing"]
+        guard let flag = arguments.firstIndex(where: { modes.contains($0) }) else { return }
         func value(_ option: String) -> String? {
             arguments.firstIndex(of: option).map { arguments.dropFirst($0 + 1).first ?? "" }
         }
         guard let output = arguments.dropFirst(flag + 1).first, !output.hasPrefix("--") else {
-            fail("--settings-snapshot needs an output directory")
+            fail("\(arguments[flag]) needs an output directory")
         }
         let look = value("--appearance") ?? "dark"
         guard ["light", "dark"].contains(look) else { fail("--appearance needs light or dark") }
@@ -81,6 +85,9 @@ enum SettingsSnapshotProbe {
         Defaults.register()
         NotchControlItem.keyboardLightIsSupported = { BrightnessService.keyboardLightIsSupported }
         overrideFeatures(features)
+        if arguments[flag] == "--settings-timing" {
+            SettingsTimingProbe.run(size: size, look: look, directory: directory)
+        }
         run(page: value("--page"), size: size, look: look, fullHeight: arguments.contains("--full-height"),
             directory: directory)
     }
@@ -182,7 +189,7 @@ enum SettingsSnapshotProbe {
 
     // MARK: Rendering
 
-    private static func advance(_ seconds: TimeInterval) {
+    static func advance(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
@@ -230,11 +237,14 @@ enum SettingsSnapshotProbe {
         return nil
     }
 
-    private static func run(page: String?, size: CGSize, look: String, fullHeight: Bool, directory: URL) -> Never {
+    static func prepareApplication(look: String) {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: look == "light" ? .aqua : .darkAqua)
-        // As `AppDelegate.openSettingsWindow` builds it.
+    }
+
+    /// As `AppDelegate.openSettingsWindow` builds it.
+    static func makeWindow(size: CGSize) -> NSWindow {
         let host = NSHostingController(rootView: SettingsView().environment(\.controlActiveState, .key))
         host.sizingOptions = []
         let window = Window(contentViewController: host)
@@ -244,6 +254,12 @@ enum SettingsSnapshotProbe {
         window.isRestorable = false
         window.ignoresMouseEvents = true
         window.setContentSize(size)
+        return window
+    }
+
+    private static func run(page: String?, size: CGSize, look: String, fullHeight: Bool, directory: URL) -> Never {
+        prepareApplication(look: look)
+        let window = makeWindow(size: size)
         window.setFrameOrigin(origin)
         window.orderFrontRegardless()
         SettingsWindowVisibility.shared.set(true)
@@ -266,7 +282,8 @@ enum SettingsSnapshotProbe {
             }
             let total = max(content, visible + height - size.height + hidden)
             let file = directory.appendingPathComponent("\(name)\(suffix).png")
-            let frame = window.contentView?.superview ?? host.view
+            guard let root = window.contentView else { return }
+            let frame = root.superview ?? root
             var crop = frame.bounds
             if sidebar, let list = scroller(in: window, sidebar: true) { crop.size.width = list.frame.width }
             if let failure = capture(frame, cropping: crop, to: file) { failures.append("\(name): \(failure)") }

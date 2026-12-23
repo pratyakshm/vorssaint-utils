@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+#if VORSSAINT_DEVELOPMENT
+import AppKit
+
+/// The timing mode of `SettingsSnapshotProbe`: `--settings-timing <dir>`, with
+/// `--size`, `--appearance` and `--features` as there. One process is one run;
+/// compare runs of the same build type (`--dev --optimized`).
+///
+/// Pages are asked for by `FeatureSettingsDestination`, as every opener in the
+/// app does, so the same command times any Settings window. It is on screen (an
+/// offscreen window has no display to pace its animations) but fully clear and
+/// ignores the pointer. What the window server spends is not in here.
+///
+/// Writes `settings-timing.tsv`, one line per action, milliseconds since the
+/// request:
+/// - frame: end of the first main run loop pass that did work, Core
+///   Animation's commit included: the first frame leaves the app
+/// - settled: end of the last pass over 4 ms
+/// - longest: longest single pass; no event is taken while it lasts
+enum SettingsTimingProbe {
+    private struct Timing {
+        var frame = 0.0
+        var settled = 0.0
+        var longest = 0.0
+    }
+
+    private static let openSeconds: TimeInterval = 2
+    private static let pageSeconds: TimeInterval = 0.7
+    private static let keySeconds: TimeInterval = 0.6
+    private static let restSeconds: TimeInterval = 0.2
+    /// Matches many tools, the slow case for a first key.
+    private static let query = "sc"
+
+    static func run(size: CGSize, look: String, directory: URL) -> Never {
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
+                                                             reason: "Settings timing")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        var lines = ["action\tframe\tsettled\tlongest"]
+        var failures: [String] = []
+        func log(_ name: String, _ timing: Timing) {
+            lines.append(([name] + [timing.frame, timing.settled, timing.longest].map(number)).joined(separator: "\t"))
+        }
+        func logMemory(_ name: String) { lines.append("memory \(name), MB\t\(number(footprint()))") }
+
+        let frame = NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        func open() -> NSWindow {
+            let window = SettingsSnapshotProbe.makeWindow(size: size)
+            window.alphaValue = 0
+            window.setFrameOrigin(CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+            window.orderFrontRegardless()
+            SettingsWindowVisibility.shared.set(true)
+            return window
+        }
+
+        SettingsSnapshotProbe.prepareApplication(look: look)
+        logMemory("before opening")
+        var window: NSWindow!
+        log("open, cold", measure(openSeconds) { window = open() })
+        logMemory("after opening")
+
+        // The app keeps the window it closed and brings the same one back.
+        window.orderOut(nil)
+        SettingsWindowVisibility.shared.set(false)
+        SettingsSnapshotProbe.advance(1)
+        log("open, warm", measure(openSeconds) {
+            window.orderFrontRegardless()
+            SettingsWindowVisibility.shared.set(true)
+        })
+
+        let pages = destinations()
+        for visit in ["first", "again"] {
+            for page in pages {
+                log("\(name(of: page)), \(visit)", measure(pageSeconds) {
+                    SettingsRouter.shared.request(page)
+                })
+                SettingsSnapshotProbe.advance(restSeconds)
+            }
+        }
+        logMemory("after all pages")
+
+        SettingsRouter.shared.request(FeatureSettingsDestination(.general))
+        SettingsSnapshotProbe.advance(1)
+        for visit in ["first", "again"] {
+            guard let field = searchField(in: window), window.makeFirstResponder(field),
+                  let editor = field.currentEditor() as? NSTextView else {
+                failures.append("no search field takes typing")
+                break
+            }
+            for (index, key) in query.enumerated() {
+                log("search key \(index + 1), \(visit)", measure(keySeconds) {
+                    editor.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0))
+                })
+            }
+            if editor.string != query { failures.append("search field holds \"\(editor.string)\"") }
+            editor.insertText("", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            SettingsSnapshotProbe.advance(1)
+        }
+
+        // A second window in a warm process: what it costs to build, without
+        // what the process loads once.
+        window.contentViewController = nil
+        window.orderOut(nil)
+        SettingsRouter.shared.request(FeatureSettingsDestination(.general))
+        SettingsSnapshotProbe.advance(1)
+        log("open, rebuilt", measure(openSeconds) { window = open() })
+
+        let report = lines.joined(separator: "\n") + "\n"
+        print(report)
+        do {
+            try report.write(to: directory.appendingPathComponent("settings-timing.tsv"), atomically: false, encoding: .utf8)
+        } catch {
+            failures.append("could not write the report: \(error)")
+        }
+        failures.forEach { print("SETTINGS TIMING FAILED: \($0)") }
+        exit(failures.isEmpty ? 0 : 1)
+    }
+
+    // MARK: Pages
+
+    /// Every screen the app can ask for by itself: plain pages once, and pages
+    /// that show one tool at a time once a tool.
+    private static func destinations() -> [FeatureSettingsDestination] {
+        let perTool: Set<SettingsPage> = [.general, .energy, .screenshot]
+        let plain: [SettingsPage] = [.general, .features, .shortcuts, .advanced, .about, .releaseNotes, .support]
+        let tools = AppFeature.allCases.filter(\.isAvailable).map(\.settingsDestination)
+            .map { perTool.contains($0.page) ? $0 : FeatureSettingsDestination($0.page) }
+        var seen = Set<FeatureSettingsDestination>()
+        let pages = (plain.map { FeatureSettingsDestination($0) } + tools).filter { seen.insert($0).inserted }
+        // Going to the page already shown costs nothing; end where search starts.
+        return Array(pages.dropFirst()) + pages.prefix(1)
+    }
+
+    private static func name(of destination: FeatureSettingsDestination) -> String {
+        "page \(destination.page)" + (destination.sectionAnchor.map { " \($0.rawValue)" } ?? "")
+    }
+
+    private static func searchField(in window: NSWindow) -> NSTextField? {
+        var queue = [window.contentView?.superview ?? window.contentView].compactMap { $0 }
+        var plain: NSTextField?
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            if view.isHidden { continue }
+            if let field = view as? NSSearchField { return field }
+            if plain == nil, let field = view as? NSTextField, field.isEditable { plain = field }
+            queue += view.subviews
+        }
+        return plain
+    }
+
+    // MARK: Measuring
+
+    private static func number(_ value: Double) -> String {
+        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    /// What Activity Monitor calls Memory.
+    private static func footprint() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
+    /// Runs `action`, then the main run loop for `seconds`, and notes every
+    /// pass from waking to going back to sleep. The action counts toward the
+    /// first pass, as an event handler would. The observers bracket everything
+    /// else in a pass, Core Animation's commit included.
+    private static func measure(_ seconds: TimeInterval, _ action: () -> Void) -> Timing {
+        func now() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6 }
+        let start = now()
+        var began: Double? = start
+        var passes: [(began: Double, ended: Double)] = []
+        func slept() {
+            guard let from = began else { return }
+            passes.append((from, now()))
+            began = nil
+        }
+        let wake: CFRunLoopActivity = [.entry, .afterWaiting]
+        let sleep: CFRunLoopActivity = [.beforeWaiting, .exit]
+        let observers = [(wake, CFIndex.min), (sleep, CFIndex.max)].compactMap { activity, order in
+            CFRunLoopObserverCreateWithHandler(nil, activity.rawValue, true, order) { _, activity in
+                if !wake.contains(activity) { slept() } else if began == nil { began = now() }
+            }
+        }
+        observers.forEach { CFRunLoopAddObserver(CFRunLoopGetMain(), $0, .commonModes) }
+        action()
+        SettingsSnapshotProbe.advance(seconds)
+        slept()
+        observers.forEach { CFRunLoopRemoveObserver(CFRunLoopGetMain(), $0, .commonModes) }
+
+        var timing = Timing()
+        timing.longest = passes.map { $0.ended - $0.began }.max() ?? 0
+        timing.frame = passes.first { $0.ended - $0.began >= 1 }.map { $0.ended - start } ?? 0
+        timing.settled = passes.last { $0.ended - $0.began >= 4 }.map { $0.ended - start } ?? timing.frame
+        return timing
+    }
+}
+#endif
