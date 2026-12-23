@@ -161,6 +161,96 @@ struct TextSnippetsSettings: View {
     }
 }
 
+/// The snippet library editor pulled out of `TextSnippetsSettings` so the new
+/// Settings window can host it on a pushed page without duplicating the editor
+/// sheet or date-variable builder.
+struct TextSnippetsLibraryEditor: View {
+    @ObservedObject private var l10n = L10n.shared
+    @State private var snippets: [TextSnippet] = TextSnippetSupport.decode(
+        UserDefaults.standard.data(forKey: DefaultsKey.textSnippets))
+    @State private var editing: TextSnippet?
+    @State private var creating = false
+
+    private var text: SnippetFeatureStrings {
+        FeatureStrings.snippets(l10n.language)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.small) {
+            if snippets.isEmpty {
+                Text(text.emptyList)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, DS.Space.xxSmall)
+            } else {
+                ForEach(TextSnippetSupport.sortedForDisplay(snippets)) { snippet in
+                    SnippetRow(snippet: snippet,
+                               modeLabel: snippet.expansion == .immediate
+                                   ? text.expansionImmediate
+                                   : text.expansionDelimiter,
+                               toggle: { setEnabled($0, id: snippet.id) },
+                               edit: { editing = snippet })
+                    Divider()
+                }
+            }
+            Button {
+                creating = true
+            } label: {
+                Label(text.addButton, systemImage: "plus")
+            }
+            .padding(.top, DS.Space.xxSmall)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            snippets = TextSnippetSupport.decode(
+                UserDefaults.standard.data(forKey: DefaultsKey.textSnippets))
+        }
+        .sheet(isPresented: $creating) {
+            SnippetEditor(text: text,
+                          snippet: TextSnippet(),
+                          isNew: true,
+                          others: snippets,
+                          save: { upsert($0) },
+                          delete: nil)
+        }
+        .sheet(item: $editing) { snippet in
+            SnippetEditor(text: text,
+                          snippet: snippet,
+                          isNew: false,
+                          others: snippets.filter { $0.id != snippet.id },
+                          save: { upsert($0) },
+                          delete: { remove(id: snippet.id) })
+        }
+    }
+
+    private func upsert(_ snippet: TextSnippet) {
+        if let index = snippets.firstIndex(where: { $0.id == snippet.id }) {
+            snippets[index] = snippet
+        } else {
+            snippets.append(snippet)
+        }
+        persist()
+    }
+
+    private func remove(id: UUID) {
+        snippets.removeAll { $0.id == id }
+        persist()
+    }
+
+    private func setEnabled(_ on: Bool, id: UUID) {
+        guard let index = snippets.firstIndex(where: { $0.id == id }) else { return }
+        snippets[index].enabled = on
+        persist()
+    }
+
+    private func persist() {
+        UserDefaults.standard.set(TextSnippetSupport.encode(snippets),
+                                  forKey: DefaultsKey.textSnippets)
+        TextSnippetService.shared.syncWithPreferences()
+        SnippetLibraryService.shared.syncWithPreferences()
+    }
+}
+
 private struct SnippetRow: View {
     let snippet: TextSnippet
     let modeLabel: String

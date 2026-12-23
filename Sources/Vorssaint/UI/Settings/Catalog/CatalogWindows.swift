@@ -7,7 +7,8 @@ import SwiftUI
 /// on close, Quit protection, Quit apps.
 extension Catalog {
     static func windows(_ c: CatalogContext) -> [Tool] {
-        [switcher(c)]
+        [switcher(c), dockPreview(c), dockClick(c), windowLayout(c),
+         windowMaximizer(c), autoQuit(c), quitProtection(c), quitApps(c)]
     }
 
     // MARK: - App switcher
