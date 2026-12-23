@@ -254,10 +254,6 @@ struct MouseSpacesButtonHost: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            mappings = MouseButtonShortcutSupport.decode(
-                UserDefaults.standard.dictionary(forKey: DefaultsKey.mouseButtonShortcuts) as? [String: String])
-        }
         .onDisappear { stopCapture() }
     }
 

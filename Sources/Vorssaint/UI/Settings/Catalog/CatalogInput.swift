@@ -336,9 +336,9 @@ extension Catalog {
                         changed: { WindowLayoutService.shared.syncWithPreferences() }),
                 Setting("pointer.nextDisplayShortcut", s.shelfHotkeyLabel,
                         .shortcut(.pointerNextDisplay), tier: .core,
-                        visible: pointerDisplayOn(),
                         warning: pointerDisplayOn() && PointerDisplayService.shared.shortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
+                        visible: pointerDisplayOn(),
                         changed: { PointerDisplayService.shared.syncWithPreferences() }),
 
                 Setting("pointer.focusDelay", s.focusFollowsMouseDelay,
@@ -502,10 +502,10 @@ extension Catalog {
                         changed: { SnippetLibraryService.shared.syncWithPreferences() }),
                 Setting("textSnippets.libraryShortcut", s.shelfHotkeyLabel,
                         .shortcut(.snippetLibrary), tier: .core,
-                        visible: libraryOn(),
                         warning: AppFeature.textSnippets.isOn && libraryOn()
                             && SnippetLibraryService.shared.shortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
+                        visible: libraryOn(),
                         changed: { SnippetLibraryService.shared.syncWithPreferences() }),
                 Setting("textSnippets.secureInput", s.secureInputTitle,
                         .custom { TextSnippetsSecureInputNotice() }, tier: .core,

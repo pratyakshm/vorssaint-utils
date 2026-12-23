@@ -603,11 +603,11 @@ extension Catalog {
                         .toggle(DefaultsKey.quitAppsShortcutEnabled), tier: .core, changed: sync),
                 Setting("quitApps.quitAllShortcut", s.shelfHotkeyLabel,
                         .shortcut(.quitAll), tier: .core,
-                        visible: defaults.bool(forKey: DefaultsKey.quitAppsShortcutEnabled),
                         warning: AppFeature.quitApps.isOn
                             && defaults.bool(forKey: DefaultsKey.quitAppsShortcutEnabled)
                             && QuickTogglesService.shared.shortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
+                        visible: defaults.bool(forKey: DefaultsKey.quitAppsShortcutEnabled),
                         changed: sync),
 
                 Setting("quitApps.quitOthersShortcutEnabled", qt.quitOthersTitle,
@@ -615,11 +615,11 @@ extension Catalog {
                         section: s.shortcutsPageTitle, changed: sync),
                 Setting("quitApps.quitOthersShortcut", s.shelfHotkeyLabel,
                         .shortcut(.quitAllExceptFront), section: s.shortcutsPageTitle,
-                        visible: defaults.bool(forKey: DefaultsKey.quitAppsExceptFrontShortcutEnabled),
                         warning: AppFeature.quitApps.isOn
                             && defaults.bool(forKey: DefaultsKey.quitAppsExceptFrontShortcutEnabled)
                             && QuickTogglesService.shared.othersShortcutRegistrationFailed
                             ? s.shortcutUnavailable : nil,
+                        visible: defaults.bool(forKey: DefaultsKey.quitAppsExceptFrontShortcutEnabled),
                         changed: sync),
             ])
     }
