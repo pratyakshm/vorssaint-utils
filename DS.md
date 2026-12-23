@@ -656,6 +656,12 @@ Done — CatalogIcons, ToolRow, SettingRow and FeatureHubSettings share
 SettingsGlyph. Category and permission colors drive two-tone symbols and
 small vector drawings. No stored bitmaps or shadow filters.
 
+### 2026-12-23 23:55 IST — Panel switches after the Settings rewrite
+
+No token changes. MenuPanelView and MixerSection: rows open the Accessibility
+pane again when switched on, and Clipboard and the output switcher stay in
+the panel after their own switch turns them off.
+
 ## Remaining
 
 ### Settings detail pages

@@ -1206,7 +1206,10 @@ struct UtilitiesSection: View {
     }
 
     private func items(editing: Bool) -> [UtilityPanelItem] {
-        orderedItems.filter { $0.feature.isAvailable && (editing || isVisible($0)) }
+        // Its own panel switches the history off, so the row stays to bring it back.
+        orderedItems.filter {
+            ($0.feature.isAvailable || ($0 == .clipboard && clipboardEnabled)) && (editing || isVisible($0))
+        }
     }
 
     private func isVisible(_ item: UtilityPanelItem) -> Bool {
@@ -1267,14 +1270,14 @@ struct UtilitiesSection: View {
                                 })
         case .clipboard:
             UtilityActionButton(title: FeatureStrings.clipboard(l10n.language).title,
-                                caption: clipboardEnabled
+                                caption: AppFeature.clipboardHistory.isOn
                                     ? FeatureStrings.clipboard(l10n.language).caption
                                     : FeatureStrings.clipboard(l10n.language).disabled,
                                 systemImage: "doc.on.clipboard",
                                 isEditing: editing,
                                 showsDragHandle: true,
                                 visibility: $showClipboard,
-                                captionStaysVisible: !clipboardEnabled,
+                                captionStaysVisible: !AppFeature.clipboardHistory.isOn,
                                 shortcutHint: shortcutHint(.clipboard),
                                 action: {
                                     showClipboardPanel = true
@@ -1776,6 +1779,12 @@ struct QuickControlsSection: View {
         }
     }
 
+    /// `turn(on:)` already asked macOS; the panel also opens the pane, since
+    /// macOS shows its own prompt only once.
+    private func openAccessibilityPaneIfNeeded() {
+        if !permissions.accessibility { Permissions.shared.openAccessibilitySettings() }
+    }
+
     private func featureBinding(_ feature: AppFeature, enabled: (() -> Void)? = nil) -> Binding<Bool> {
         Binding(get: { feature.isOn }, set: { on in
             feature.turn(on: on)
@@ -1875,11 +1884,19 @@ struct QuickControlsSection: View {
     private func itemView(_ item: ControlPanelItem, editing: Bool) -> some View {
         switch item {
         case .mouseScroll:
+            // One row for both directions: with neither saved, on means both.
+            let neitherAxis = !invertVertical && !invertHorizontal
             PanelToggleRow(title: l10n.s.invertMouseScroll,
                            caption: caption(l10n.s.invertMouseScrollCaption,
                                             needsAccessibility: AppFeature.scrollInverter.isOn),
                            systemImage: "computermouse",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature) {
+                               if neitherAxis {
+                                   invertHorizontal = true
+                                   ScrollInverter.shared.syncWithPreferences()
+                               }
+                               openAccessibilityPaneIfNeeded()
+                           },
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showScroll,
@@ -1891,7 +1908,7 @@ struct QuickControlsSection: View {
                            caption: caption(l10n.s.smoothScrollCaption,
                                             needsAccessibility: AppFeature.smoothScroll.isOn),
                            systemImage: AppFeature.smoothScroll.symbolName,
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showSmoothScroll,
@@ -1903,7 +1920,7 @@ struct QuickControlsSection: View {
                            caption: caption(l10n.s.linearScrollCaption,
                                             needsAccessibility: AppFeature.linearScroll.isOn),
                            systemImage: "arrow.up.and.down.text.horizontal",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showLinearScroll,
@@ -1915,7 +1932,7 @@ struct QuickControlsSection: View {
                            caption: caption(l10n.s.focusFollowsMouseCaption,
                                             needsAccessibility: AppFeature.focusFollowsMouse.isOn),
                            systemImage: "cursorarrow.and.square.on.square.dashed",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showFocusFollowsMouse,
@@ -1927,7 +1944,7 @@ struct QuickControlsSection: View {
                            caption: caption(l10n.s.mouseNavigationCaption,
                                             needsAccessibility: AppFeature.mouseNavigation.isOn),
                            systemImage: "arrow.left.arrow.right",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseNavigation,
@@ -2092,7 +2109,7 @@ struct QuickControlsSection: View {
             PanelToggleRow(title: l10n.s.middleClickEnable,
                            caption: middleClickCaption,
                            systemImage: "cursorarrow.click.2",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMiddleClick,
@@ -2105,7 +2122,7 @@ struct QuickControlsSection: View {
             PanelToggleRow(title: snippetStrings.pageTitle,
                            caption: caption(snippetStrings.enableCaption, needsAccessibility: AppFeature.textSnippets.isOn),
                            systemImage: "text.append",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showTextSnippets,
@@ -2142,7 +2159,9 @@ struct QuickControlsSection: View {
                                ? missingPermission(l10n.s.permissionAccessibility)
                                : radialStrings.panelCaption,
                            systemImage: "circle.grid.cross",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature) {
+                               if needsAccessibility { openAccessibilityPaneIfNeeded() }
+                           },
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showRadialMenu,
@@ -2168,7 +2187,7 @@ struct QuickControlsSection: View {
                            caption: caption(buttonStrings.panelCaption,
                                             needsAccessibility: buttonsEngaged),
                            systemImage: "button.programmable",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseButtonShortcuts,
@@ -2237,7 +2256,7 @@ struct QuickControlsSection: View {
                            caption: caption(debounceStrings.caption,
                                             needsAccessibility: AppFeature.mouseClickDebounce.isOn),
                            systemImage: "cursorarrow.click",
-                           isOn: featureBinding(item.feature),
+                           isOn: featureBinding(item.feature, enabled: openAccessibilityPaneIfNeeded),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseClickDebounce,

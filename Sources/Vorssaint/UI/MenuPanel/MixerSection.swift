@@ -566,7 +566,8 @@ struct MixerOptionsControls: View {
             }
             headphoneDisconnectProtectionToggle
             preciseVolumeRollerToggle
-            if includeSharedAudioFeatures, AppFeature.soundOutputSwitcher.isAvailable {
+            if includeSharedAudioFeatures, AppFeature.soundOutputSwitcher.isAvailable
+                || UserDefaults.standard.bool(forKey: DefaultsKey.soundOutputSwitcherEnabled) {
                 SoundOutputSwitcherControls()
             }
             if includeSharedAudioFeatures, AppFeature.audioPriority.isAvailable {
