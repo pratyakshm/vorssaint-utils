@@ -4,7 +4,12 @@
 import SwiftUI
 
 struct CommandBarAppShortcutsView: View {
+    let embedded: Bool
     @Environment(\.dismiss) private var dismiss
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = CommandBarService.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -27,8 +32,10 @@ struct CommandBarAppShortcutsView: View {
         let apps = visibleApps(shortcuts: shortcuts, aliases: aliases, pins: pins)
 
         VStack(alignment: .leading, spacing: DS.Space.large) {
-            Text(text.appCenterTitle)
-                .font(.title2.weight(.semibold))
+            if !embedded {
+                Text(text.appCenterTitle)
+                    .font(.title2.weight(.semibold))
+            }
 
             HStack(spacing: DS.Space.medium) {
                 HStack(spacing: DS.Space.xSmall) {
@@ -72,18 +79,18 @@ struct CommandBarAppShortcutsView: View {
                     }
                     .padding(.vertical, DS.Space.xxSmall)
                 }
-                .width(min: 150, ideal: 210)
+                .width(min: embedded ? 110 : 150, ideal: embedded ? 150 : 210)
 
                 TableColumn(text.appAliasLabel, sortUsing: AppColumnOrder(column: .alias)) { entry in
                     CommandBarAppAliasField(entry: entry, savedAlias: aliases[entry.stableKey] ?? "",
                                             text: text) { report($0, for: entry) }
                 }
-                .width(min: 110, ideal: 150)
+                .width(min: embedded ? 90 : 110, ideal: embedded ? 115 : 150)
 
                 TableColumn(text.appShortcutLabel, sortUsing: AppColumnOrder(column: .shortcut)) { entry in
                     shortcutField(for: entry, shortcut: shortcuts[entry.stableKey])
                 }
-                .width(180)
+                .width(embedded ? 165 : 180)
 
                 TableColumn(text.pinnedTitle, sortUsing: AppColumnOrder(column: .pinned)) { entry in
                     let pinned = pins.contains(entry.stableKey)
@@ -98,9 +105,10 @@ struct CommandBarAppShortcutsView: View {
                     .help(pinned ? text.actionUnpin : text.actionPin)
                     .accessibilityLabel("\(entry.title): \(pinned ? text.actionUnpin : text.actionPin)")
                 }
-                .width(min: 60, ideal: 80)
+                .width(min: embedded ? 48 : 60, ideal: embedded ? 58 : 80)
             }
             .tableStyle(.inset)
+            .frame(minHeight: embedded ? 420 : nil)
             .overlay {
                 if apps.isEmpty {
                     VStack(spacing: DS.Space.rowIconGap) {
@@ -137,15 +145,17 @@ struct CommandBarAppShortcutsView: View {
                     .foregroundStyle(message == nil ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button(l10n.s.supportIntroDoneButton) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                if !embedded {
+                    Button(l10n.s.supportIntroDoneButton) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
         }
-        .padding(24)
-        .frame(width: 780, height: 560)
+        .padding(embedded ? 0 : 24)
+        .frame(width: embedded ? nil : 780, height: embedded ? nil : 560)
         .onAppear { service.refreshApplications() }
         .onChange(of: features.revision) { _, _ in
-            if !AppFeature.commandBar.isAvailable { dismiss() }
+            if !embedded, !AppFeature.commandBar.isAvailable { dismiss() }
         }
         .onChange(of: l10n.language) { _, _ in message = nil }
     }

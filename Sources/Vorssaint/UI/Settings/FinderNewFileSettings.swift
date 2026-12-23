@@ -8,7 +8,12 @@ import UniformTypeIdentifiers
 
 /// A section of the existing Finder settings page, not a separate utility UI.
 struct FinderNewFileSettings: View {
+    let embeddedListOnly: Bool
     private static let reorderType = UTType(exportedAs: "com.vorssaint.utils.finder-new-file.reorder")
+
+    init(embeddedListOnly: Bool = false) {
+        self.embeddedListOnly = embeddedListOnly
+    }
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.finderNewFileEnabled) private var enabled = false
     @AppStorage(DefaultsKey.finderNewFileItems) private var raw = ""
@@ -23,29 +28,25 @@ struct FinderNewFileSettings: View {
     }
 
     var body: some View {
-        Section {
-            Toggle(strings.enable, isOn: $enabled)
-                .onChange(of: enabled) { _, _ in FinderNewFileService.syncWithPreferences() }
-                .modifier(FinderNewFileExtensionNotice())
-            if enabled {
-                FinderNewFileToolbarGuide(strings: strings)
-                VStack(spacing: 0) {
-                    ForEach(items) { item in
-                        row(item)
-                            .onDrop(of: [Self.reorderType], delegate: FinderNewFileOrderDropDelegate(
-                                target: item.id, dragging: $dragging, move: move))
-                        if item.id != items.last?.id { Divider().padding(.leading, 24) }
+        Group {
+            if embeddedListOnly {
+                VStack(alignment: .leading, spacing: DS.Space.medium) {
+                    listContent
+                }
+            } else {
+                Section {
+                    Toggle(strings.enable, isOn: $enabled)
+                        .onChange(of: enabled) { _, _ in FinderNewFileService.syncWithPreferences() }
+                        .modifier(FinderNewFileExtensionNotice())
+                    if enabled {
+                        listContent
                     }
+                } header: {
+                    Text(strings.title)
                 }
-                Button(strings.addItem) {
-                    editing = FinderNewFileItem()
-                }
-                .disabled(items.filter(\.canDelete).count >= FinderNewFileItem.maximum)
+                .settingsFormSectionAnchor(.finderNewFile)
             }
-        } header: {
-            Text(strings.title)
         }
-        .settingsFormSectionAnchor(.finderNewFile)
         .onDisappear { dragging = nil }
         .sheet(item: $editing) { item in
             FinderNewFileDocumentEditor(draft: item, isNew: !items.contains(where: { $0.id == item.id })) { saved in
@@ -56,6 +57,23 @@ struct FinderNewFileSettings: View {
                 editing = nil
             }
         }
+    }
+
+    @ViewBuilder
+    private var listContent: some View {
+        FinderNewFileToolbarGuide(strings: strings)
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                row(item)
+                    .onDrop(of: [Self.reorderType], delegate: FinderNewFileOrderDropDelegate(
+                        target: item.id, dragging: $dragging, move: move))
+                if item.id != items.last?.id { Divider().padding(.leading, 24) }
+            }
+        }
+        Button(strings.addItem) {
+            editing = FinderNewFileItem()
+        }
+        .disabled(items.filter(\.canDelete).count >= FinderNewFileItem.maximum)
     }
 
     private func row(_ item: FinderNewFileItem) -> some View {

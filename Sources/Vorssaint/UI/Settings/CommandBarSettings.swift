@@ -667,7 +667,7 @@ struct CommandBarSettings: View {
 /// Saving a place: a name to call it by, where it goes, and the words that
 /// get filled in when it opens. Deliberately three fields and a picker — the
 /// person has to look at it once and know what to do.
-private struct CommandBarLinkEditor: View {
+struct CommandBarLinkEditor: View {
     @State var draft: CommandBarLink
     let text: CommandBarFeatureStrings
     let common: SnippetFeatureStrings
@@ -675,6 +675,15 @@ private struct CommandBarLinkEditor: View {
     let cancel: () -> Void
 
     @ObservedObject private var l10n = L10n.shared
+
+    init(draft: CommandBarLink, text: CommandBarFeatureStrings, common: SnippetFeatureStrings,
+         save: @escaping (CommandBarLink) -> Void, cancel: @escaping () -> Void) {
+        _draft = State(initialValue: draft)
+        self.text = text
+        self.common = common
+        self.save = save
+        self.cancel = cancel
+    }
 
     private var canSave: Bool {
         !draft.name.trimmingCharacters(in: .whitespaces).isEmpty

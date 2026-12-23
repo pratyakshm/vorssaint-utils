@@ -8,7 +8,12 @@ import UniformTypeIdentifiers
 /// Settings > Radial menu: profiles, colors, shortcuts, the master switch,
 /// opening behavior, placement and list of actions per profile.
 struct RadialMenuSettings: View {
+    let embedded: Bool
     @ObservedObject private var l10n = L10n.shared
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = RadialMenuService.shared
     @AppStorage(DefaultsKey.radialMenuEnabled) private var enabled = false
@@ -62,122 +67,100 @@ struct RadialMenuSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Toggle(text.enableLabel, isOn: $enabled)
-                if service.registrationFailed {
-                    Text(l10n.s.shortcutInvalid)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Picker(text.activationModeLabel, selection: $activationModeRaw) {
-                    Text(text.activationModePressOrHold)
-                        .tag(RadialMenuActivationMode.pressOrHold.rawValue)
-                    Text(text.activationModePress)
-                        .tag(RadialMenuActivationMode.press.rawValue)
-                    Text(text.activationModeHold)
-                        .tag(RadialMenuActivationMode.hold.rawValue)
-                }
-                .disabled(!enabled)
-                Picker(text.positionLabel, selection: $atPointer) {
-                    Text(text.positionPointer).tag(true)
-                    Text(text.positionCenter).tag(false)
-                }
-                .pickerStyle(.segmented)
-                Button(text.tryButton) {
-                    RadialMenuService.shared.presentPreview(for: selectedProfile)
-                }
-            } header: {
-                Text(text.pageTitle)
-            }
-
-            if RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility {
-                Section {
-                    PermissionRow(kind: .accessibility)
-                    Text(RadialMenuSupport.usesWindowLayout(currentProfileItems)
-                         ? FeatureStrings.windowLayout(l10n.language).missingPermission
-                         : text.permissionCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
-                profileManagementRow
-                if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
-                    Text(text.profileNoTrigger)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                profileConfigurationRows
-            } header: {
-                Text(text.profilesHeader)
-            }
-
-            Section {
-                RadialMenuVisualCanvas(
-                    items: level,
-                    profileColor: selectedProfile.color.color(for: colorScheme),
-                    text: text,
-                    openSubmenu: openSubmenu,
-                    onSelect: { item in editing = item },
-                    onReorder: { moved, target in swap(moved, with: target) },
-                    onRemove: { item in remove(id: item.id) },
-                    onOpenSubmenu: { item in openSubmenuID = item.id },
-                    onBack: { openSubmenuID = nil; dragging = nil },
-                    onAdd: { editing = RadialMenuItem(kind: .app) },
-                    onReset: canResetProfile ? { resetToPresetDefaults() } : nil
-                )
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-
-                if level.count < RadialMenuSupport.maxItemsPerWheel {
-                    Button {
-                        editing = RadialMenuItem(kind: .app)
-                    } label: {
-                        Label(text.addButton, systemImage: "plus")
+        Group {
+            if embedded {
+                VStack(alignment: .leading, spacing: DS.Space.medium) {
+                    if service.registrationFailed {
+                        Text(l10n.s.shortcutInvalid)
+                            .font(DS.Font.caption)
+                            .foregroundStyle(.orange)
                     }
-                }
-
-                DisclosureGroup(showList ? text.hideListButton : text.showListButton, isExpanded: $showList) {
-                    if let openSubmenu {
-                        Button {
-                            openSubmenuID = nil
-                            dragging = nil
-                        } label: {
-                            Label("\(text.backButton)  \(openSubmenu.displayName(text))",
-                                  systemImage: "chevron.backward")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.accentColor)
-                    }
-                    if level.isEmpty {
-                        Text(text.emptyCaption)
-                            .font(.caption)
+                    profileManagementRow
+                    if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
+                        Text(text.profileNoTrigger)
+                            .font(DS.Font.caption)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(level) { item in
-                        RadialItemRow(item: item,
-                                      text: text,
-                                      dragging: $dragging,
-                                      edit: {
-                                          editing = item
-                                      },
-                                      remove: { remove(id: item.id) },
-                                      openChildren: item.kind == .submenu ? { openSubmenuID = item.id } : nil,
-                                      moveHandler: { moved, target in move(moved, before: target) })
+                    profileConfigurationRows
+                    Divider()
+                    wheelActionsContent
+                    if level.count >= RadialMenuSupport.maxItemsPerWheel {
+                        Text(text.limitCaption)
+                            .font(DS.Font.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(text.tryButton) {
+                        RadialMenuService.shared.presentPreview(for: selectedProfile)
                     }
                 }
-            } header: {
-                Text(text.actionsHeader)
-            } footer: {
-                if level.count >= RadialMenuSupport.maxItemsPerWheel {
-                    Text(text.limitCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            } else {
+                Form {
+                    Section {
+                        Toggle(text.enableLabel, isOn: $enabled)
+                        if service.registrationFailed {
+                            Text(l10n.s.shortcutInvalid)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                        Picker(text.activationModeLabel, selection: $activationModeRaw) {
+                            Text(text.activationModePressOrHold)
+                                .tag(RadialMenuActivationMode.pressOrHold.rawValue)
+                            Text(text.activationModePress)
+                                .tag(RadialMenuActivationMode.press.rawValue)
+                            Text(text.activationModeHold)
+                                .tag(RadialMenuActivationMode.hold.rawValue)
+                        }
+                        .disabled(!enabled)
+                        Picker(text.positionLabel, selection: $atPointer) {
+                            Text(text.positionPointer).tag(true)
+                            Text(text.positionCenter).tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        Button(text.tryButton) {
+                            RadialMenuService.shared.presentPreview(for: selectedProfile)
+                        }
+                    } header: {
+                        Text(text.pageTitle)
+                    }
+
+                    if RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility {
+                        Section {
+                            PermissionRow(kind: .accessibility)
+                            Text(RadialMenuSupport.usesWindowLayout(currentProfileItems)
+                                 ? FeatureStrings.windowLayout(l10n.language).missingPermission
+                                 : text.permissionCaption)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Section {
+                        profileManagementRow
+                        if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
+                            Text(text.profileNoTrigger)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        profileConfigurationRows
+                    } header: {
+                        Text(text.profilesHeader)
+                    }
+
+                    Section {
+                        wheelActionsContent
+                    } header: {
+                        Text(text.actionsHeader)
+                    } footer: {
+                        if level.count >= RadialMenuSupport.maxItemsPerWheel {
+                            Text(text.limitCaption)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .formStyle(.grouped)
             }
         }
-        .formStyle(.grouped)
         .onAppear {
             if selectedProfileID == nil || !profiles.contains(where: { $0.id == selectedProfileID }) {
                 selectedProfileID = profiles.first?.id
@@ -200,8 +183,65 @@ struct RadialMenuSettings: View {
                              delete: isNew ? nil : { remove(id: item.id) })
         }
         .onChange(of: enabled) { _, on in
+            guard !embedded else { return }
             RadialMenuService.shared.syncWithPreferences()
             requestAccessibilityIfNeeded(on)
+        }
+    }
+
+    @ViewBuilder
+    private var wheelActionsContent: some View {
+        RadialMenuVisualCanvas(
+            items: level,
+            profileColor: selectedProfile.color.color(for: colorScheme),
+            text: text,
+            openSubmenu: openSubmenu,
+            onSelect: { item in editing = item },
+            onReorder: { moved, target in swap(moved, with: target) },
+            onRemove: { item in remove(id: item.id) },
+            onOpenSubmenu: { item in openSubmenuID = item.id },
+            onBack: { openSubmenuID = nil; dragging = nil },
+            onAdd: { editing = RadialMenuItem(kind: .app) },
+            onReset: canResetProfile ? { resetToPresetDefaults() } : nil
+        )
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+        if level.count < RadialMenuSupport.maxItemsPerWheel {
+            Button {
+                editing = RadialMenuItem(kind: .app)
+            } label: {
+                Label(text.addButton, systemImage: "plus")
+            }
+        }
+
+        DisclosureGroup(showList ? text.hideListButton : text.showListButton, isExpanded: $showList) {
+            if let openSubmenu {
+                Button {
+                    openSubmenuID = nil
+                    dragging = nil
+                } label: {
+                    Label("\(text.backButton)  \(openSubmenu.displayName(text))",
+                          systemImage: "chevron.backward")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+            }
+            if level.isEmpty {
+                Text(text.emptyCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(level) { item in
+                RadialItemRow(item: item,
+                              text: text,
+                              dragging: $dragging,
+                              edit: {
+                                  editing = item
+                              },
+                              remove: { remove(id: item.id) },
+                              openChildren: item.kind == .submenu ? { openSubmenuID = item.id } : nil,
+                              moveHandler: { moved, target in move(moved, before: target) })
+            }
         }
     }
 
@@ -277,15 +317,31 @@ struct RadialMenuSettings: View {
         let profile = selectedProfile
         let pIndex = selectedProfileIndex
 
-        TextField(text.profileNameLabel, text: Binding(
-            get: { profile.name },
-            set: { newName in
-                guard profiles.indices.contains(pIndex) else { return }
-                profiles[pIndex].name = newName
-                persist()
+        if embedded {
+            LabeledContent(text.profileNameLabel) {
+                TextField("", text: Binding(
+                    get: { profile.name },
+                    set: { newName in
+                        guard profiles.indices.contains(pIndex) else { return }
+                        profiles[pIndex].name = newName
+                        persist()
+                    }
+                ), prompt: Text(text.presetGeneral))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
             }
-        ), prompt: Text(text.presetGeneral))
-        .disabled(!enabled)
+            .disabled(!enabled)
+        } else {
+            TextField(text.profileNameLabel, text: Binding(
+                get: { profile.name },
+                set: { newName in
+                    guard profiles.indices.contains(pIndex) else { return }
+                    profiles[pIndex].name = newName
+                    persist()
+                }
+            ), prompt: Text(text.presetGeneral))
+            .disabled(!enabled)
+        }
 
         HStack {
             Text(text.profileColorLabel)

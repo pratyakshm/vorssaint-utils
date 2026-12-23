@@ -9,7 +9,12 @@ import SwiftUI
 /// curve. The Copy config button writes the whole setup as JSON, which is
 /// the format to hand back when asking for a tuned default.
 struct CommandBarTransitionEditor: View {
+    let embedded: Bool
     @AppStorage(DefaultsKey.commandBarAppearTransition) private var stored = ""
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
     @ObservedObject private var l10n = L10n.shared
     @State private var draft = CommandBarAppearTransition.default
     @State private var importText = ""
@@ -19,33 +24,45 @@ struct CommandBarTransitionEditor: View {
     private var locale: Locale { Locale(identifier: l10n.language.rawValue) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.rowGap) {
+        Group {
+            if embedded {
+                content
+            } else {
+                ScrollView {
+                    content
+                        .padding(DS.Space.xLarge)
+                }
+                .frame(width: 520, height: 560)
+            }
+        }
+        .onAppear { draft = CommandBarAppearTransition.decode(stored) }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: DS.Space.rowGap) {
+            if !embedded {
                 Text("Invoke transition")
                     .font(DS.Font.cardTitle)
-                layerGroup(title: "Open", layers: $draft.openLayers, isOpen: true)
-                layerGroup(title: "Close", layers: $draft.closeLayers, isOpen: false)
-                Toggle("Window follows the scale", isOn: $draft.followWindow)
-                    .font(DS.Font.body)
-                    .onChange(of: draft.followWindow) { _, _ in save() }
-                dropletGroup
-                HStack(spacing: DS.Space.medium) {
-                    Button("Preview") { CommandBarService.shared.show() }
-                    Button("Reset to defaults") {
-                        draft = .default
-                        save()
-                    }
-                    .disabled(draft == .default)
-                    Spacer()
-                    Button(copied ? "Copied" : "Copy config") { copyConfig() }
-                        .buttonStyle(.borderedProminent)
-                }
-                importGroup
             }
-            .padding(DS.Space.xLarge)
+            layerGroup(title: "Open", layers: $draft.openLayers, isOpen: true)
+            layerGroup(title: "Close", layers: $draft.closeLayers, isOpen: false)
+            Toggle("Window follows the scale", isOn: $draft.followWindow)
+                .font(DS.Font.body)
+                .onChange(of: draft.followWindow) { _, _ in save() }
+            dropletGroup
+            HStack(spacing: DS.Space.medium) {
+                Button("Preview") { CommandBarService.shared.show() }
+                Button("Reset to defaults") {
+                    draft = .default
+                    save()
+                }
+                .disabled(draft == .default)
+                Spacer()
+                Button(copied ? "Copied" : "Copy config") { copyConfig() }
+                    .buttonStyle(.borderedProminent)
+            }
+            importGroup
         }
-        .frame(width: 520, height: 560)
-        .onAppear { draft = CommandBarAppearTransition.decode(stored) }
     }
 
     // MARK: - Layer stacks

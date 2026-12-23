@@ -5,7 +5,12 @@ import AppKit
 import SwiftUI
 
 struct URLCleanerSettings: View {
+    let embeddedRulesOnly: Bool
     @ObservedObject private var l10n = L10n.shared
+
+    init(embeddedRulesOnly: Bool = false) {
+        self.embeddedRulesOnly = embeddedRulesOnly
+    }
     @ObservedObject private var cleaner = URLCleanerService.shared
     @AppStorage(DefaultsKey.urlCleanerEnabled) private var enabled = false
     @AppStorage(DefaultsKey.urlCleanerCustomParameters) private var globalNames = ""
@@ -29,93 +34,104 @@ struct URLCleanerSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Toggle(l10n.s.urlCleanerEnable, isOn: $enabled)
-                    .onChange(of: enabled) { _, _ in
-                        URLCleanerService.shared.syncWithPreferences()
-                    }
-                if enabled, cleaner.isRunning {
-                    Label(l10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.green)
-                    // The automatic rewrite is silent by design. Naming what it
-                    // took out is the only place someone can see that the
-                    // rules did anything to a link they copied.
-                    if !cleaner.lastRemoved.isEmpty {
-                        Text(removedSummary(cleaner.lastRemoved))
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+        if embeddedRulesOnly {
+            VStack(alignment: .leading, spacing: DS.Space.medium) {
+                rulesContent
             }
-
-            Section(l10n.s.urlCleanerRulesTitle) {
-                ForEach(URLCleaning.ruleGroups(rules: rules)) { group in
-                    DisclosureGroup {
-                        parameterGrid(for: group)
-                        addParameterRow(site: group.site)
-                    } label: {
-                        HStack {
-                            Text(title(for: group.site))
-                            Spacer()
-                            Text(countLabel(group.enabledCount))
+        } else {
+            Form {
+                Section {
+                    Toggle(l10n.s.urlCleanerEnable, isOn: $enabled)
+                        .onChange(of: enabled) { _, _ in
+                            URLCleanerService.shared.syncWithPreferences()
+                        }
+                    if enabled, cleaner.isRunning {
+                        Label(l10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
+                            .font(DS.Font.caption)
+                            .foregroundStyle(.green)
+                        // The automatic rewrite is silent by design. Naming what it
+                        // took out is the only place someone can see that the
+                        // rules did anything to a link they copied.
+                        if !cleaner.lastRemoved.isEmpty {
+                            Text(removedSummary(cleaner.lastRemoved))
+                                .font(DS.Font.caption)
                                 .foregroundStyle(.secondary)
-                            siteSwitch(for: group)
                         }
                     }
                 }
-                DisclosureHeaderRow(isExpanded: $showingAddSite) {
-                    Text(l10n.s.urlCleanerRulesAddSite)
-                    Spacer()
+
+                Section(l10n.s.urlCleanerRulesTitle) {
+                    rulesContent
                 }
-                if showingAddSite {
-                    addSiteRow
-                        .disclosureIndent()
+
+                Section(l10n.s.urlCleanerManualTitle) {
+                    HStack(spacing: 8) {
+                        TextField("", text: $input, prompt: Text(l10n.s.urlCleanerInputPlaceholder))
+                            .textFieldStyle(.roundedBorder)
+                            .labelsHidden()
+                            .accessibilityLabel(l10n.s.urlCleanerInputPlaceholder)
+                        Button {
+                            clearInput()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Color.secondary.opacity(input.isEmpty ? 0.35 : 1))
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .help(l10n.s.urlCleanerClearButton)
+                        .disabled(input.isEmpty)
+                    }
+                    HStack {
+                        Button(l10n.s.urlCleanerPasteButton) { paste() }
+                        Spacer()
+                        Button(l10n.s.urlCleanerCopyButton) { copy() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(result == nil)
+                    }
+                    if let output = result?.url {
+                        Text(output)
+                            .font(.system(.caption, design: .monospaced))
+                            .lineLimit(3)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                        Text(message)
+                            .font(DS.Font.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(input.isEmpty ? l10n.s.urlCleanerOutputPlaceholder : message)
+                            .font(DS.Font.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
+            .formStyle(.grouped)
+        }
+    }
 
-            Section(l10n.s.urlCleanerManualTitle) {
-                HStack(spacing: 8) {
-                    TextField("", text: $input, prompt: Text(l10n.s.urlCleanerInputPlaceholder))
-                        .textFieldStyle(.roundedBorder)
-                        .labelsHidden()
-                        .accessibilityLabel(l10n.s.urlCleanerInputPlaceholder)
-                    Button {
-                        clearInput()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Color.secondary.opacity(input.isEmpty ? 0.35 : 1))
-                            .frame(width: 22, height: 22)
-                    }
-                    .buttonStyle(.plain)
-                    .help(l10n.s.urlCleanerClearButton)
-                    .disabled(input.isEmpty)
-                }
+    @ViewBuilder
+    private var rulesContent: some View {
+        ForEach(URLCleaning.ruleGroups(rules: rules)) { group in
+            DisclosureGroup {
+                parameterGrid(for: group)
+                addParameterRow(site: group.site)
+            } label: {
                 HStack {
-                    Button(l10n.s.urlCleanerPasteButton) { paste() }
+                    Text(title(for: group.site))
                     Spacer()
-                    Button(l10n.s.urlCleanerCopyButton) { copy() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(result == nil)
-                }
-                if let output = result?.url {
-                    Text(output)
-                        .font(.system(.caption, design: .monospaced))
-                        .lineLimit(3)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                    Text(message)
-                        .font(DS.Font.caption)
+                    Text(countLabel(group.enabledCount))
                         .foregroundStyle(.secondary)
-                } else {
-                    Text(input.isEmpty ? l10n.s.urlCleanerOutputPlaceholder : message)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.tertiary)
+                    siteSwitch(for: group)
                 }
             }
         }
-        .formStyle(.grouped)
+        DisclosureHeaderRow(isExpanded: $showingAddSite) {
+            Text(l10n.s.urlCleanerRulesAddSite)
+            Spacer()
+        }
+        if showingAddSite {
+            addSiteRow
+                .disclosureIndent()
+        }
     }
 
     /// Two dozen names for one site is a lot of clicking to say "not this
