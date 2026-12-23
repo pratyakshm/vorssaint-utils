@@ -29,26 +29,17 @@ final class SettingsModel: ObservableObject {
     enum Item: Equatable {
         case tool(String)
         case setting(tool: String, id: String)
-        case more(String)
 
         /// Also the scroll position's name.
         var id: String {
             switch self {
             case .tool(let id): return "tool/" + id
             case .setting(_, let id): return id
-            case .more(let id): return "more/" + id
             }
         }
     }
 
-    /// Which row is unfolded, and how far the last one has folded back.
-    struct Fold: Equatable {
-        var open: String?
-        var closing: String?
-        /// 0 is the closed row, 1 the whole sheet.
-        var opened: CGFloat = 1
-        var remaining: CGFloat = 0
-    }
+    var scrollOffsets: [String: CGFloat] = [:]
 
     @Published private(set) var stack: [Place] = [.home]
     @Published var query = "" {
@@ -59,8 +50,6 @@ final class SettingsModel: ObservableObject {
         }
     }
     @Published private(set) var found: [Item] = []
-    @Published private(set) var fold = Fold()
-    @Published private(set) var showsMore = false
     /// Set by the arrow keys and drawn as a ring.
     @Published private(set) var selection: Item?
     /// The control a link landed on, for a moment.
@@ -86,7 +75,6 @@ final class SettingsModel: ObservableObject {
     private var needsFirst: [String] = []
     private var isVisible = false
     private var tickPending = false
-    private var foldSerial = 0
     private var scrollSerial = 0
     private var highlightSerial = 0
     private var defaultsObserver: NSObjectProtocol?
@@ -192,7 +180,7 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Permissions are polled only when a row actually in view waits for one
-    /// (Home pins needs-you rows to the top; an open sheet or page is on screen).
+    /// (Home pins needs-you rows to the top; an open page is on screen).
     /// All tools refreshes once on open and on app activation instead of polling
     /// for rows below the viewport.
     private var asksForPermissions = false
@@ -201,8 +189,6 @@ final class SettingsModel: ObservableObject {
         let asks: Bool
         if !isVisible {
             asks = false
-        } else if let open = fold.open, let tool = catalog.tool(open) {
-            asks = need(of: tool) != nil
         } else if case .page(let id, _) = place, let tool = catalog.tool(id) {
             asks = need(of: tool) != nil
         } else if place == .home, !isSearching {
@@ -226,7 +212,7 @@ final class SettingsModel: ObservableObject {
     private var tools: [Tool] { catalog.tools }
     var place: Place { stack.last ?? .home }
     var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-    var canGoBack: Bool { isSearching || fold.open != nil || stack.count > 1 }
+    var canGoBack: Bool { isSearching || stack.count > 1 }
 
     var offeredTools: [Tool] { tools.filter { $0.group != .app && $0.isOffered } }
 
@@ -255,7 +241,6 @@ final class SettingsModel: ObservableObject {
     }
 
     func core(of tool: Tool) -> [Setting] { tool.settings.filter { $0.tier == .core && tool.shows($0) } }
-    func more(of tool: Tool) -> [Setting] { tool.settings.filter { $0.tier == .more && tool.shows($0) } }
 
     /// The settings of a pushed page.
     func pageSettings(tool: Tool, setting: String?) -> [Setting] {
@@ -292,13 +277,7 @@ final class SettingsModel: ObservableObject {
             return (setting == nil && tool.main != nil ? [.tool(id)] : [])
                 + pageSettings(tool: tool, setting: setting).map { .setting(tool: id, id: $0.id) }
         }
-        return shownTools.flatMap { tool -> [Item] in
-            guard tool.id == fold.open else { return [.tool(tool.id)] }
-            let more = more(of: tool)
-            return [.tool(tool.id)] + core(of: tool).map { .setting(tool: tool.id, id: $0.id) }
-                + (more.isEmpty ? [] : [.more(tool.id)])
-                + (showsMore ? more.map { .setting(tool: tool.id, id: $0.id) } : [])
-        }
+        return shownTools.map { .tool($0.id) }
     }
 
     // MARK: - What a tool needs
@@ -365,9 +344,8 @@ final class SettingsModel: ObservableObject {
 
     func goHome() {
         query = ""
+        scrollOffsets.removeAll()
         stack = [.home]
-        fold = Fold()
-        showsMore = false
         selection = nil
         highlight = nil
         focusRequest += 1
@@ -376,98 +354,34 @@ final class SettingsModel: ObservableObject {
     func push(_ place: Place) {
         query = ""
         selection = nil
-        fold = Fold()
-        showsMore = false
         guard self.place != place else { return }
+        scrollOffsets["\(place)"] = nil
         stack.append(place)
-        if case .page(let tool, _) = place { ToolUsage.record(tool) }
+        if case .page(let tool, let setting) = place {
+            if setting == nil, let owner = catalog.tool(tool) { refreshNotices(for: owner) }
+            ToolUsage.record(tool)
+        }
     }
 
     func back() {
         if isSearching {
             query = ""
-        } else if fold.open != nil {
-            close(animated: true)
         } else if stack.count > 1 {
-            // Return to the row the page was opened from.
-            let left = stack.removeLast()
+            highlight = nil
+            stack.removeLast()
             selection = nil
-            fold = Fold()
-            showsMore = false
-            if case .page(let tool, let setting?) = left, place != .page(tool: tool, setting: nil),
-               let owner = catalog.tool(tool) {
-                unfold(owner, animated: false)
-                showsMore = owner.settings.contains { $0.id == setting && $0.tier == .more }
-            }
         }
         focusRequest += 1
     }
 
     /// A click or Return on a tool's row.
-    func activate(_ tool: Tool, byKeyboard: Bool = false) {
-        if isSearching {
-            show(tool, setting: nil, animated: !byKeyboard)
-            return
-        }
-        switch tool.opens {
-        case .page:
-            push(.page(tool: tool.id, setting: nil))
-        case .window where tool.settings.isEmpty:
+    func activate(_ tool: Tool) {
+        if case .window = tool.opens, tool.settings.isEmpty {
             openWindow(of: tool)
-        default:
-            if fold.open == tool.id { close(animated: !byKeyboard) } else { unfold(tool, animated: !byKeyboard) }
-        }
-    }
-
-    private static let openCurve = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.22)
-    private static let closeCurve = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
-
-    private var movesRows: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-    func unfold(_ tool: Tool, animated: Bool) {
-        foldSerial += 1
-        let serial = foldSerial
-        showsMore = false
-        ToolUsage.record(tool.id)
-        refreshNotices(for: tool)
-        guard animated, movesRows else {
-            fold = Fold(open: tool.id)
-            scroll(to: Item.tool(tool.id).id, animated: false)
-            return
-        }
-        fold = Fold(open: tool.id, closing: fold.open, opened: 0, remaining: fold.open == nil ? 0 : 1)
-        // The sheet is laid out in this pass and moves from the next one, so
-        // building it never costs a frame of the move.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.foldSerial == serial else { return }
-            withAnimation(Self.openCurve, completionCriteria: .logicallyComplete) {
-                self.fold = Fold(open: tool.id, closing: self.fold.closing, opened: 1, remaining: 0)
-            } completion: {
-                if self.foldSerial == serial { self.fold.closing = nil }
-            }
-            self.scroll(to: Item.tool(tool.id).id, animated: true)
-        }
-    }
-
-    func close(animated: Bool) {
-        guard let open = fold.open else { return }
-        foldSerial += 1
-        let serial = foldSerial
-        guard animated, movesRows else {
-            fold = Fold()
-            showsMore = false
-            return
-        }
-        fold = Fold(open: nil, closing: open, opened: 1, remaining: 1)
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.foldSerial == serial else { return }
-            withAnimation(Self.closeCurve, completionCriteria: .logicallyComplete) {
-                self.fold.remaining = 0
-            } completion: {
-                guard self.foldSerial == serial else { return }
-                self.fold = Fold()
-                self.showsMore = false
-            }
+        } else if isSearching {
+            show(tool, setting: nil)
+        } else {
+            push(.page(tool: tool.id, setting: nil))
         }
     }
 
@@ -486,10 +400,6 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    func toggleMore() {
-        showsMore.toggle()
-    }
-
     private func scroll(to id: String, centered: Bool = false, animated: Bool) {
         scrollSerial += 1
         scrollTarget = ScrollTarget(id: id, centered: centered, animated: animated, serial: scrollSerial)
@@ -498,7 +408,7 @@ final class SettingsModel: ObservableObject {
     /// Brings a tool on screen from anywhere, with one of its controls in view.
     /// Never bypasses a disabled or hidden parent page: lands on the first
     /// blocked ancestor so the user can enable it first.
-    func show(_ tool: Tool, setting: Catalog.Found?, animated: Bool = false) {
+    func show(_ tool: Tool, setting: Catalog.Found?) {
         query = ""
         selection = nil
         var landedSetting = setting?.setting
@@ -507,27 +417,27 @@ final class SettingsModel: ObservableObject {
             landedSetting = setting.path[blockedIndex]
             landedOuter = blockedIndex > 0 ? setting.path[blockedIndex - 1] : nil
         }
-        if let outer = landedOuter {
-            stack = [listPlace(of: tool), .page(tool: tool.id, setting: outer.id)]
-            ToolUsage.record(tool.id)
-        } else if case .page = tool.opens {
-            stack = [listPlace(of: tool), .page(tool: tool.id, setting: nil)]
-            ToolUsage.record(tool.id)
-        } else {
-            stack = tool.group == .app ? [.home, .app] : listPlace(of: tool) == .home ? [.home] : [.home, .all]
-            unfold(tool, animated: false)
+        scrollOffsets.removeAll()
+        let list = listPlace(of: tool)
+        stack = (list == .home ? [.home] : [.home, list]) + [.page(tool: tool.id, setting: nil)]
+        for ancestor in setting?.path ?? [] {
+            guard landedOuter != nil else { break }
+            stack.append(.page(tool: tool.id, setting: ancestor.id))
+            if ancestor.id == landedOuter?.id { break }
         }
+        refreshNotices(for: tool)
+        ToolUsage.record(tool.id)
         guard let target = landedSetting, tool.shows(target) else {
             focusRequest += 1
             return
         }
-        showsMore = target.tier == .more
         selection = .setting(tool: tool.id, id: target.id)
         highlightSerial += 1
         let serial = highlightSerial
         highlight = target.id
-        // After the sheet it is in has been laid out.
+        // After the page it is in has been laid out.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard self?.highlightSerial == serial, self?.highlight == target.id else { return }
             self?.scroll(to: target.id, centered: true, animated: false)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
@@ -635,11 +545,9 @@ final class SettingsModel: ObservableObject {
         case 123: return nudge(-1)
         case 124: return nudge(1)
         case 53:
-            guard isSearching || fold.open != nil || stack.count > 1 || selection != nil else { return false }
-            if !isSearching, fold.open == nil, stack.count == 1 {
+            guard isSearching || stack.count > 1 || selection != nil else { return false }
+            if !isSearching, stack.count == 1 {
                 selection = nil
-            } else if !isSearching, fold.open != nil {
-                close(animated: false)
             } else {
                 back()
             }
@@ -729,9 +637,7 @@ final class SettingsModel: ObservableObject {
         case .tool(let id):
             guard let tool = catalog.tool(id) else { return false }
             if case .page(id, _) = place, !isSearching { return flip(item) }
-            activate(tool, byKeyboard: true)
-        case .more:
-            toggleMore()
+            activate(tool)
         case .setting(let id, let settingID):
             guard let tool = catalog.tool(id),
                   let found = catalog.settings.first(where: { $0.setting.id == settingID && $0.tool.id == id }),

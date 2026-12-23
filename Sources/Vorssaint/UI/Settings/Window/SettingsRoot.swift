@@ -8,7 +8,6 @@ struct SettingsRoot: View {
     @ObservedObject var model = SettingsModel.shared
     @FocusState private var searchFocused: Bool
     @State private var scrolled = false
-    @Environment(\.colorSchemeContrast) private var contrast
 
     private var t: SettingsCatalogStrings { model.catalog.context.t }
 
@@ -67,7 +66,6 @@ struct SettingsRoot: View {
                 .focused($searchFocused)
                 .accessibilityLabel(t.ask)
         }
-        .opacity(model.fold.open != nil && !model.isSearching && contrast != .increased ? 0.72 : 1)
     }
 
     private var pageTitle: some View {
@@ -116,7 +114,8 @@ struct SettingsRoot: View {
     // MARK: - List
 
     private var list: some View {
-        ScrollViewReader { proxy in
+        let identity = scrollIdentity
+        return ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
                     GeometryReader { geo in
@@ -125,6 +124,7 @@ struct SettingsRoot: View {
                             value: geo.frame(in: .named("settingsScroll")).minY)
                     }
                     .frame(height: 0)
+                    .background(ScrollRestore(offset: model.scrollOffsets[identity] ?? 0))
                     Group {
                         if model.isSearching {
                             results
@@ -142,6 +142,7 @@ struct SettingsRoot: View {
             }
             .coordinateSpace(name: "settingsScroll")
             .onPreferenceChange(SettingsScrollOffsetKey.self) { minY in
+                model.scrollOffsets[identity] = max(0, -minY)
                 let isScrolled = minY < -2
                 if isScrolled != scrolled { scrolled = isScrolled }
             }
@@ -165,13 +166,12 @@ struct SettingsRoot: View {
     private var tools: some View {
         let shown = model.shownTools
         let recentlyOff = model.recentlyOff
-        let fold = model.fold
         let isAll = model.place == .all
         let states = shown.map { ToolState($0, model: model, recentlyOff: recentlyOff) }
         let permissions = model.place == .home ? states.compactMap(\.permission) : []
         let counts = Dictionary(permissions.map { ($0, 1) }, uniquingKeysWith: +)
         let shared = AppPermission.allCases.filter { counts[$0, default: 0] > 1 }
-        return FoldLayout(opened: fold.opened, remaining: fold.remaining) {
+        return VStack(spacing: 0) {
             ForEach(shared, id: \.self) { permission in
                 HStack(spacing: DS.Space.medium) {
                     Text(String(format: t.waitingFormat, permission.name(model.catalog.context.hub)))
@@ -199,25 +199,11 @@ struct SettingsRoot: View {
                         .padding(.bottom, 6)
                         .accessibilityAddTraits(.isHeader)
                 }
-                Group {
-                    // One branch for both ways, so a closing sheet stays the same view.
-                    if tool.id == fold.open || tool.id == fold.closing {
-                        ToolSheet(tool: tool, state: state,
-                                  opened: tool.id == fold.open ? fold.opened : fold.remaining, model: model)
-                            .allowsHitTesting(tool.id == fold.open)
-                            .padding(.vertical, 6)
-                    } else {
-                        ToolRow(tool: tool, state: state.permission.map(shared.contains) == true ? state.withoutPrompt : state,
-                                style: .plain,
-                                groupPosition: position,
-                                isDimmed: fold.open != nil, isSelected: model.selection == .tool(tool.id), model: model)
-                            .equatable()
-                    }
-                }
-                .id(SettingsModel.Item.tool(tool.id).id)
-                .layoutValue(key: FoldLayout.Key.self,
-                             value: tool.id == fold.open ? .opening : tool.id == fold.closing ? .closing : .still)
-                .zIndex(tool.id == fold.open ? 2 : tool.id == fold.closing ? 1 : 0)
+                ToolRow(tool: tool, state: state.permission.map(shared.contains) == true ? state.withoutPrompt : state,
+                        style: .plain, groupPosition: position,
+                        isSelected: model.selection == .tool(tool.id), model: model)
+                    .equatable()
+                    .id(SettingsModel.Item.tool(tool.id).id)
             }
         }
     }
@@ -293,8 +279,6 @@ struct SettingsRoot: View {
                             .padding(.horizontal, DS.Settings.rowInset)
                             .modifier(GroupRowChrome(position: position, hasSeparator: !position.isLast, inset: DS.Settings.rowInset))
                     }
-                case .more:
-                    EmptyView()
                 }
             }
             if foundItems.isEmpty {
@@ -401,4 +385,26 @@ private struct EditorHost: View, Equatable {
     var body: some View {
         view().frame(maxWidth: .infinity, alignment: .topLeading)
     }
+}
+
+/// Restore once when the scroll view is recreated. Offset updates never publish.
+private struct ScrollRestore: NSViewRepresentable {
+    let offset: CGFloat
+
+    func makeNSView(context: Context) -> NSView {
+        let marker = NSView()
+        if offset > 0 {
+            DispatchQueue.main.async { [weak marker] in
+                guard let scroll = marker?.enclosingScrollView else { return }
+                let clip = scroll.contentView
+                var bounds = clip.bounds
+                bounds.origin.y = offset
+                clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+                scroll.reflectScrolledClipView(clip)
+            }
+        }
+        return marker
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

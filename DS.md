@@ -15,6 +15,10 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 21:36 — Settings navigation
+
+- SettingsRoot.swift and ToolRow.swift use grouped detail pages for tool settings. Removed folding layout and list dimming. Kept DS icons and switches.
+
 ### 2026-12-23 21:35 — Settings switches and borders
 
 - SettingsControls.swift uses one button per toggle with a rectangular hit area and a 120 ms transition.

@@ -4,8 +4,7 @@
 import SwiftUI
 
 /// Where a row sits inside a raised group surface, so its corners and inset
-/// hairline join seamlessly with neighbours while remaining a direct child of
-/// `FoldLayout`.
+/// hairline join seamlessly with neighbours.
 struct GroupPosition: Equatable {
     let isFirst: Bool
     let isLast: Bool
@@ -132,28 +131,22 @@ struct ToolRow: View, Equatable {
     let state: ToolState
     var style = Style.plain
     var groupPosition = GroupPosition(isFirst: true, isLast: true)
-    var isDimmed = false
     var isSelected = false
     /// The first result, which Return opens before any arrow is pressed.
     var isSuggested = false
     let model: SettingsModel
 
     @State private var isHovered = false
-    @Environment(\.colorSchemeContrast) private var contrast
 
     static func == (lhs: ToolRow, rhs: ToolRow) -> Bool {
         lhs.tool.id == rhs.tool.id && lhs.state == rhs.state && lhs.style == rhs.style
             && lhs.groupPosition == rhs.groupPosition
-            && lhs.isDimmed == rhs.isDimmed && lhs.isSelected == rhs.isSelected && lhs.isSuggested == rhs.isSuggested
+            && lhs.isSelected == rhs.isSelected && lhs.isSuggested == rhs.isSuggested
     }
 
     private var match: String { if case .found(let match) = style { return match } else { return "" } }
     private var hasLine: Bool { style != .plain }
     private var isOff: Bool { !state.counts && !tool.features.isEmpty }
-    private var opensPage: Bool {
-        if case .page = tool.opens { return true }
-        return false
-    }
     private var canOpenDetail: Bool {
         !(state.opensWindow && tool.settings.isEmpty)
     }
@@ -183,7 +176,7 @@ struct ToolRow: View, Equatable {
 
             if canOpenDetail {
                 Button { model.activate(tool) } label: {
-                    Image(systemName: opensPage ? "chevron.right" : "chevron.down")
+                    Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(isHovered || isSelected ? DS.Settings.ink : DS.Settings.ink2.opacity(0.65))
                         .frame(width: 16, height: 24)
@@ -208,9 +201,7 @@ struct ToolRow: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
-        .onHover { inside in withAnimation(.linear(duration: 0.08)) { isHovered = inside } }
-        .opacity(isDimmed && contrast != .increased ? 0.68 : 1)
-        .animation(.easeOut(duration: 0.12), value: isDimmed)
+        .onHover { inside in isHovered = inside }
     }
 
     private var leadingLabel: some View {
@@ -241,193 +232,5 @@ struct ToolRow: View, Equatable {
         }
         .padding(.vertical, hasLine ? 8 : 6)
         .contentShape(Rectangle())
-    }
-}
-
-/// A tool's icon, name and one line on the left, with its action button and
-/// trailing switch on the right: the top of its open sheet.
-struct ToolHeader: View {
-    let tool: Tool
-    let state: ToolState
-    let model: SettingsModel
-
-    var body: some View {
-        HStack(alignment: .top, spacing: DS.Space.medium) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 10) {
-                    SettingsGlyph(name: tool.icon, tint: DS.Settings.tint(for: tool.group), side: 23)
-                    Text(state.title).font(DS.Settings.title).tracking(-0.3).foregroundStyle(DS.Settings.ink)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Text(state.unavailableText ?? state.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
-                if let need = state.needText {
-                    Text(need).font(DS.Settings.line).foregroundStyle(DS.Settings.warn)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            HStack(spacing: DS.Space.small) {
-                if let button = state.needButton {
-                    Button(button) { model.need(of: tool)?.action() }.buttonStyle(SettingsPillStyle())
-                } else if state.opensWindow {
-                    Button(model.catalog.context.t.open) { model.openWindow(of: tool) }.buttonStyle(SettingsPillStyle())
-                }
-                if let isOn = state.isOn {
-                    Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(state.title) }
-                        .toggleStyle(SettingsToggleStyle(showsLabel: false))
-                }
-            }
-            .padding(.top, 2)
-        }
-    }
-}
-
-/// An open tool, in the place of its row, floating cleanly above the list.
-struct ToolSheet: View {
-    let tool: Tool
-    let state: ToolState
-    /// 0 as low as the row it came from, 1 all of it. Only the clip follows it:
-    /// the sheet itself is laid out once.
-    let opened: CGFloat
-    let model: SettingsModel
-
-    var body: some View {
-        let more = model.more(of: tool)
-        VStack(alignment: .leading, spacing: 0) {
-            ToolHeader(tool: tool, state: state, model: model)
-                .contentShape(Rectangle())
-                .onTapGesture { model.close(animated: true) }
-                .overlay {
-                    if model.selection == .tool(tool.id) {
-                        RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous)
-                            .strokeBorder(DS.Settings.accent, lineWidth: 2)
-                            .padding(.horizontal, -8).padding(.vertical, -6)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .padding(.bottom, 14)
-            Rectangle().fill(DS.Settings.rule).frame(height: 1)
-            SettingList(tool: tool, settings: model.core(of: tool), grouped: false, model: model)
-            if more.isEmpty {
-                Color.clear.frame(height: 12)
-            } else {
-                moreRow(more)
-                if model.showsMore {
-                    SettingList(tool: tool, settings: more, grouped: false, model: model).padding(.bottom, 16)
-                }
-            }
-        }
-        .padding(.top, 18)
-        .padding(.horizontal, DS.Settings.sheetInset)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipShape(FoldShape(opened: opened))
-        .background {
-            FoldShape(opened: opened)
-                .fill(DS.Settings.sheet)
-                // A layer's shadow, not a ShapeStyle one: those stall a redraw.
-                .shadow(color: .black.opacity(0.28), radius: 20, y: 12)
-            FoldShape(opened: opened).strokeBorder(DS.Settings.sheetEdge, lineWidth: 1)
-        }
-        .padding(.horizontal, -10)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(tool.title)
-    }
-
-    private func moreRow(_ more: [Setting]) -> some View {
-        Button(action: model.toggleMore) {
-            HStack(spacing: 10) {
-                Text(model.catalog.context.t.more).font(DS.Settings.controlEmphasis).foregroundStyle(DS.Settings.ink)
-                Text(summary(of: more)).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: model.showsMore ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(DS.Settings.ink2)
-            }
-            .frame(height: 42)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .modifier(RowPlate(isFilled: model.selection == .more(tool.id), isRinged: model.selection == .more(tool.id), inset: 8))
-        .overlay(alignment: .top) { Rectangle().fill(DS.Settings.rule).frame(height: 1) }
-        .id(SettingsModel.Item.more(tool.id).id)
-        .accessibilityLabel(model.catalog.context.t.more)
-        .accessibilityValue(summary(of: more))
-    }
-
-    /// The headings under More, or without any the names of its settings.
-    private func summary(of more: [Setting]) -> String {
-        var seen = Set<String>()
-        let sections = more.compactMap(\.section).filter { seen.insert($0).inserted }
-        return (sections.isEmpty ? more.map(\.title) : sections).joined(separator: ", ")
-    }
-}
-
-/// The sheet's outline on its way from the height of a row to all of it.
-private struct FoldShape: InsettableShape {
-    var opened: CGFloat
-    var insetAmount: CGFloat = 0
-
-    var animatableData: CGFloat {
-        get { opened }
-        set { opened = newValue }
-    }
-
-    func inset(by amount: CGFloat) -> FoldShape {
-        var copy = self
-        copy.insetAmount += amount
-        return copy
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let closed = min(DS.Settings.rowHeight, rect.height)
-        let height = closed + (rect.height - closed) * opened
-        let r = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height).insetBy(dx: insetAmount, dy: insetAmount)
-        return Path(roundedRect: r, cornerRadius: max(0, DS.Settings.sheetRadius - insetAmount), style: .continuous)
-    }
-}
-
-/// Stacks rows and moves those under a sheet with it. The list has its final
-/// height from the first frame, so an opening sheet costs one layout and the
-/// rows only change place.
-struct FoldLayout: Layout {
-    enum Role { case still, opening, closing }
-
-    struct Key: LayoutValueKey {
-        static let defaultValue = Role.still
-    }
-
-    var opened: CGFloat
-    var remaining: CGFloat
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(opened, remaining) }
-        set { opened = newValue.first; remaining = newValue.second }
-    }
-
-    func makeCache(subviews: Subviews) -> [CGSize] { [] }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) -> CGSize {
-        let width = proposal.width ?? DS.Settings.column
-        cache = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
-        return CGSize(width: width, height: cache.map(\.height).reduce(0, +))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) {
-        if cache.count != subviews.count {
-            cache = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)) }
-        }
-        var y = bounds.minY
-        for (subview, size) in zip(subviews, cache) {
-            subview.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: size.height))
-            let share: CGFloat
-            switch subview[Key.self] {
-            case .still: share = 1
-            case .opening: share = opened
-            case .closing: share = remaining
-            }
-            let closed = min(DS.Settings.rowHeight, size.height)
-            y += closed + (size.height - closed) * share
-        }
     }
 }

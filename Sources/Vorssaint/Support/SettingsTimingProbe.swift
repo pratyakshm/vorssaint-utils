@@ -98,7 +98,20 @@ enum SettingsTimingProbe {
             }
             logMemory("after all pages")
 
-            SettingsRouter.shared.request(FeatureSettingsDestination(.general))
+            // General may route to an app detail. Start typing on Home.
+            if let model = SettingsModel.current {
+                model.goHome()
+                SettingsSnapshotProbe.advance(restSeconds)
+                for id in ["switcher", "windowLayout", "clipboard", "mouseButtons"] {
+                    guard let tool = model.catalog.tool(id), tool.isOffered else { continue }
+                    log("open row \(id)", measure(pageSeconds) { model.activate(tool) })
+                    if model.place != .page(tool: id, setting: nil) { failures.append("wrong detail for \(id)") }
+                    // Measure the invalidation after a control changes without running a service.
+                    log("refresh \(id)", measure(keySeconds) { model.touch() })
+                    log("back \(id)", measure(pageSeconds) { model.back() })
+                    if model.place != .home { failures.append("wrong return from \(id)") }
+                }
+            }
             SettingsSnapshotProbe.advance(1)
             for visit in ["first", "again"] {
                 guard let field = searchField(in: window), window.makeFirstResponder(field),

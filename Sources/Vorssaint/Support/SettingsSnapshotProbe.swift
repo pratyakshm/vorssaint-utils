@@ -13,7 +13,7 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// inspected beside a running copy of the app. Usage:
 /// `--settings-snapshot <dir>`, with any of
 /// - `--page <name>`: only screens whose name starts with this: `home`, `all`,
-///   `app`, `search`, `sheet-<tool id>`, `more-<tool id>`, `page-<tool id>` for
+///   `app`, `search`, `page-<tool id>` for
 ///   a tool with a page, `sub-<setting id>` for a page inside a tool (default:
 ///   every one); `tool` or `tool-homebrew` takes the work tools' own windows,
 ///   drawn as inactive ones
@@ -173,18 +173,8 @@ enum SettingsSnapshotProbe {
             Target(name: "search") { $0.query = query },
         ]
         for tool in Catalog.shared.tools where tool.isOffered {
-            if case .page = tool.opens {
-                result.append(Target(name: "page-\(tool.id)") { $0.push(.page(tool: tool.id, setting: nil)) })
-                continue
-            }
-            guard !tool.settings.isEmpty else { continue }
-            result.append(Target(name: "sheet-\(tool.id)") { $0.show(tool, setting: nil) })
-            if tool.settings.contains(where: { $0.tier == .more }) {
-                result.append(Target(name: "more-\(tool.id)") {
-                    $0.show(tool, setting: nil)
-                    $0.toggleMore()
-                })
-            }
+            guard !tool.settings.isEmpty || tool.main != nil else { continue }
+            result.append(Target(name: "page-\(tool.id)") { $0.show(tool, setting: nil) })
         }
         for found in Catalog.shared.settings where found.tool.isOffered {
             switch found.setting.control {

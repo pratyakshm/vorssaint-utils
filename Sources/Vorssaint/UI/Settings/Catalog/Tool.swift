@@ -4,7 +4,7 @@
 import SwiftUI
 
 /// One row of the Settings window: a tool as people name it, which can be made
-/// of several features. Home, All tools, sheets, search and links read nothing
+/// of several features. Home, All tools, pages, search and links read nothing
 /// else. How to add one: see the group files beside this one.
 struct Tool: Identifiable {
     enum Group: CaseIterable {
@@ -12,12 +12,9 @@ struct Tool: Identifiable {
     }
 
     enum Opens {
-        /// In place, under its row.
-        case sheet
-        /// A pushed page, for a tool whose settings are taller than the window.
         case page
         /// Its own window. The row gets an Open button; settings, if any, stay
-        /// in the row's sheet.
+        /// on its detail page.
         case window(SettingsPage)
     }
 
@@ -46,7 +43,7 @@ struct Tool: Identifiable {
     let settings: [Setting]
 
     init(_ id: String, _ group: Group, _ title: String, _ line: String,
-         features: [AppFeature] = [], main: AppFeature? = nil, opens: Opens = .sheet,
+         features: [AppFeature] = [], main: AppFeature? = nil, opens: Opens = .page,
          keywords: [String] = [], pages: [SettingsPage] = [],
          readout: @escaping () -> String? = { nil },
          need: @escaping () -> ToolNeed? = { nil },
