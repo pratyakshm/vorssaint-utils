@@ -73,6 +73,7 @@ enum SettingsTimingProbe {
 
         SettingsSnapshotProbe.prepareApplication(look: look)
         logMemory("before opening")
+        var leftOpen: Data?
         autoreleasepool {
             var window: NSWindow!
             log("open, cold", measure(openSeconds) { window = open() })
@@ -125,6 +126,7 @@ enum SettingsTimingProbe {
             logMemory("before tabs")
             if let model = SettingsModel.current { timeTabs(window, model: model, failures: &failures, log: log) }
             logMemory("with tabs")
+            leftOpen = SettingsModel.current?.tabs.saved
             if let model = SettingsModel.current {
                 while model.tabs.all.count > 1 { model.closeTab(model.tabs.frontID) }
                 model.goHome()
@@ -151,8 +153,12 @@ enum SettingsTimingProbe {
         checkClose("after browsing and closing")
         for cycle in 1...3 {
             autoreleasepool {
+                // One of the openings finds tabs left open.
+                SettingsSnapshotProbe.override([DefaultsKey.settingsTabs: cycle == 2 ? leftOpen ?? Data() : ""])
                 var next: NSWindow!
                 log(cycle == 1 ? "open, rebuilt" : "reopen \(cycle)", measure(openSeconds) { next = open() })
+                let count = SettingsModel.current?.tabs.all.count ?? 0
+                if (count > 1) != (cycle == 2) { failures.append("opening \(cycle) shows \(count) tabs") }
                 close(next)
             }
             checkClose("after close \(cycle)")

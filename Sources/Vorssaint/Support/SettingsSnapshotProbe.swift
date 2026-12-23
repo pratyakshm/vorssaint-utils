@@ -150,13 +150,17 @@ enum SettingsSnapshotProbe {
     /// The volatile argument domain outranks saved preferences for this
     /// process and is never written to disk.
     private static func overrideFeatures(_ choice: String) {
-        let defaults = UserDefaults.standard
-        var overrides = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         // Every run starts with one tab, whatever was left open here.
-        overrides[DefaultsKey.settingsTabs] = ""
-        for feature in AppFeature.allCases where choice != "saved" {
-            overrides[feature.availabilityKey] = choice == "all" || feature.installedByDefault
-        }
+        override([DefaultsKey.settingsTabs: ""])
+        guard choice != "saved" else { return }
+        override(Dictionary(uniqueKeysWithValues: AppFeature.allCases.map {
+            ($0.availabilityKey, choice == "all" || $0.installedByDefault)
+        }))
+    }
+
+    static func override(_ values: [String: Any]) {
+        let defaults = UserDefaults.standard
+        let overrides = defaults.volatileDomain(forName: UserDefaults.argumentDomain).merging(values) { $1 }
         defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
         defaults.setVolatileDomain(overrides, forName: UserDefaults.argumentDomain)
     }
