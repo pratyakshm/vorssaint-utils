@@ -7,17 +7,19 @@ import SwiftUI
 /// switch is inside.
 struct HomeTiles: View {
     static let columns = 2
+    /// Tiles before More.
+    static let most = 6
     private static let gap: CGFloat = 14
-    let model: SettingsModel
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
-        let (on, off) = model.homePlaces
-        let shown = model.showsMore || on.isEmpty ? on + off : on
+        let (first, more) = model.homePlaces
+        let shown = model.showsMore || first.isEmpty ? first + more : first
         let rows = (shown.count + Self.columns - 1) / Self.columns
         let asks = model.waitingPermissions.count
         // Every tile fits a new window (600 points) without scrolling.
         let room = 436 - CGFloat(asks) * 58 - CGFloat(rows - 1) * Self.gap
-        let height = min(98, max(66, (room / CGFloat(max(1, rows))).rounded(.down)))
+        let height = min(112, max(64, (room / CGFloat(max(1, rows))).rounded(.down)))
         VStack(spacing: Self.gap) {
             PermissionPrompts(model: model)
             Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {
@@ -26,7 +28,7 @@ struct HomeTiles: View {
                         ForEach(0..<Self.columns, id: \.self) { column in
                             let index = row * Self.columns + column
                             if shown.indices.contains(index) {
-                                tile(shown[index], isOn: index < on.count, height: height)
+                                tile(shown[index], height: height)
                             } else {
                                 Color.clear.frame(height: 0)
                             }
@@ -37,11 +39,13 @@ struct HomeTiles: View {
         }
     }
 
-    private func tile(_ place: ToolPlace, isOn: Bool, height: CGFloat) -> some View {
+    private func tile(_ place: ToolPlace, height: CGFloat) -> some View {
         let item = SettingsModel.Item.place(place.id)
-        let need = model.tools(in: place).lazy.compactMap { model.need(of: $0) }.first { $0.permission == nil }
+        let tools = model.tools(in: place)
+        let isOn = tools.contains(where: \.isOn)
+        let need = tools.lazy.compactMap { model.need(of: $0) }.first { $0.permission == nil }
         return PlaceTile(place: place, title: place.title(model.catalog.context),
-                         fact: need?.text ?? (isOn ? place.fact(model.tools(in: place)) : nil),
+                         fact: need?.text ?? (isOn ? place.fact(tools) : nil),
                          warns: need != nil, isOn: isOn, isSelected: model.selection == item, height: height) {
             model.activate(place)
         }
@@ -69,8 +73,8 @@ private struct PlaceTile: View, Equatable {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 18) {
-                PlaceGlyph(id: place.id, tint: place.tint, side: 46)
+            HStack(spacing: 20) {
+                PlaceGlyph(id: place.id, tint: place.tint, side: height < 90 ? 44 : 52)
                     .opacity(isOn ? 1 : 0.7)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
@@ -137,7 +141,7 @@ private struct TileStyle: ButtonStyle {
 
 /// One line per missing permission, however many tools wait for it.
 struct PermissionPrompts: View {
-    let model: SettingsModel
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         let c = model.catalog.context

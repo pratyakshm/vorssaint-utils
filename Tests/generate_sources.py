@@ -369,9 +369,8 @@ def main():
               .replace("    private var footer:", "    @ViewBuilder var footer:", 1)
           + declaration(settings_root, "    private func footerBar<Content: View>(")
               .replace("    private func", "    func", 1)
-          + declaration(settings_root, "    private func link(_ title: String, action:")
-              .replace("    private func", "    func", 1)
-          + "}\n")
+          + "}\n"
+          + declaration("Sources/Vorssaint/UI/Settings/Window/HomeTiles.swift", "struct SettingsLink: View {"))
     write("CleanerLayout.swift", "import SwiftUI\nextension CleanerLayoutTests.Results {\n"
           + "".join(declaration(cleaner_view, prefix).replace("    private ", "    @ViewBuilder\n    ", 1)
                     for prefix in ["    private var resultsState:", "    private var resultsGroups:",
@@ -381,7 +380,11 @@ def main():
     # DS.Radius, so the test target needs the same tokens. The full Theme
     # needs AppKit services, so extract only the DS type here.
     write("DSTokens.swift", "import SwiftUI\n"
-          + declaration("Sources/Vorssaint/UI/Theme.swift", "enum DS {"))
+          + declaration("Sources/Vorssaint/UI/Theme.swift", "enum DS {")
+          # DS colors Home's places by id; their tools stay out of the target.
+          + "struct ToolPlace {\n"
+          + declaration("Sources/Vorssaint/UI/Settings/Catalog/ToolPlace.swift", "    enum ID: String, CaseIterable {")
+          + "}\n")
     # The three state checkbox is only tested through its sources, so the row must draw them.
     if declaration(cleaner_view, "    private func groupRow(").count('Toggle("", sources: groupMarks(group), isOn: \\.self)') != 1:
         raise ValueError("Expected the Cleaner group row to draw its checkbox from groupMarks")

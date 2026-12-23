@@ -41,6 +41,7 @@ enum UpdateIntroFlowTests {
     class Fixture {
         var settingsWindow: NSWindow?
         var settingsKeepsAppRegular = false
+        var lastSettingsFrame: NSRect?
         var onboardingWindow: NSWindow?
         var supportIntroWindow: NSWindow?
         var supportIntroCanClose = false

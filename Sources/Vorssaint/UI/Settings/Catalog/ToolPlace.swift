@@ -53,15 +53,14 @@ struct ToolPlace: Identifiable {
     /// The one live number or key a tile shows, from what is already known:
     /// asking must never start a measurement.
     func fact(_ tools: [Tool]) -> String? {
-        let on = tools.filter(\.isOn)
         if id == .mac, let celsius = SystemMonitor.shared.snapshot.cpuTemperature {
             let unit = TemperatureUnit(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.temperatureUnit) ?? "")
             return MetricFormat.temperature(celsius, unit: unit ?? .celsius)
         }
-        if id == .sleep, let end = KeepAwakeManager.shared.endDate {
-            return KeepAwakeCard.remainingText(until: end)
+        if id == .sleep {
+            return KeepAwakeManager.shared.endDate.map(KeepAwakeCard.remainingText)
         }
         // A color format says nothing about the place.
-        return on.lazy.filter { $0.id != "colorPicker" }.compactMap { $0.readout() }.first
+        return tools.lazy.filter { $0.isOn && $0.id != "colorPicker" }.compactMap { $0.readout() }.first
     }
 }

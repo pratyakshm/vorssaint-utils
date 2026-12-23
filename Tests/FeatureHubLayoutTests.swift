@@ -15,14 +15,18 @@ enum FeatureHubLayoutTests {
     }
 
     final class FooterModel: ObservableObject {
-        enum Place: Equatable { case home, all, app }
+        enum Place: Equatable { case home, app }
+        enum Item { case more }
         @Published var isSearching = false
         @Published var place = Place.home
         var pushed: [Place] = []
         let catalog = Catalog(language: .enUS, tools: [
             Tool("switcher", .windows, "Window switcher", "Switch apps", features: [.switcher]),
         ])
-        var offeredTools: [Tool] { catalog.tools }
+        @Published var showsMore = false
+        var selection: Item?
+        let homePlaces = (first: [ToolPlace.ID.mac], more: [ToolPlace.ID.input])
+        func showMore() { showsMore = true }
         func push(_ place: Place) { pushed.append(place) }
     }
 
@@ -31,6 +35,7 @@ enum FeatureHubLayoutTests {
         @ObservedObject var model: FooterModel
         @ObservedObject var runtime = FeatureRuntime.shared
         var t: SettingsCatalogStrings { model.catalog.context.t }
+        let column = DS.Settings.wideColumn
         var body: some View { footer }
     }
 
@@ -61,13 +66,17 @@ enum FeatureHubLayoutTests {
         let t = model.catalog.context.t
         TestLayout.settle(host)
         let textsOff = visibleStrings(in: host)
-        suite.expect(textsOff.contains(t.mostUsedFirst) && !textsOff.contains(hub.restartButton),
-                     "SettingsRoot footer shows most-used hint instead of restart link while no unload is pending")
+        suite.expect(textsOff.contains(t.appSettings) && textsOff.contains(t.more) && !textsOff.contains(hub.restartButton),
+                     "SettingsRoot footer stays quiet while no unload is pending")
+
+        model.showMore()
+        TestLayout.settle(host)
+        suite.expect(!visibleStrings(in: host).contains(t.more), "SettingsRoot footer drops More once every place shows")
 
         runtime.needsRestartToUnload = true
         TestLayout.settle(host)
         let textsOn = visibleStrings(in: host)
-        suite.expect(textsOn.contains(hub.restartButton) && !textsOn.contains(t.mostUsedFirst),
+        suite.expect(textsOn.contains(hub.restartButton),
                      "SettingsRoot footer reveals the restart link when FeatureRuntime.needsRestartToUnload turns on")
 
         model.isSearching = true

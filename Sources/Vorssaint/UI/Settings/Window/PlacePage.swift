@@ -6,7 +6,7 @@ import SwiftUI
 /// A place: its live thing, the tools that are on, and one line to add more.
 struct PlacePage: View {
     let place: ToolPlace
-    let model: SettingsModel
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         let (on, off) = model.split(place)
@@ -30,7 +30,7 @@ struct PlacePage: View {
 /// The live thing on top of a place. A place without one starts at its tools.
 struct PlaceHero: View {
     let id: ToolPlace.ID
-    let model: SettingsModel
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         switch id {
@@ -42,7 +42,7 @@ struct PlaceHero: View {
 /// Tools as one raised group of big rows.
 struct ToolRows: View {
     let tools: [Tool]
-    let model: SettingsModel
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         VStack(spacing: 0) {

@@ -18,7 +18,7 @@ final class SettingsModel: ObservableObject {
     }
 
     enum Place: Equatable, Codable {
-        /// Places with something on, most used first.
+        /// The few most used places with something on.
         case home
         /// One place: its tools that are on, then what can be added.
         case place(ToolPlace.ID)
@@ -32,7 +32,7 @@ final class SettingsModel: ObservableObject {
         case place(ToolPlace.ID)
         case tool(String)
         case setting(tool: String, id: String)
-        /// Shows what is off: places on Home, tools in a place.
+        /// Shows the rest: places on Home, tools that are off in a place.
         case more
 
         /// Also the scroll position's name.
@@ -118,10 +118,12 @@ final class SettingsModel: ObservableObject {
     /// Home's order, fixed while the window is open so nothing moves away
     /// from the pointer.
     private var order: [ToolPlace.ID] = []
+    /// How many of them Home shows before More.
+    private var homeCount = 0
     /// What counted as on when this screen appeared, so a tool switched on or
     /// off keeps its place until the next one.
     private var settled: Set<String> = []
-    /// Screens that also show what is off.
+    /// Screens that show the rest as well.
     @Published private var opened: Set<String> = []
     private var isVisible = false
     private var hasOpened = false
@@ -193,7 +195,9 @@ final class SettingsModel: ObservableObject {
                 (id: place.id.rawValue, features: place.tools.compactMap(catalog.tool).flatMap(\.features))
             }).compactMap(ToolPlace.ID.init(rawValue:))
             let needing = Set(offeredTools.filter { need(of: $0) != nil }.compactMap { ToolPlace.of($0)?.id })
-            order = used.filter(needing.contains) + used.filter { !needing.contains($0) }
+            let on = used.filter { tools(in: .with($0)).contains(where: \.isOn) }
+            order = on.filter(needing.contains) + on.filter { !needing.contains($0) } + used.filter { !on.contains($0) }
+            homeCount = min(HomeTiles.most, on.count)
             if hasOpened { openHome() } else { restoreTabs() }
             hasOpened = true
         }
@@ -297,7 +301,6 @@ final class SettingsModel: ObservableObject {
         settled = Set(offeredTools.filter { $0.isOn || recent[$0.id] != nil }.map(\.id))
     }
 
-    /// Whether this screen also shows what is off.
     var showsMore: Bool { opened.contains("\(place)") }
     func showMore() { opened.insert("\(place)") }
 
@@ -308,12 +311,12 @@ final class SettingsModel: ObservableObject {
         return (on, all.filter { tool in !on.contains { $0.id == tool.id } })
     }
 
-    /// Home's places with something on, and the others.
-    var homePlaces: (on: [ToolPlace], off: [ToolPlace]) {
-        let ids = order.isEmpty ? ToolPlace.ID.allCases : order
-        let all = ids.map(ToolPlace.with).filter { !tools(in: $0).isEmpty }
-        let on = all.filter { !split($0).on.isEmpty }
-        return (on, all.filter { place in !on.contains { $0.id == place.id } })
+    /// The few places Home opens with, and the ones behind More.
+    var homePlaces: (first: [ToolPlace], more: [ToolPlace]) {
+        func offered(_ ids: ArraySlice<ToolPlace.ID>) -> [ToolPlace] {
+            ids.map(ToolPlace.with).filter { !tools(in: $0).isEmpty }
+        }
+        return (offered(order.prefix(homeCount)), offered(order.dropFirst(homeCount)))
     }
 
     /// What Home or a place asks for once, on top of its tiles or rows.
@@ -377,9 +380,9 @@ final class SettingsModel: ObservableObject {
                 + pageSettings(tool: tool, setting: setting).map { .setting(tool: id, id: $0.id) }
         }
         if place == .home {
-            let (on, off) = homePlaces
-            let all = showsMore || on.isEmpty
-            return (all ? on + off : on).map { .place($0.id) } + (all || off.isEmpty ? [] : [.more])
+            let (first, more) = homePlaces
+            let all = showsMore || first.isEmpty
+            return (all ? first + more : first).map { .place($0.id) } + (all || more.isEmpty ? [] : [.more])
         }
         let hasMore: Bool
         if case .place(let id) = place {

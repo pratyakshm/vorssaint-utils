@@ -106,7 +106,7 @@ struct ToolState: Equatable {
         } else if let off = recentlyOff[tool.id], !counts, Calendar.current.isDateInToday(off) {
             readout = t.offSinceToday
         } else if tool.main == nil, tool.features.count > 1 {
-            readout = tool.readout() ?? String(format: t.onCountFormat, tool.featuresOn)
+            readout = counts ? tool.readout() ?? String(format: t.onCountFormat, tool.featuresOn) : nil
         } else {
             readout = counts || tool.features.isEmpty ? tool.readout() : nil
         }
@@ -115,7 +115,8 @@ struct ToolState: Equatable {
 }
 
 /// A tool as one big line: icon and name on the left, one fact and the switch
-/// on the right. The line itself opens the tool.
+/// on the right. The line itself opens the tool; only one with nothing to
+/// switch or press there says so with an arrow.
 struct ToolRow: View, Equatable {
     enum Style: Equatable {
         case plain
@@ -215,6 +216,13 @@ struct ToolRow: View, Equatable {
             } else if let readout = state.readout {
                 Text(readout).font(DS.Settings.control.monospacedDigit()).foregroundStyle(DS.Settings.ink2)
                     .multilineTextAlignment(.trailing)
+            }
+
+            if !hasControls {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(DS.Settings.ink2.opacity(isHovered || isSelected ? 1 : 0.6))
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 8)

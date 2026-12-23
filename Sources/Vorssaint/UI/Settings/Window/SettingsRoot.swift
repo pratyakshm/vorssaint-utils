@@ -245,9 +245,10 @@ struct SettingsRoot: View {
         if model.isSearching {
             footerBar { Text(t.keysHint).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2) }
         } else if model.place == .home {
+            let places = model.homePlaces
             footerBar {
                 HStack(spacing: 6) {
-                    if !model.showsMore, !model.homePlaces.on.isEmpty, !model.homePlaces.off.isEmpty {
+                    if !model.showsMore, !places.first.isEmpty, !places.more.isEmpty {
                         SettingsLink(title: t.more, isSelected: model.selection == .more) { model.showMore() }
                     }
                     SettingsLink(title: t.appSettings) { model.push(.app) }
