@@ -261,20 +261,25 @@ enum RecorderExportPresetTests {
                              "a menu lists \(quality.rawValue) by its name and what it trades in \(language.rawValue)")
             }
         }
-        // Both places a preset is picked list every one of them that way.
-        for path in ["Sources/Vorssaint/UI/Recorder/RecorderExportFormatControl.swift",
-                     "Sources/Vorssaint/UI/Settings/ScreenRecorderSettings.swift"] {
-            let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            let listed = source.contains("ForEach(RecorderSupport.Quality.allCases, id: \\.rawValue) { quality in\n")
-                && source.contains("Text(strings.qualityChoice(quality)).tag(quality.rawValue)")
-            suite.expect(listed, "\(path) lists every preset with what it trades")
-        }
-        // Settings reads the stored value directly, so it is the one place a
-        // value this version does not know could show as nothing picked.
-        let settings = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/ScreenRecorderSettings.swift",
-                                    encoding: .utf8)) ?? ""
-        suite.expect(settings.contains("get: { RecorderSupport.sanitizedQuality(qualityRaw).rawValue }")
-                && !settings.contains("selection: $qualityRaw"),
+        // The export format control lists every preset with what it trades.
+        let exportPickerPath = "Sources/Vorssaint/UI/Recorder/RecorderExportFormatControl.swift"
+        let exportPickerSource = (try? String(contentsOfFile: exportPickerPath, encoding: .utf8)) ?? ""
+        let exportPickerListed = exportPickerSource.contains("ForEach(RecorderSupport.Quality.allCases, id: \\.rawValue) { quality in\n")
+            && exportPickerSource.contains("Text(strings.qualityChoice(quality)).tag(quality.rawValue)")
+        suite.expect(exportPickerListed, "\(exportPickerPath) lists every preset with what it trades")
+        // Catalog screenRecorder.quality lists every preset and sanitizes any
+        // stored preset this version does not know to Balanced.
+        let captureSettings = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogCaptureSoundDisplay+Capture.swift",
+            encoding: .utf8)) ?? ""
+        let qualitySetting = captureSettings
+            .components(separatedBy: "Setting(\"screenRecorder.quality\"").dropFirst().first?
+            .components(separatedBy: "Setting(\"").first ?? ""
+        suite.expect(qualitySetting.contains("RecorderSupport.Quality.allCases.map { Choice($0.rawValue, rec.qualityChoice($0)) }"),
+                     "Catalog screenRecorder.quality lists every preset with what it trades")
+        suite.expect(qualitySetting.contains("RecorderSupport.sanitizedQuality(")
+                && qualitySetting.contains("DefaultsKey.recorderQuality")
+                && qualitySetting.contains(").rawValue"),
                      "Settings shows a stored preset it does not know as Balanced")
     }
 

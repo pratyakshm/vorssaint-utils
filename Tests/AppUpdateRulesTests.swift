@@ -261,10 +261,12 @@ enum AppUpdateRulesContract {
                      && source.contains("Text(updates.uncomparableAppNames.joined(separator: \", \"))"),
                      "apps named as not compared get their own note and keep an empty list from reading as current")
 
-        // Settings hosts the full list and the menu bar panel the compact one,
-        // whose rows have no width to spare for the visible menu.
+        // Settings work window hosts the full list, Catalog hosts the rules-only
+        // view, and the menu bar panel hosts the compact one.
         let settings = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/AppUpdatesSettings.swift",
                                     encoding: .utf8)) ?? ""
+        let catalogSystem = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogSystem.swift",
+                                         encoding: .utf8)) ?? ""
         let panel = (try? String(contentsOfFile: "Sources/Vorssaint/UI/MenuPanel/PanelAppUpdatesView.swift",
                                  encoding: .utf8)) ?? ""
         let row = (source.components(separatedBy: "private func row(_ item: AppUpdatesSupport.Item) -> some View {")
@@ -272,7 +274,9 @@ enum AppUpdateRulesContract {
         let glyph = "Image(systemName: \"ellipsis.circle\")"
         let gated = row.components(separatedBy: "if !compact, item.bundleID != nil {")
         suite.expect(source.contains("var compact = false")
-                     && settings.contains("AppUpdatesListView()") && panel.contains("AppUpdatesListView(compact: true)")
+                     && settings.contains("AppUpdatesListView()")
+                     && catalogSystem.contains("AppUpdatesListView(rulesOnly: true)")
+                     && panel.contains("AppUpdatesListView(compact: true)")
                      && gated.count == 2 && !gated[0].contains(glyph) && gated[1].contains(glyph)
                      && row.contains(".contextMenu { ruleActions(for: item) }"),
                      "Settings rows show the menu button and panel rows keep only the context menu with the same actions")

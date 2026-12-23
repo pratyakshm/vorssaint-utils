@@ -22,139 +22,327 @@ enum SettingsFeatureTests {
         }
     }
 
-    /// Boundaries of the production command closures and the island view.
+    /// Boundaries of the production Command Bar settings projection and router.
     enum SearchCommands {
         static let router = SettingsRouter()
 
-        static func openSettings(at destination: FeatureSettingsDestination, targetFeature: AppFeature?,
-                                 sidebarFeature: AppFeature?) {
-            router.request(destination, targetFeature: targetFeature, sidebarFeature: sidebarFeature)
+        static func openSettings(at destination: FeatureSettingsDestination) {
+            router.request(destination)
+        }
+
+        static func openSettings(at page: SettingsPage) {
+            router.request(FeatureSettingsDestination(page))
         }
     }
 
-    final class IslandSettings {
-        let router: SettingsRouter
-        var tab = NotchSettingsTab.layout
-        var selectedModule = NotchModule.controls
+    /// Runs the extracted production SettingsModel.search(_:) over a test Catalog.
+    final class SearchModel {
+        let catalog: Catalog
+        var tools: [Tool] { catalog.tools }
 
-        init(router: SettingsRouter) { self.router = router }
+        init(catalog: Catalog) { self.catalog = catalog }
+
+        func core(of tool: Tool) -> [Setting] {
+            tool.settings.filter { $0.tier == .core && tool.shows($0) }
+        }
+    }
+
+    /// Builds a localized Catalog fixture mirroring production tool/setting
+    /// identities, links, work-tool routes, and Island destinations.
+    static func sampleCatalog(language: AppLanguage, showDiskAlertThreshold: Bool = true,
+                              showScrolling: Bool = true) -> Catalog {
+        let s = Strings.localized(language)
+        let hub = FeatureStrings.hub(language)
+        let ss = FeatureStrings.screenshot(language)
+        let alerts = FeatureStrings.monitorAlerts(language)
+        let brightness = FeatureStrings.brightness(language)
+        let notch = FeatureStrings.notch(language)
+        let editor = FeatureStrings.notchEditor(language)
+        let music = FeatureStrings.notchMusicExtras(language)
+        let clip = FeatureStrings.clipboard(language)
+        let calendar = FeatureStrings.notchCalendar(language)
+        let mascot = FeatureStrings.notchMascot(language)
+
+        let moduleSettings: [Setting] = NotchModule.allCases.map { module in
+            var nested: [Setting] = []
+            if module == .music {
+                nested = [
+                    Setting("island.lyrics", music.enableLyrics, .feature(.notchLyrics)),
+                    Setting("island.online", music.online, .toggle(DefaultsKey.notchLyricsOnline), feature: .notchLyrics),
+                    Setting("island.queue", music.enableQueue, .feature(.notchQueue)),
+                ]
+            } else if module == .calendar {
+                nested = [
+                    Setting("island.calendarLead", calendar.countdownLead,
+                            .toggle(DefaultsKey.notchCalendarEnabled), feature: .notchCalendar),
+                ]
+            }
+            return Setting("island.part.\(module.rawValue)", module.title(language),
+                           nested.isEmpty ? .toggle(DefaultsKey.notchEnabled) : .page(nested),
+                           links: [FeatureSettingsDestination(notch: .module(module))])
+        }
+
+        let tools: [Tool] = [
+            Tool("dockPreview", .windows, AppFeature.dockPreview.hubTitle(s, hub: hub, language: language),
+                 AppFeature.dockPreview.hubDescription(hub), features: [.dockPreview],
+                 settings: [
+                    Setting("dockPreview.scope", FeatureStrings.quitProtection(language).appScope,
+                            .choice(DefaultsKey.dockPreviewEnabled, [
+                                Choice("all", FeatureStrings.quitProtection(language).allApps),
+                                Choice("selected", FeatureStrings.quitProtection(language).selectedOnly),
+                            ]), tier: .core),
+                 ]),
+            Tool("dockClick", .windows, AppFeature.dockClick.hubTitle(s, hub: hub, language: language),
+                 AppFeature.dockClick.hubDescription(hub), features: [.dockClick, .spacesOrder],
+                 settings: [
+                    Setting("dockClick.spacesOrder", s.spacesOrderName, .feature(.spacesOrder), tier: .core),
+                 ]),
+            Tool("scrolling", .input, FeatureStrings.windowsInput(language).scrollingTitle,
+                 AppFeature.scrollInverter.hubDescription(hub),
+                 features: [.scrollInverter, .scrollHorizontal, .smoothScroll, .linearScroll, .scrollSpeed],
+                 settings: [
+                    Setting("scrolling.invert", AppFeature.scrollInverter.hubTitle(s, hub: hub, language: language),
+                            .feature(.scrollInverter), tier: .core,
+                            links: [FeatureSettingsDestination(.mouse, sectionAnchor: .scrollDirection)]),
+                    Setting("scrolling.horizontal", s.scrollHorizontalName, .feature(.scrollHorizontal), tier: .core),
+                 ]),
+            Tool("zoom", .input, s.zoomSection, AppFeature.scrollZoom.hubDescription(hub),
+                 features: [.scrollZoom], keywords: [s.pinchZoom],
+                 settings: [
+                    Setting("zoom.pinch", s.pinchZoom, .toggle(DefaultsKey.pinchZoomEnabled), tier: .core),
+                 ]),
+            Tool("clipboard", .files, clip.title, AppFeature.clipboardHistory.hubDescription(hub),
+                 features: [.clipboardHistory],
+                 settings: [
+                    Setting("clipboard.open", clip.title, .button(FeatureStrings.settingsCatalog(language).open) {}, tier: .core),
+                    Setting("clipboard.shortcut", s.shelfHotkeyLabel, .shortcut(.clipboard), tier: .core),
+                 ]),
+            Tool("screenshot", .capture, ss.pageTitle, AppFeature.screenshot.hubDescription(hub),
+                 features: [.screenshot],
+                 settings: [
+                    Setting("screenshot.copyImageOnly", ss.copyImageOnlyToggle,
+                            .toggle(DefaultsKey.screenshotCopyImageOnly), tier: .core),
+                    Setting("screenshot.scrollingAutoScroll", ss.scrollingCaptureTitle,
+                            .toggle(DefaultsKey.screenshotScrollingAutoScroll),
+                            keywords: [ss.scrollingAutoScrollToggle],
+                            links: [FeatureSettingsDestination(.screenshot, sectionAnchor: .screenshotScrolling)],
+                            visible: showScrolling),
+                 ]),
+            Tool("screenOCR", .capture, AppFeature.screenOCR.hubTitle(s, hub: hub, language: language),
+                 AppFeature.screenOCR.hubDescription(hub), features: [.screenOCR],
+                 keywords: ["OCR", "recognize text", "copy text"],
+                 settings: [
+                    Setting("screenOCR.confirm", s.ocrShowCopyConfirmationToggle,
+                            .toggle(get: { true }, set: { _ in }), tier: .core),
+                    Setting("screenOCR.qrShortcutEnabled", ScreenCaptureTool.qr.settingsTitle(s, language: language),
+                            .toggle(DefaultsKey.screenQRShortcutEnabled),
+                            links: [FeatureSettingsDestination(.screenshot, sectionAnchor: .screenQR)]),
+                 ]),
+            Tool("keepAwake", .display, AppFeature.keepAwake.hubTitle(s, hub: hub, language: language),
+                 AppFeature.keepAwake.hubDescription(hub), features: [.keepAwake],
+                 settings: [
+                    Setting("keepAwake.jiggle", s.keepAwakeMouseJiggle, .toggle(DefaultsKey.keepAwakeMouseJiggleEnabled),
+                            tier: .core, keywords: ["jiggle"]),
+                 ]),
+            Tool("displays", .display, AppFeature.brightness.hubTitle(s, hub: hub, language: language),
+                 AppFeature.brightness.hubDescription(hub), features: [.brightness],
+                 settings: [
+                    Setting("displays.volume", brightness.volumeToggle, .toggle(DefaultsKey.displayVolumeEnabled), tier: .core),
+                 ]),
+            Tool("monitor", .system, s.tabMonitor, AppFeature.monitorCPU.hubDescription(hub),
+                 features: [.monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices, .fanControl],
+                 settings: [
+                    Setting("monitor.interval", s.monitorIntervalLabel, .toggle(DefaultsKey.monitorAlertDisk),
+                            tier: .core, keywords: ["interval"]),
+                    Setting("monitor.alerts", alerts.section, .page([
+                        Setting("monitor.alertDisk", alerts.disk, .toggle(DefaultsKey.monitorAlertDisk),
+                                keywords: ["storage", "low storage", "free space", "ssd"], feature: .monitorDisk),
+                        Setting("monitor.alertDiskThreshold", alerts.diskThreshold,
+                                .toggle(DefaultsKey.monitorAlertDisk), feature: .monitorDisk,
+                                visible: showDiskAlertThreshold),
+                    ]), links: [FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts)]),
+                    Setting("monitor.fanControl", AppFeature.fanControl.hubTitle(s, hub: hub, language: language),
+                            .feature(.fanControl), links: [FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl)]),
+                 ]),
+            Tool("cleaner", .work, AppFeature.cleaner.hubTitle(s, hub: hub, language: language),
+                 AppFeature.cleaner.hubDescription(hub), features: [.cleaner], opens: .window(.cleaner)),
+            Tool("uninstaller", .work, AppFeature.uninstaller.hubTitle(s, hub: hub, language: language),
+                 AppFeature.uninstaller.hubDescription(hub), features: [.uninstaller], opens: .window(.uninstaller)),
+            Tool("appUpdates", .work, AppFeature.appUpdates.hubTitle(s, hub: hub, language: language),
+                 AppFeature.appUpdates.hubDescription(hub), features: [.appUpdates], opens: .window(.appUpdates)),
+            Tool("island", .system, notch.title, AppFeature.notch.hubDescription(hub),
+                 features: [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer,
+                            .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer,
+                            .notchDownloads, .notchAgents, .notchWatch, .notchMascot],
+                 main: .notch, opens: .page,
+                 settings: [
+                    Setting("island.look", editor.layout, .page([]),
+                            links: [FeatureSettingsDestination(notch: .layout)]),
+                    Setting("island.changes", editor.activity, .page([
+                        Setting("island.levelBelow", notch.levelBelow, .toggle(DefaultsKey.notchVolume)),
+                    ]), links: [FeatureSettingsDestination(notch: .activity)]),
+                    Setting("island.behavior", editor.behavior, .page([]),
+                            links: [FeatureSettingsDestination(notch: .behavior)]),
+                    Setting("island.parts", editor.sections, .page(moduleSettings)),
+                    Setting("island.mascot", mascot.title, .feature(.notchMascot),
+                            links: [FeatureSettingsDestination(.notchMascot)]),
+                 ]),
+            Tool("menuBar", .app, s.menuBarSection, s.monitorMenuBarCaption,
+                 settings: [
+                    Setting("menuBar.readings", CatalogAppStrings.localized(language).readings, .page([]),
+                            links: [FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)]),
+                 ]),
+            Tool("shortcuts", .app, s.shortcutsPageTitle, s.shortcutsPageTitle, pages: [.shortcuts],
+                 settings: [
+                    Setting("shortcuts.keyboardBrightness", brightness.keyboardBrightnessShortcuts,
+                            .toggle(DefaultsKey.brightnessControlEnabled), feature: .brightness,
+                            links: [FeatureSettingsDestination(.shortcuts, sectionAnchor: .keyboardBrightnessShortcuts)]),
+                 ]),
+            Tool("about", .app, s.tabAbout, AppInfo.copyright, pages: [.about, .support]),
+        ]
+        return Catalog(language: language, tools: tools) { feature in
+            feature.hubTitle(s, hub: hub, language: language)
+        }
     }
 
     private static func search(_ suite: TestSuite) {
-        let domain = "vorss.tests.settings-search." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: domain)!
-        defer { defaults.removePersistentDomain(forName: domain) }
-        defaults.setPersistentDomain([
-            DefaultsKey.notchIdleContent: NotchIdleContent.battery.rawValue,
-            DefaultsKey.notchLowBatteryTint: true, DefaultsKey.notchLowBatteryEarly: true,
-            DefaultsKey.notchLyricsEnabled: true, DefaultsKey.notchShelf: true,
-            DefaultsKey.notchClipboardWindow: true, DefaultsKey.monitorAlertDisk: true,
-            DefaultsKey.monitorAlertBattery: true, DefaultsKey.monitorAlertBatteryTemperature: true,
-        ], forName: domain)
+        CatalogTestState.reset()
+        defer { CatalogTestState.reset() }
 
-        func state(battery: Bool = true, keyboardLight: Bool = true) -> SettingsSearchState {
-            SettingsSearchState(defaults: defaults, hardware: .init(
-                battery: battery, notchedDisplay: true, plainDisplay: false,
-                keyboardLight: keyboardLight, bluetoothSleep: true, brightnessOSD: true))
+        // 1. Production Catalog.target covers Island tabs, every NotchModule,
+        // direct catalog routes, feature disambiguation, standalone anchors,
+        // and work tools.
+        let englishCatalog = sampleCatalog(language: .enUS)
+        for location: NotchSettingsLocation in [.layout, .activity, .behavior]
+            + NotchModule.allCases.map(NotchSettingsLocation.module) {
+            let resolved = englishCatalog.target(of: FeatureSettingsDestination(notch: location))
+            suite.expect(resolved?.tool.id == "island" && resolved?.setting != nil,
+                         "Catalog.target resolves NotchSettingsLocation.\(location.id) inside island")
         }
-        let dockOff = state()
-        defaults.set(true, forKey: DefaultsKey.dockPreviewEnabled)
-        let dockOn = state()
-        defaults.removeObject(forKey: DefaultsKey.dockPreviewEnabled)
+        suite.expect(englishCatalog.target(of: FeatureSettingsDestination(.mouse, sectionAnchor: .scrollDirection),
+                                           feature: .scrollInverter)?.setting?.setting.id == "scrolling.invert"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.mouse, sectionAnchor: .scrollDirection),
+                                              feature: .scrollHorizontal)?.setting?.setting.id == "scrolling.horizontal",
+                     "explicit feature hints disambiguate shared scrollDirection anchor")
+        suite.expect(englishCatalog.target(of: FeatureSettingsDestination(.screenshot, sectionAnchor: .screenshotScrolling))?.setting?.setting.id == "screenshot.scrollingAutoScroll"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.screenshot, sectionAnchor: .screenQR))?.setting?.setting.id == "screenOCR.qrShortcutEnabled"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts))?.setting?.setting.id == "monitor.alerts"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.shortcuts, sectionAnchor: .keyboardBrightnessShortcuts))?.setting?.setting.id == "shortcuts.keyboardBrightness"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration))?.setting?.setting.id == "menuBar.readings",
+                     "Catalog.target resolves every standalone settings anchor")
+        suite.expect(englishCatalog.target(of: FeatureSettingsDestination(toolID: "clipboard", settingID: "clipboard.open"))?.setting?.setting.id == "clipboard.open",
+                     "Catalog.target resolves direct Catalog toolID/settingID routes")
+        suite.expect(englishCatalog.target(of: FeatureSettingsDestination(.features)) == nil,
+                     "Catalog.target leaves bare .features for All tools")
+        suite.expect(englishCatalog.target(of: FeatureSettingsDestination(.cleaner))?.tool.id == "cleaner"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.uninstaller))?.tool.id == "uninstaller"
+                     && englishCatalog.target(of: FeatureSettingsDestination(.appUpdates))?.tool.id == "appUpdates",
+                     "Catalog.target resolves Work Tool pages")
+
+        // 2. Production SettingsModel.search across all 18 locales, including
+        // off-state discovery, hardware gating, and setting visibility.
         for (language, strings) in LocalizationTests.languages {
-            let labels = FeatureStrings.quitProtection(language)
-            let queries = [labels.appScope, labels.allApps, labels.selectedOnly, labels.allExceptSelected, labels.exceptions]
-            func dockResults(_ state: SettingsSearchState, available: Bool) -> Set<String> {
-                let items = SettingsDirectory.searchItems(strings, language: language, state: state)
-                    .filter { $0.destination.page == .dock }
-                return Set(queries.filter { query in
-                    SettingsSearchSupport.groupedMatchingItems(
-                        query: query, items: items, isAvailable: { $0 != .dockPreview || available })
-                        .flatMap(\.suggestions).contains {
-                            $0.title == query && $0.item.feature == .dockPreview
-                        }
-                })
-            }
-            suite.expect(dockResults(dockOn, available: true) == Set(queries)
-                         && dockResults(dockOff, available: true).isEmpty
-                         && dockResults(dockOn, available: false).isEmpty,
-                         "Dock app filter search follows feature availability in \(language.rawValue)")
-        }
-        for (language, strings) in LocalizationTests.languages {
-            let mouse = SettingsDirectory.sections(strings, language: language, state: state())
-                .flatMap(\.items).first { $0.page == .mouse }!
-            let zoomKeywords = mouse.terms.filter { $0.feature == .scrollZoom }.flatMap(\.titles)
-            suite.expect(zoomKeywords == [strings.zoomSection,
-                                           strings.pinchZoom],
-                         "settings discovery includes every Zoom row in \(language.rawValue)")
-            for query in [strings.zoomSection, strings.pinchZoom] {
-                suite.expect(SettingsSearchSupport.matches(query: query, title: mouse.title, keywords: zoomKeywords),
-                             "search finds a localized Zoom option on the Mouse page")
-            }
-            let sidebar = SettingsSidebarSupport.items(page: .mouse, title: mouse.title, icon: mouse.icon,
-                preferredFeatures: mouse.terms.compactMap(\.feature), includePage: false,
-                isAvailable: { _ in true }, featureTitle: { $0.rawValue })
-            suite.expect(sidebar.prefix(3).map(\.id) == [.feature(.scrollInverter), .feature(.scrollHorizontal), .feature(.scrollZoom)],
-                         "the sidebar places Zoom beside scrolling in \(language.rawValue)")
-        }
-        for (language, strings) in LocalizationTests.languages {
-            let captureRows = SettingsSidebarSupport.items(
-                page: .screenshot, title: "Screen capture", icon: "camera.viewfinder",
-                preferredFeatures: [.screenshot, .screenRecorder, .screenOCR, .colorPicker],
-                includePage: false, isAvailable: { _ in true }, featureTitle: { $0.rawValue })
-            let rows = SettingsSidebarSupport.screenshotRows(captureRows, language: language)
-            let destination = ScreenCaptureTool.scrolling.settingsDestination
-            suite.expect(rows.prefix(3).map(\.id)
-                    == [.feature(.screenshot), .setting(.screenshotScrolling), .feature(.screenRecorder)]
-                    && rows[1].title == FeatureStrings.screenshot(language).scrollingCaptureTitle
-                    && SettingsSidebarSupport.selection(for: destination, in: rows)
-                        == .setting(.screenshotScrolling),
-                         "scrolling screenshot has a localized sidebar row beside Screenshot")
-            let hiddenRows = SettingsSidebarSupport.items(
-                page: .screenshot, title: "Screen capture", icon: "camera.viewfinder",
-                preferredFeatures: [.screenRecorder], includePage: false,
-                isAvailable: { $0 == .screenRecorder }, featureTitle: { $0.rawValue })
-            suite.expect(!SettingsSidebarSupport.screenshotRows(hiddenRows, language: language)
-                .contains { $0.id == .setting(.screenshotScrolling) },
-                         "removing Screenshot also hides its scrolling sidebar row")
-            let search = SettingsSearchSupport.scrollingScreenshotItem(language: language)
-            suite.expect(search.destination == destination && search.destination.hasValidSectionAnchor
-                    && SettingsSearchSupport.matches(query: search.title, title: search.title)
-                    && SettingsSearchSupport.route(for: search, isAvailable: { _ in false })
-                        .targetFeature == .screenshot,
-                         "scrolling screenshot search opens its own tool or its installation page")
-            suite.expect(GlobalShortcutRole.captureRoles(in:
-                GlobalShortcutRole.availableRoles(isAvailable: { $0 == .screenshot }))
-                    .contains(.screenshotScrolling)
-                    && ScreenCaptureTool.scrolling.settingsTitle(strings, language: language) == search.title,
-                         "Keyboard shortcuts includes scrolling screenshot among installed capture tools")
-            let qrSearch = SettingsSearchSupport.qrScanItem(strings)
-            suite.expect(qrSearch.destination == ScreenCaptureTool.qr.settingsDestination
-                    && qrSearch.destination.hasValidSectionAnchor
-                    && qrSearch.title == ScreenCaptureTool.qr.settingsTitle(strings, language: language)
-                    && SettingsSearchSupport.route(for: qrSearch, isAvailable: { _ in false })
-                        .targetFeature == .screenOCR,
-                         "QR scan search opens its own tool or the screen text installation page")
-            let captureSearchItems = SettingsDirectory.searchItems(strings, language: language,
-                                                                   state: state())
+            let catalog = sampleCatalog(language: language)
+            let model = SearchModel(catalog: catalog)
+            CatalogTestState.reset()
+            let zoomResults = model.search(strings.pinchZoom)
+            suite.expect(zoomResults.contains(.tool("zoom")) || zoomResults.contains(.setting(tool: "zoom", id: "zoom.pinch")),
+                         "SettingsModel.search finds localized Zoom in \(language.rawValue)")
+            let scrollingTitle = FeatureStrings.screenshot(language).scrollingCaptureTitle
+            suite.expect(model.search(scrollingTitle).contains(.setting(tool: "screenshot", id: "screenshot.scrollingAutoScroll")),
+                         "SettingsModel.search finds localized Scrolling screenshot in \(language.rawValue)")
+            let qrTitle = ScreenCaptureTool.qr.settingsTitle(strings, language: language)
+            suite.expect(model.search(qrTitle).contains(.setting(tool: "screenOCR", id: "screenOCR.qrShortcutEnabled")),
+                         "SettingsModel.search finds localized QR scan in \(language.rawValue)")
             for query in ["OCR", "recognize text", "copy text", strings.ocrShowCopyConfirmationToggle] {
-                let opensCopyText = SettingsSearchSupport.groupedMatchingItems(
-                    query: query, items: captureSearchItems, isAvailable: { _ in true })
-                    .flatMap(\.suggestions)
-                    .contains { suggestion in
-                        SettingsSearchSupport.route(for: suggestion, isAvailable: { _ in true })
-                            .destination == AppFeature.screenOCR.settingsDestination
-                    }
-                suite.expect(opensCopyText,
-                             "searching \"\(query)\" opens Copy text from screen in \(language.rawValue)")
+                let hits = model.search(query)
+                suite.expect(hits.contains(.tool("screenOCR")) || hits.contains(.setting(tool: "screenOCR", id: "screenOCR.confirm")),
+                             "searching \"\(query)\" finds Copy text from screen in \(language.rawValue)")
             }
-            let hiddenConfirmation = SettingsSearchSupport.groupedMatchingItems(
-                query: strings.ocrShowCopyConfirmationToggle, items: captureSearchItems,
-                isAvailable: { $0 != .screenOCR })
-            suite.expect(hiddenConfirmation.flatMap(\.suggestions).allSatisfy {
-                $0.title != strings.ocrShowCopyConfirmationToggle
-            }, "the confirmation setting is hidden without screen OCR in \(language.rawValue)")
+            // Off-state discovery: switched off but hardware-supported stays discoverable.
+            CatalogTestState.isAvailable = { _ in false }
+            CatalogTestState.isHardwareSupported = { _ in true }
+            suite.expect(model.search(strings.pinchZoom).contains(.tool("zoom")),
+                         "off-state tools stay discoverable in \(language.rawValue)")
+            // Hardware-unsupported tools are hidden from search.
+            CatalogTestState.isHardwareSupported = { $0 != .scrollZoom }
+            suite.expect(!model.search(strings.pinchZoom).contains(.tool("zoom")),
+                         "hardware-unsupported tools are hidden from search in \(language.rawValue)")
+            CatalogTestState.reset()
         }
+
+        // Visibility gating on individual settings (e.g. disk alert threshold,
+        // nested feature off, choice option title matching).
+        let visibleModel = SearchModel(catalog: sampleCatalog(language: .enUS, showDiskAlertThreshold: true))
+        let hiddenModel = SearchModel(catalog: sampleCatalog(language: .enUS, showDiskAlertThreshold: false))
+        let alerts = FeatureStrings.monitorAlerts(.enUS)
+        suite.expect(visibleModel.search("ssd").contains(.setting(tool: "monitor", id: "monitor.alertDisk"))
+                     && visibleModel.search(alerts.diskThreshold).contains(.setting(tool: "monitor", id: "monitor.alertDiskThreshold"))
+                     && !hiddenModel.search(alerts.diskThreshold).contains(.setting(tool: "monitor", id: "monitor.alertDiskThreshold")),
+                     "setting visibility gates search results without hiding visible siblings")
+        suite.expect(visibleModel.search(FeatureStrings.quitProtection(.enUS).selectedOnly)
+            .contains(.setting(tool: "dockPreview", id: "dockPreview.scope")),
+                     "SettingsModel.search matches choice option titles")
+        suite.expect(visibleModel.search("jiggle").contains(.setting(tool: "keepAwake", id: "keepAwake.jiggle"))
+                     && visibleModel.search("interval").contains(.setting(tool: "monitor", id: "monitor.interval")),
+                     "SettingsModel.search matches setting keywords for Keep Awake and Monitor")
+
+        // 3. Production CommandBarCatalog.catalogSettingsEntries preserves
+        // historical IDs, deduplicates via alternateKeys, coalesces Work Tools,
+        // and routes clicks through SettingsRouter.
+        CatalogTestState.reset()
+        var actions = [
+            CommandBarEntry(id: "action.cleaner", title: "Cleaner", subtitle: "", icon: .symbol("sparkles"),
+                            run: { _ in SearchCommands.openSettings(at: .cleaner) }),
+            CommandBarEntry(id: "action.uninstaller", title: "Uninstaller", subtitle: "", icon: .symbol("trash"),
+                            run: { _ in SearchCommands.openSettings(at: .uninstaller) }),
+            CommandBarEntry(id: "action.checkUpdates", title: "Check for Updates", subtitle: "", icon: .symbol("arrow.clockwise"),
+                            run: { _ in }),
+        ]
+        let entries = SearchCommands.catalogSettingsEntries(
+            englishCatalog, settingsTitle: Strings.enUS.settingsTitle, actions: &actions)
+        let combined = entries + actions
+        suite.expect(Set(combined.map(\.id)).count == combined.count,
+                     "catalogSettingsEntries emits unique primary IDs across settings and actions")
+
+        func entry(forLegacyID legacyID: String) -> CommandBarEntry? {
+            combined.first { $0.id == legacyID || $0.alternateKeys.contains(legacyID) }
+        }
+        for historicalID in [
+            "settings.monitor", "settings.feature.brightness", "settings.notch.activity",
+            "settings.setting.monitorAlerts", "settings.setting.keyboardBrightnessShortcuts",
+            "settings.setting.screenshotScrolling", "settings.setting.screenQR",
+            "settings.feature.notchLyrics", "settings.notch.content.music",
+            "settings.feature.notchCalendar", "settings.features",
+        ] {
+            let match = entry(forLegacyID: historicalID)
+            suite.expect(match != nil, "Command Bar preserves historical settings ID \(historicalID)")
+            suite.expect(combined.filter { $0.preferenceKeys.contains(historicalID) }.count == 1,
+                         "historical ID \(historicalID) addresses exactly one Command Bar row")
+        }
+        suite.expect(entry(forLegacyID: "settings.cleaner")?.id == "action.cleaner"
+                     && entry(forLegacyID: "settings.uninstaller")?.id == "action.uninstaller"
+                     && actions.contains { $0.id == "action.checkUpdates" },
+                     "Cleaner and Uninstaller coalesce onto action rows while Check for Updates stays separate")
+
+        // Running a Command Bar settings entry routes SettingsRouter to its destination.
+        if let alertsCommand = entry(forLegacyID: "settings.setting.monitorAlerts") {
+            SearchCommands.router.request(FeatureSettingsDestination(.about))
+            alertsCommand.run(nil)
+            suite.expect(SearchCommands.router.destination == FeatureSettingsDestination(toolID: "monitor", settingID: "monitor.alerts"),
+                         "running settings.setting.monitorAlerts opens monitor.alerts")
+        }
+        // Hidden setting's historical ID attaches to its parent tool row so saved
+        // shortcuts keep working until the setting becomes visible again.
+        let hiddenScrollingCatalog = sampleCatalog(language: .enUS, showScrolling: false)
+        var hiddenActions: [CommandBarEntry] = []
+        let hiddenEntries = SearchCommands.catalogSettingsEntries(
+            hiddenScrollingCatalog, settingsTitle: Strings.enUS.settingsTitle, actions: &hiddenActions)
+        let screenshotRow = hiddenEntries.first { $0.preferenceKeys.contains("settings.setting.screenshotScrolling") }
+        suite.expect(screenshotRow?.preferenceKeys.contains("settings.feature.screenshot") == true,
+                     "a hidden setting keeps its legacy ID attached to its parent tool row")
+
+        // 4. Router Back/Forward history across capture destinations stays intact.
         let captureRouter = SettingsRouter()
         captureRouter.request(ScreenCaptureTool.screenshot.settingsDestination)
         captureRouter.request(ScreenCaptureTool.scrolling.settingsDestination)
@@ -163,220 +351,7 @@ enum SettingsFeatureTests {
                      "Back returns from scrolling screenshot to Screenshot")
         captureRouter.goForward()
         suite.expect(captureRouter.destination == ScreenCaptureTool.scrolling.settingsDestination,
-                     "Forward restores scrolling screenshot and its sidebar selection")
-        func directory(battery: Bool) -> [SettingsSearchItem] {
-            SettingsDirectory.searchItems(.enUS, language: .enUS, state: state(battery: battery))
-        }
-        let alerts = FeatureStrings.monitorAlerts(.enUS)
-        for query in ["storage", "low storage", "free space", "warn"] {
-            let groups = SettingsSearchSupport.groupedMatchingItems(
-                query: query, items: directory(battery: true), isAvailable: { _ in true })
-            let monitor = groups.first { $0.id == .monitor }
-            suite.expect(monitor?.suggestions.contains {
-                [alerts.disk, alerts.diskThreshold, alerts.section].contains($0.title)
-            } == true, "searching \"\(query)\" offers the Monitor disk space alert")
-        }
-        suite.expect(SettingsSearchSupport.groupedMatchingItems(
-            query: "storage", items: directory(battery: true), isAvailable: { $0 != .monitorDisk })
-            .first { $0.id == .monitor }?.suggestions.contains { $0.title == alerts.disk } != true,
-                     "the disk alert is not offered while disk monitoring is off")
-        // The pages a search opens when it offers `label`. Another page can
-        // show a row of the same name, such as the island's own shortcut.
-        func pages(of label: String, query: String? = nil, battery: Bool = true,
-                   without missing: Set<AppFeature> = []) -> Set<SettingsPage> {
-            let isAvailable = { (feature: AppFeature) in !missing.contains(feature) }
-            return Set(SettingsSearchSupport.groupedMatchingItems(
-                query: query ?? label, items: directory(battery: battery), isAvailable: isAvailable)
-                .flatMap(\.suggestions).filter { $0.title == label }
-                .map { SettingsSearchSupport.route(for: $0, isAvailable: isAvailable).destination.page })
-        }
-        let editor = FeatureStrings.notchEditor(.enUS)
-        suite.expect(pages(of: editor.closeOnPointerExit).isEmpty && pages(of: editor.closeTime) == [.notch],
-                     "click mode always closes on pointer exit and offers its close time directly")
-        defaults.set(true, forKey: DefaultsKey.notchOpenOnHover)
-        suite.expect(pages(of: editor.closeOnPointerExit).isEmpty && pages(of: editor.closeTime).isEmpty,
-                     "hover mode without hover-expand hides click-only close time")
-        defaults.removeObject(forKey: DefaultsKey.notchOpenOnHover)
-
-        let music = FeatureStrings.notchMusicExtras(.enUS)
-        let notch = FeatureStrings.notch(.enUS)
-        let lowBattery = NotchLowBatteryStrings.localized(.enUS)
-        let captureTools: Set<AppFeature> = [.screenshot, .screenRecorder, .screenOCR, .colorPicker]
-        // Each label is offered on its page with the `shownWithout` features
-        // off, and hidden once `hiddenWithout` goes too or the Mac has no battery.
-        let visibility: [(label: String, page: SettingsPage, shownWithout: Set<AppFeature>,
-                          hiddenWithout: Set<AppFeature>?, needsBattery: Bool)] = [
-            (FeatureStrings.screenshot(.enUS).scrollingAutoScrollToggle, .screenshot, [], [.screenshot], false),
-            (Strings.enUS.uninstallerWatchTrashToggle, .uninstaller, [], [.uninstaller], false),
-            (music.enableLyrics, .notch, [.notchLyrics], nil, false),
-            (music.enableQueue, .notch, [.notchQueue], nil, false),
-            (music.online, .notch, [], [.notchLyrics], false),
-            (FeatureStrings.notchClipboardSize(.enUS).entrySize, .notch, [], [.clipboardHistory], false),
-            (notch.clipboardActivity, .notch, [], [.clipboardHistory], false),
-            (notch.dragReveal, .notch, [], [.shelf], false),
-            (FeatureStrings.notchCalendar(.enUS).weekNumbers, .notch, [], [.notchCalendar], false),
-            (FeatureStrings.notchActivities(.enUS).hideTimerCountdown, .notch, [], [.notchTimer], false),
-            (notch.captureActivity, .notch, captureTools.subtracting([.colorPicker]), captureTools, false),
-            (lowBattery.title, .notch, [], [.monitorPower], true),
-            (lowBattery.early, .notch, [], [.monitorPower], true),
-            (lowBattery.menuBar, .notch, [], [.monitorPower], true),
-            (Strings.enUS.globalHotkeySection, .general, [], [.keepAwake], false),
-            (Strings.enUS.batteryDisableBelow, .energy, [], [.keepAwake], true),
-            (alerts.battery, .monitor, [], [.monitorPower], true),
-            (alerts.batteryThreshold, .monitor, [], [.monitorPower], true),
-            (alerts.batteryTemperature, .monitor, [], [.monitorPower], true),
-            // The CPU alert shares this name.
-            (alerts.batteryTemperatureThreshold, .monitor, [.monitorCPU], [.monitorPower], true),
-        ]
-        for row in visibility {
-            suite.expect(pages(of: row.label, without: row.shownWithout).contains(row.page),
-                         "search offers \"\(row.label)\" on \(row.page) while Settings shows it")
-            if let hidden = row.hiddenWithout {
-                suite.expect(!pages(of: row.label, without: row.shownWithout.union(hidden)).contains(row.page),
-                             "search hides \"\(row.label)\" on \(row.page) without \(hidden.map(\.rawValue).sorted())")
-            }
-            if row.needsBattery {
-                suite.expect(!pages(of: row.label, battery: false, without: row.shownWithout).contains(row.page),
-                             "search hides \"\(row.label)\" on \(row.page) on a Mac without a battery")
-            }
-        }
-        suite.expect(pages(of: Strings.enUS.keepAwakeMouseJiggle, query: "jiggle").contains(.energy),
-                     "searching \"jiggle\" offers the Keep Awake pointer movement")
-        suite.expect(pages(of: Strings.enUS.monitorIntervalLabel, query: "interval").contains(.monitor),
-                     "searching \"interval\" offers the Monitor update interval")
-        func verify(_ label: String, query: String? = nil, opens destination: FeatureSettingsDestination,
-                    commandID: String, shown: Bool = true, without missing: Set<AppFeature> = [],
-                    language: AppLanguage = .enUS) {
-            let strings = Strings.localized(language)
-            let items = SettingsDirectory.searchItems(strings, language: language, state: state())
-            let available = { (feature: AppFeature) in !missing.contains(feature) }
-            let query = query ?? label
-            let suggestions = SettingsSearchSupport.groupedMatchingItems(query: query, items: items, isAvailable: available)
-                .flatMap(\.suggestions).filter { $0.title == label }
-            let routes = suggestions.map { SettingsSearchSupport.route(for: $0, isAvailable: available).destination }
-            suite.expect(routes.contains(destination) == shown, "Settings visibility and route for \(query) (shown: \(shown))")
-
-            var actions = [CommandBarEntry(id: "action.openSettings", title: "Open Settings",
-                                           subtitle: "", icon: .symbol("gearshape"), run: { _ in
-                SearchCommands.router.request(FeatureSettingsDestination(.general))
-            })]
-            let entries = SearchCommands.settingsEntries(items, language: language, settingsTitle: strings.settingsTitle,
-                                                        actions: &actions, isAvailable: available) + actions
-            suite.expect(Set(entries.map(\.id)).count == entries.count, "each settings command has one stable id")
-            let command = entries.first {
-                $0.id == commandID && CommandBarSearch.matches(title: $0.title, keywords: $0.keywords, query: query)
-            }
-            suite.expect((command != nil) == shown, "command bar visibility for \(query) (shown: \(shown))")
-            if shown, let command {
-                SearchCommands.router.request(FeatureSettingsDestination(.about))
-                command.run(nil)
-                suite.expect(SearchCommands.router.destination == destination, "running \(command.id) opens \(destination)")
-                if let location = destination.notchLocation {
-                    let island = IslandSettings(router: SearchCommands.router)
-                    island.revealDestination()
-                    suite.expect(island.tab == location.tab, "the island reveals the requested tab")
-                    if case .module(let module) = location {
-                        suite.expect(island.selectedModule == module, "the island reveals \(module) inside Content")
-                    }
-                }
-            }
-        }
-
-        let monitor = FeatureSettingsDestination(.monitor)
-        let displays = FeatureStrings.brightness(.enUS)
-        for (enabled, speakers) in [(false, true), (true, false), (true, true)] {
-            defaults.set(enabled, forKey: DefaultsKey.brightnessControlEnabled)
-            defaults.set(speakers, forKey: DefaultsKey.displayVolumeEnabled)
-            verify(displays.volumeToggle, opens: AppFeature.brightness.settingsDestination,
-                   commandID: "settings.feature.brightness", shown: enabled)
-            verify(displays.volumeKeysToggle, opens: AppFeature.brightness.settingsDestination,
-                   commandID: "settings.feature.brightness", shown: enabled && speakers)
-        }
-        let activity = FeatureSettingsDestination(notch: .activity)
-        for key in [DefaultsKey.notchVolume, DefaultsKey.notchBrightness, DefaultsKey.notchKeyboardLight] {
-            defaults.set(false, forKey: key)
-        }
-        verify(notch.levelBelow, opens: activity, commandID: "settings.notch.activity", shown: false)
-        defaults.set(true, forKey: DefaultsKey.notchVolume)
-        verify(notch.levelBelow, opens: activity, commandID: "settings.notch.activity")
-        verify(notch.levelBelow, opens: activity, commandID: "settings.notch.activity", shown: false, without: [.mixer])
-        defaults.set(false, forKey: DefaultsKey.notchVolume)
-        defaults.set(true, forKey: DefaultsKey.notchBrightness)
-        for enabled in [false, true] {
-            defaults.set(enabled, forKey: DefaultsKey.brightnessControlEnabled)
-            verify(notch.levelBelow, opens: activity, commandID: "settings.notch.activity", shown: enabled)
-        }
-        verify(notch.levelBelow, opens: activity, commandID: "settings.notch.activity", shown: false, without: [.brightness])
-        defaults.set(false, forKey: DefaultsKey.notchBrightness)
-        defaults.set(true, forKey: DefaultsKey.notchKeyboardLight)
-        for supported in [false, true] {
-            let items = SettingsDirectory.searchItems(.enUS, language: .enUS, state: state(keyboardLight: supported))
-            let matches = SettingsSearchSupport.groupedMatchingItems(query: notch.levelBelow, items: items, isAvailable: { _ in true })
-                .flatMap(\.suggestions).filter { $0.title == notch.levelBelow }
-            suite.expect(matches.count == (supported ? 1 : 0), "the keyboard light alone offers level placement only on supported hardware")
-        }
-        verify(notch.levelBelow, opens: activity, commandID: "settings.notch.activity", shown: false, without: [.brightness])
-
-        let colors = FeatureStrings.menuBarAppearance(.enUS)
-        for bars in [false, true, false] {
-            defaults.set(bars ? "bars" : "values", forKey: DefaultsKey.menuBarMetricAppearance)
-            verify(colors.normalColor, opens: monitor, commandID: "settings.monitor", shown: bars)
-            verify(Strings.enUS.monitorCombineTemperatures, opens: monitor, commandID: "settings.monitor", shown: !bars)
-        }
-        for separate in [false, true, false] {
-            defaults.set(separate, forKey: DefaultsKey.menuBarSeparateMetrics)
-            verify(Strings.enUS.monitorMenuBarReadingClicks, opens: monitor, commandID: "settings.monitor", shown: !separate)
-        }
-
-        let monitorAlerts = FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts)
-        let alertID = "settings.setting.monitorAlerts"
-        verify(alerts.disk, query: "ssd", opens: monitorAlerts, commandID: alertID)
-        verify(alerts.disk, query: "ssd", opens: monitorAlerts, commandID: alertID, shown: false, without: [.monitorDisk])
-        verify(alerts.diskThreshold, opens: monitorAlerts, commandID: alertID)
-        defaults.set(false, forKey: DefaultsKey.monitorAlertDisk)
-        verify(alerts.diskThreshold, opens: monitorAlerts, commandID: alertID, shown: false)
-        verify(alerts.disk, opens: monitorAlerts, commandID: alertID)
-
-        for enabled in [false, true, false] {
-            defaults.set(enabled, forKey: DefaultsKey.notchRestingGlass)
-            for label in [notch.restingGlassTransparency, notch.restingGlassFrost] {
-                verify(label, opens: FeatureSettingsDestination(notch: .layout), commandID: "settings.notch.layout", shown: enabled)
-            }
-        }
-        let musicDestination = FeatureSettingsDestination(notch: .module(.music))
-        verify(music.online, opens: musicDestination, commandID: "settings.feature.notchLyrics")
-        defaults.set(false, forKey: DefaultsKey.notchLyricsEnabled)
-        verify(music.online, opens: musicDestination, commandID: "settings.feature.notchLyrics", shown: false)
-        verify(music.enableLyrics, opens: musicDestination, commandID: "settings.notch.content.music", without: [.notchLyrics])
-        for language in [AppLanguage.ptBR, .enUS] {
-            let lead = FeatureStrings.notchCalendar(language).countdownLead
-            let destination = FeatureSettingsDestination(notch: .module(.calendar))
-            verify(lead, opens: destination, commandID: "settings.feature.notchCalendar", language: language)
-            verify(lead, opens: destination, commandID: "settings.feature.notchCalendar", shown: false,
-                   without: [.notchCalendar], language: language)
-        }
-        verify(Strings.enUS.hotkeyToggle, opens: FeatureSettingsDestination(.general), commandID: "action.openSettings")
-        verify(Strings.enUS.hotkeyToggle, opens: FeatureSettingsDestination(.general), commandID: "action.openSettings",
-               shown: false, without: [.keepAwake])
-        suite.expect(pages(of: Strings.enUS.hotkeyToggle) == [.general],
-                     "the Keep Awake switch in General does not lead to Shortcuts")
-        let speakers = FeatureStrings.brightness(.enUS)
-        defaults.set(true, forKey: DefaultsKey.brightnessControlEnabled)
-        defaults.set(true, forKey: DefaultsKey.displayVolumeEnabled)
-        for enabled in [false, true, false] {
-            defaults.set(enabled, forKey: DefaultsKey.displayVolumeKeysEnabled)
-            for label in [speakers.speakersStep, speakers.speakersMinimum, speakers.speakersMaximum] {
-                suite.expect(pages(of: label).contains(.energy) == enabled,
-                             "speaker key settings are searchable while the controls are visible")
-            }
-        }
-        let keys = FeatureStrings.brightness(.enUS).keyboardBrightnessShortcuts
-        let keyDestination = FeatureSettingsDestination(.shortcuts, sectionAnchor: .keyboardBrightnessShortcuts)
-        verify(keys, opens: keyDestination, commandID: "settings.setting.keyboardBrightnessShortcuts")
-        verify(keys, opens: keyDestination, commandID: "settings.setting.keyboardBrightnessShortcuts",
-               shown: false, without: [.brightness])
-        suite.expect(pages(of: keys, without: [.brightness]).isEmpty,
-                     "a missing utility has a Features row but its shortcut control has none")
+                     "Forward restores scrolling screenshot destination")
     }
 
     static func run(_ suite: TestSuite) {

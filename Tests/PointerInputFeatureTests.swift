@@ -2499,22 +2499,26 @@ enum PointerInputFeatureTests {
                 .map(String.init)
         }
 
-        let mouseSettingsViewLines = ((try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/MouseSettings.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        let catalogInputSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogInput.swift",
+            encoding: .utf8)) ?? ""
         let menuPanelLines = ((try? String(
             contentsOfFile: "Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift",
             encoding: .utf8)) ?? "").components(separatedBy: "\n")
         let shortcutKey = "DefaultsKey.mouseButtonShortcutsEnabled"
         let spacesKey = "DefaultsKey.mouseSpacesGestureEnabled"
-        let settingsShortcutProperty = appStorageProperty(shortcutKey, in: mouseSettingsViewLines) ?? ""
-        let settingsSpacesProperty = appStorageProperty(spacesKey, in: mouseSettingsViewLines) ?? ""
-        let settingsCode = mouseSettingsViewLines.filter(isCodeLine).joined()
+        let catalogInputCode = catalogInputSource.components(separatedBy: "\n").filter(isCodeLine).joined()
             .filter { !$0.isWhitespace }
-        suite.expect(!settingsShortcutProperty.isEmpty && !settingsSpacesProperty.isEmpty
-                && settingsCode.contains("(\(settingsShortcutProperty)||\(settingsSpacesProperty))"
-                    + "&&AppFeature.mouseButtonShortcuts.isAvailable"),
-               "the Mouse permission section treats either mouse-button switch as engaged")
+        suite.expect(AppFeature.mouseButtonShortcuts.enabledKeys == [
+                DefaultsKey.mouseButtonShortcutsEnabled,
+                DefaultsKey.mouseSpacesGestureEnabled,
+            ]
+                && catalogInputSource.contains("DefaultsKey.scrollInverterEnabled")
+                && catalogInputSource.contains("DefaultsKey.scrollInverterHorizontalEnabled")
+                && catalogInputCode.contains("visible:AppFeature.scrollInverter.isOn||AppFeature.scrollHorizontal.isOn")
+                && catalogInputSource.contains(shortcutKey)
+                && catalogInputSource.contains(spacesKey),
+               "CatalogInput exposes both scroll direction keys, exception visibility, and both mouse-button switches")
 
         let panelShortcutProperty = appStorageProperty(shortcutKey, in: menuPanelLines) ?? ""
         let panelSpacesProperty = appStorageProperty(spacesKey, in: menuPanelLines) ?? ""
@@ -2618,83 +2622,33 @@ enum PointerInputFeatureTests {
         }, "a capture holds the tap up by itself: the press asked for may be the drag's, "
             + "whose switch is not the shortcut switch")
 
-        let mouseSettingsLines = ((try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/MouseButtonSettings.swift",
+        let catalogInputControlsLines = ((try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogInput+Controls.swift",
             encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        // Matched as the whole line, indentation included: at Section-child
-        // depth no outer `if enabled` can quietly re-gate the list behind the
-        // shortcut switch alone.
-        var exceptionsListCoversBothSwitches = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where line == "            if enabled || spacesEnabled {" {
-            var cursor = index + 1
-            while cursor < mouseSettingsLines.count, !isCodeLine(mouseSettingsLines[cursor]) {
-                cursor += 1
-            }
-            exceptionsListCoversBothSwitches = cursor < mouseSettingsLines.count
-                && mouseSettingsLines[cursor].contains("MouseExceptionsList(scope: .buttonShortcuts)")
-        }
-        suite.expect(exceptionsListCoversBothSwitches,
+        let shortcutsExceptionsSetting = catalogInputSource
+            .components(separatedBy: "Setting(\"mouseButtons.shortcutsExceptions\"").dropFirst().first?
+            .components(separatedBy: "Setting(\"").first ?? ""
+        suite.expect(shortcutsExceptionsSetting.contains("MouseExceptionScope.buttonShortcuts.defaultsKey")
+                && shortcutsExceptionsSetting.contains("visible: buttonsOn() || spacesOn()"),
                "the exception list the tap consults for the drag stays on screen while either switch is on")
-        var spacesSwitchOffDropsBinding = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains(".onChange(of: spacesEnabled)") {
-            let window = mouseSettingsLines[index...].prefix(12)
-            let stop = window.firstIndex {
-                $0.trimmingCharacters(in: .whitespaces) == "stopSpacesCapture()"
-            }
-            let clear = window.firstIndex {
-                $0.trimmingCharacters(in: .whitespaces) == "spacesButton = 0"
-            }
-            if let stop, let clear, stop < clear { spacesSwitchOffDropsBinding = true }
-        }
-        suite.expect(spacesSwitchOffDropsBinding,
-               "the drag's own OFF branch drops its binding, so no hidden button ever refuses a shortcut")
-        // The drag capture speaks its own strings: the shortcut capture's
-        // prompt invites the side wheel the drag refuses, and its refusals
-        // point at a list that is off screen with the shortcut switch off.
-        var spacesPromptIsOwn = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains("private var spacesRow: some View {") {
-            let window = mouseSettingsLines[index...].prefix(10)
-            spacesPromptIsOwn = window.contains {
-                isCodeLine($0) && $0.contains("Text(text.spacesCaptureWaiting)")
-            } && !window.contains {
-                isCodeLine($0) && $0.contains("text.captureWaiting")
-            }
-        }
-        suite.expect(spacesPromptIsOwn,
+        let spacesDragSetting = catalogInputSource
+            .components(separatedBy: "Setting(\"mouseButtons.spacesDrag\"").dropFirst().first?
+            .components(separatedBy: "Setting(\"").first ?? ""
+        let spacesHost = catalogInputControlsLines.joined(separator: "\n")
+            .components(separatedBy: "struct MouseSpacesButtonHost: View {").dropFirst().first?
+            .components(separatedBy: "struct MiddleClickNoticesHost").first ?? ""
+        suite.expect(spacesDragSetting.contains("if !on {")
+                && spacesDragSetting.contains("defaults.set(0, forKey: DefaultsKey.mouseSpacesGestureButton)")
+                && spacesHost.contains(".onDisappear { stopCapture() }"),
+               "the drag's own OFF branch drops its binding and stops capture when its host disappears")
+        suite.expect(spacesHost.contains("text.spacesCaptureWaiting")
+                && !spacesHost.contains("text.captureWaiting"),
                "the drag capture's waiting prompt never invites the side wheel the drag refuses")
-        var spacesRefusalsAreOwn = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains("private func handleSpacesCapture") {
-            let window = mouseSettingsLines[index...].prefix(16)
-            spacesRefusalsAreOwn = window.contains {
-                isCodeLine($0) && $0.contains("text.spacesCaptureUnsupported")
-            } && window.contains {
-                isCodeLine($0) && $0.contains("text.spacesCaptureExists")
-            } && !window.contains {
-                isCodeLine($0) && ($0.contains("text.captureUnsupported") || $0.contains("text.captureExists"))
-            }
-        }
-        suite.expect(spacesRefusalsAreOwn,
+        suite.expect(spacesHost.contains("text.spacesCaptureUnsupported")
+                && spacesHost.contains("text.spacesCaptureExists")
+                && !spacesHost.contains("text.captureUnsupported")
+                && !spacesHost.contains("text.captureExists"),
                "the drag capture's refusals recommend only what the drag accepts and point at no list")
-        // A button half-way through becoming a shortcut is still spoken for.
-        // startSpacesCapture() calls stopCapture(), which clears `capturing`
-        // and the feedback but leaves `pendingButton` and its row standing, so
-        // without this clause the drag takes a button the shortcut flow is
-        // still holding — and finishing that shortcut then drives the binding
-        // to nil while the drag's row goes on naming the button.
-        var spacesCaptureRefusesPending = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains("private func handleSpacesCapture") {
-            let window = mouseSettingsLines[index...].prefix(16)
-            spacesCaptureRefusesPending = window.contains {
-                isCodeLine($0) && $0.contains("pendingButton == seen")
-            }
-        }
-        suite.expect(spacesCaptureRefusesPending,
-               "the drag capture refuses a button that is mid-way through becoming a shortcut")
 
         // A synthesized press has to carry the same flags a finger produces,
         // or the system matches it against no shortcut of its own (issue #401).
@@ -3050,17 +3004,12 @@ enum PointerInputFeatureTests {
             "HIDKeyboardModifierMappingSrc": NSNumber(value: SuperKeySource.capsLock.usage),
             "HIDKeyboardModifierMappingDst": NSNumber(value: -1),
         ]]) == [noAction], "a signed no-action value keeps its unsigned HID meaning")
-        // The page is the only place a refused mapping is visible, so the
-        // reason has to reach it and be spelled out there.
-        let superKeySettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/SuperKeySettings.swift",
-            encoding: .utf8)) ?? ""
-        let failureMark = superKeySettingsSource.range(of: "superKey.mappingFailure")
-        let runningMark = superKeySettingsSource.range(of: "superKey.isRunning")
-        suite.expect(failureMark != nil && runningMark != nil
-                && failureMark!.lowerBound < runningMark!.lowerBound
-                && superKeySettingsSource.contains("text.mappingFailure(failure)"),
-               "the Super key page names a refused mapping ahead of the working state")
+        // A refused Super key mapping surfaces as a warning on superKey.source.
+        let superKeySourceSetting = catalogInputSource
+            .components(separatedBy: "Setting(\"superKey.source\"").dropFirst().first?
+            .components(separatedBy: "Setting(\"").first ?? ""
+        suite.expect(superKeySourceSetting.contains("SuperKeyService.shared.mappingFailure.map(sk.mappingFailure)"),
+               "superKey.source surfaces localized mappingFailure guidance as its warning")
 
         var superKeyState = SuperKeySupport.State()
         suite.expect(superKeyState.decide(.otherKey) == .pass,

@@ -1382,9 +1382,10 @@ enum AppManagementFeatureTests {
         suite.expect(Defaults.mandatoryAutoQuitExceptionBundleIDs.contains(Defaults.phoneBundleIdentifier),
                "Phone remains a mandatory quit exception even when hidden from the UI")
         let autoQuitSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/AutoQuitSettings.swift",
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogWindows+Layout.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(autoQuitSettingsSource.contains("AutoQuitSupport.visibleExceptions")
+        suite.expect(autoQuitSettingsSource.contains("AutoQuitDockAppsHost")
+                && autoQuitSettingsSource.contains("AutoQuitSupport.visibleExceptions")
                 && autoQuitSettingsSource.contains("InstalledApps.url(for:"),
                "the AutoQuit settings list filters exceptions through installation-aware visibility")
         suite.expect(registeredDefaults[DefaultsKey.panelCollapsedSections] == nil,

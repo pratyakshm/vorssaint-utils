@@ -107,8 +107,16 @@ enum ShortcutClearingTests {
     class NSButton: NSObject {
         var window: Window? = Window()
         var isEnabled = true
+        var isBordered = true
         var title = ""
+        var bounds: CGRect = .zero
+        var needsDisplay = false
         var acceptsFirstResponder: Bool { false }
+        var intrinsicContentSize: NSSize { .zero }
+        var focusRingMaskBounds: NSRect { .zero }
+        func invalidateIntrinsicContentSize() {}
+        func draw(_ dirtyRect: NSRect) {}
+        func drawFocusRingMask() {}
         func resignFirstResponder() -> Bool { true }
         func viewDidMoveToWindow() {}
         func performKeyEquivalent(with event: NSEvent) -> Bool { false }

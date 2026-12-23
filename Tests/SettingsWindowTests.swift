@@ -157,5 +157,41 @@ enum SettingsWindowTests {
                        && strings.showSidebar != strings.hideSidebar,
                    "the sidebar button names both of its actions in \(language.rawValue)")
         }
+
+        // Model-backed Back, nested pages, and Escape handling when attached
+        // to SettingsModel (goesBack / back / handleKey).
+        window.testIsKeyWindow = true
+        var stackDepth = 1
+        var handledKeys: [UInt16] = []
+        window.goesBack = { stackDepth > 1 }
+        window.back = { if stackDepth > 1 { stackDepth -= 1 } }
+        window.handleKey = { event in
+            handledKeys.append(event.keyCode)
+            if event.keyCode == 53, stackDepth > 1 {
+                stackDepth -= 1
+                return true
+            }
+            return false
+        }
+        expect(!window.validateMenuItem(back) && !window.validateMenuItem(forward),
+               "model-backed root disables Back and Forward")
+        stackDepth = 3
+        expect(window.validateMenuItem(back) && !window.validateMenuItem(forward),
+               "model-backed nested page enables Back and keeps Forward disabled")
+        window.goBack(nil)
+        expect(stackDepth == 2, "model-backed goBack pops one nested level")
+        window.goForward(nil)
+        expect(stackDepth == 2, "model-backed goForward is a no-op")
+        mouseEvent(.otherMouseDown, button: 3)
+        mouseEvent(.otherMouseUp, button: 3)
+        expect(stackDepth == 1, "model-backed Back side button pops to root")
+        stackDepth = 2
+        let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                      timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                      characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
+                                      isARepeat: false, keyCode: 53)!
+        window.sendEvent(escape)
+        expect(stackDepth == 1 && handledKeys == [53],
+               "Escape routes through handleKey to unwind model-backed navigation")
     }
 }

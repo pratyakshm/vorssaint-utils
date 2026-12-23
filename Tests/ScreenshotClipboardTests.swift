@@ -74,13 +74,18 @@ enum ScreenshotClipboardTests {
                      "screenshot copying preserves file paths by default")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.screenshotCopyImageOnly),
                      "the image-only copy choice travels in a settings backup")
+        let captureCatalogSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogCaptureSoundDisplay+Capture.swift",
+            encoding: .utf8)) ?? ""
+        suite.expect(captureCatalogSource.contains("Setting(\"screenshot.copyImageOnly\", ss.copyImageOnlyToggle,")
+                     && captureCatalogSource.contains("DefaultsKey.screenshotCopyImageOnly"),
+                     "Catalog Screenshot exposes the localized image-only copy setting")
         for language in AppLanguage.allCases {
             let strings = FeatureStrings.screenshot(language)
             suite.expect(!strings.copyImageOnlyToggle.isEmpty && !strings.copyImageOnlyCaption.isEmpty,
                          "image-only copy controls are localized in \(language.rawValue)")
-            let keywords = SettingsSearchSupport.screenCaptureKeywords(
-                Strings.localized(language), language: language)
-            suite.expect(keywords.contains(strings.copyImageOnlyToggle),
+            suite.expect(SettingsSearchSupport.matches(query: strings.copyImageOnlyToggle,
+                                                       title: strings.copyImageOnlyToggle),
                          "image-only copying is searchable in \(language.rawValue)")
         }
 

@@ -780,7 +780,17 @@ enum SpacesOrderTests {
         suite.expect(feature.settingsDestination == FeatureSettingsDestination(.dock, sectionAnchor: .spacesOrder)
                      && SettingsSectionAnchor.spacesOrder.page == .dock
                      && FeatureVisibilitySupport.features(for: .dock).contains(.spacesOrder),
-                     "fixed Space order has its own card on the Dock page")
+                     "fixed Space order keeps its typed Dock destination")
+        let windowsLayoutSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogWindows+Layout.swift",
+            encoding: .utf8)) ?? ""
+        let spacesTarget = SettingsFeatureTests.sampleCatalog(language: .enUS)
+            .target(of: feature.settingsDestination, feature: .spacesOrder)
+        suite.expect(windowsLayoutSource.contains("Setting(\"dockClick.spacesOrder\"")
+                     && windowsLayoutSource.contains(".feature(.spacesOrder)")
+                     && spacesTarget?.tool.id == "dockClick"
+                     && spacesTarget?.setting?.setting.id == "dockClick.spacesOrder",
+                     "Catalog resolves fixed Space order to dockClick.spacesOrder")
         suite.expect(FeaturePreset.allCases.allSatisfy {
                          !$0.features.contains(.spacesOrder)
                              && !$0.enableKeys.contains(DefaultsKey.spacesOrderEnabled)

@@ -1543,14 +1543,15 @@ enum WindowLayoutFeatureTests {
         suite.expect(Defaults.registeredDefaults[DefaultsKey.windowLayoutSideRepeatCyclesThirds] as? Bool == false,
                "window layout side repeat cycling stays off by default")
         let sideRepeatSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/WindowLayoutSettings.swift",
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogWindows+Layout.swift",
             encoding: .utf8)) ?? ""
-        let sideRepeatSettingsCode = sideRepeatSettingsSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(sideRepeatSettingsCode.contains("DefaultsKey.windowLayoutSideRepeatCyclesThirds")
-                && sideRepeatSettingsCode.contains("text.sideRepeatCycle"),
-               "window layout settings expose the side repeat cycle toggle")
+        let sideRepeatSetting = sideRepeatSettingsSource
+            .components(separatedBy: "Setting(\"windowLayout.sideRepeat\"").dropFirst().first?
+            .components(separatedBy: "Setting(\"").first ?? ""
+        suite.expect(sideRepeatSetting.contains("DefaultsKey.windowLayoutSideRepeatCyclesThirds")
+                && sideRepeatSetting.contains("wl.sideRepeatCycle")
+                && sideRepeatSetting.contains("wl.sideRepeatCycleCaption"),
+               "window layout settings expose the side repeat cycle toggle and caption")
         let sideRepeatServiceSource = (try? String(
             contentsOfFile: "Sources/Vorssaint/Services/WindowLayout/WindowLayoutService.swift",
             encoding: .utf8)) ?? ""

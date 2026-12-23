@@ -354,16 +354,24 @@ def main():
           + "}\n")
     cleaner_view = "Sources/Vorssaint/UI/Cleaner/CleanerView.swift"
     feature_hub = "Sources/Vorssaint/UI/Settings/FeatureHubSettings.swift"
-    write("FeatureHubLayout.swift", "import AppKit\nimport SwiftUI\nextension FeatureHubLayoutTests.Page {\n"
-          + "".join(declaration(feature_hub, prefix).replace("    private var", "    var", 1)
-                    for prefix in ["    private var content:", "    private var restartCard:",
-                                   "    private var isSearching:", "    private var featureSearchField:"])
-          + declaration(feature_hub, "    private var searchResults:").replace("private var", "@ViewBuilder var", 1)
-          + declaration(feature_hub, "    private func groupTitle(").replace("private func", "func", 1)
-          + "}\nextension FeatureHubLayoutTests {\n"
-          + declaration("Sources/Vorssaint/UI/Settings/SettingsCard.swift", "struct SettingsCard<")
-          + "}\n"
-          + declaration(feature_hub, "private struct FeatureHubScrollAnchor:"))
+    for stale in ["FeatureHubLayout.swift", "ZoomSettingsDirectory.swift"]:
+        (OUTPUT / stale).unlink(missing_ok=True)
+    settings_controls = "Sources/Vorssaint/UI/Settings/Window/SettingsControls.swift"
+    settings_root = "Sources/Vorssaint/UI/Settings/Window/SettingsRoot.swift"
+    write("SettingsControlsLayout.swift", "import AppKit\nimport SwiftUI\n"
+          + declaration(settings_controls, "struct SettingsToggleStyle: ToggleStyle {")
+          + declaration(settings_controls, "private struct SwitchArt: View {")
+              .replace("private struct SwitchArt:", "struct SwitchArt:", 1)
+          + declaration(settings_controls, "struct SettingsQuietStyle: ButtonStyle {")
+          + declaration(settings_controls, "struct SettingsChoice: View {")
+          + "extension FeatureHubLayoutTests.RootFooter {\n"
+          + declaration(settings_root, "    private var footer: some View {")
+              .replace("    private var footer:", "    @ViewBuilder var footer:", 1)
+          + declaration(settings_root, "    private func footerBar<Content: View>(")
+              .replace("    private func", "    func", 1)
+          + declaration(settings_root, "    private func link(_ title: String, action:")
+              .replace("    private func", "    func", 1)
+          + "}\n")
     write("CleanerLayout.swift", "import SwiftUI\nextension CleanerLayoutTests.Results {\n"
           + "".join(declaration(cleaner_view, prefix).replace("    private ", "    @ViewBuilder\n    ", 1)
                     for prefix in ["    private var resultsState:", "    private var resultsGroups:",
@@ -957,6 +965,17 @@ def main():
           + "func setEntries(_ values: [ClipboardHistoryEntry]) { entries = values }\n"
           + "}\n}\n")
     bar = "Sources/Vorssaint/Services/CommandBar/CommandBarService.swift"
+    service = (ROOT / bar).read_text()
+    pins = service.index("        var byKey = Dictionary(offerable.map")
+    end = service.index("        if !pinnedRows.isEmpty", pins)
+    write("CommandBarRowPreferences.swift", "import Foundation\n"
+          + "final class CommandBarRowPreferences {\n"
+          + "    var aliasCache = [String: String]()\n"
+          + "    var shortcutCache = [String: GlobalShortcut]()\n"
+          + declaration(bar, "    func rowShortcut(for entry:")
+          + declaration(bar, "    func alias(for entry:")
+          + "    func pinned(_ offerable: [CommandBarEntry], _ pinOrderCache: [String]) -> [CommandBarEntry] {\n"
+          + service[pins:end] + "        return pinnedRows\n    }\n}\n")
     write("CommandBarInputSource.swift", "import Foundation\n"
           + "extension CommandBarInputSourceContract {\n"
           + declaration(bar, "enum InputSourceBorrow {")
@@ -1398,20 +1417,72 @@ def main():
     # The raw wheel tap runs as shipped: linear scrolling's cap, carry and
     # write-back, then the direction change. Only the services it asks and
     # the defaults it reads are fixtures.
-    directory = "Sources/Vorssaint/UI/Settings/SettingsDirectory.swift"
-    write("ZoomSettingsDirectory.swift", "import Foundation\n"
-          + declaration(directory, "struct SettingsSearchState:")
-          + declaration(directory, "struct SettingsDirectoryItem:")
-          + "enum SettingsDirectory {\n"
-          + declaration(directory, "    static func sections(").replace("SuperKeyService.shared.source", ".capsLock")
-          + declaration(directory, "    static func searchItems(").replace("SuperKeyService.shared.source", ".capsLock")
-              .replace("state: SettingsSearchState = .current", "state: SettingsSearchState")
-          + "}\nextension SettingsFeatureTests.SearchCommands {\n"
-          + declaration("Sources/Vorssaint/Services/CommandBar/CommandBarCatalog.swift", "    private static func settingsEntries(")
+    # Production Catalog target/releaseItems, Command Bar settings projection,
+    # and SettingsModel search extracted against injectable test state.
+    catalog_file = "Sources/Vorssaint/UI/Settings/Catalog/Catalog.swift"
+    catalog_lines = (ROOT / catalog_file).read_text().splitlines()
+    tool_by_id = next(line for line in catalog_lines if line.startswith("    func tool(_ id: String) -> Tool?"))
+    tool_for_feature = next(line for line in catalog_lines
+                            if line.startswith("    func tool(for feature: AppFeature) -> Tool?"))
+    feature_switch_file = "Sources/Vorssaint/UI/Settings/Catalog/FeatureSwitch.swift"
+    settings_model_file = "Sources/Vorssaint/UI/Settings/Window/SettingsModel.swift"
+    write("CatalogRouting.swift", "import Foundation\nimport SwiftUI\n"
+          + "final class CatalogTestState {\n"
+          + "    static var isAvailable: (AppFeature) -> Bool = { _ in true }\n"
+          + "    static var isHardwareSupported: (AppFeature) -> Bool = { _ in true }\n"
+          + "    static var isFeatureOn: (AppFeature) -> Bool = { feature in isAvailable(feature) }\n"
+          + "    static func reset() {\n"
+          + "        isAvailable = { _ in true }\n"
+          + "        isHardwareSupported = { _ in true }\n"
+          + "        isFeatureOn = { feature in isAvailable(feature) }\n"
+          + "    }\n"
+          + "}\n"
+          + "extension AppFeature {\n"
+          + "    var isOn: Bool { CatalogTestState.isFeatureOn(self) }\n"
+          + "    var isOffered: Bool { CatalogTestState.isHardwareSupported(self) || CatalogTestState.isAvailable(self) }\n"
+          + "}\n"
+          + declaration(feature_switch_file, "extension Tool {")
+          + "final class CatalogContext {\n"
+          + "    let language: AppLanguage\n"
+          + "    let s: Strings\n"
+          + "    let hub: FeatureHubStrings\n"
+          + "    let t: SettingsCatalogStrings\n"
+          + "    private let titleForFeature: (AppFeature) -> String\n"
+          + "    init(_ language: AppLanguage, titleForFeature: @escaping (AppFeature) -> String = { $0.rawValue }) {\n"
+          + "        self.language = language\n"
+          + "        self.s = Strings.localized(language)\n"
+          + "        self.hub = FeatureStrings.hub(language)\n"
+          + "        self.t = FeatureStrings.settingsCatalog(language)\n"
+          + "        self.titleForFeature = titleForFeature\n"
+          + "    }\n"
+          + "    func title(_ feature: AppFeature) -> String { titleForFeature(feature) }\n"
+          + "}\n"
+          + "final class Catalog {\n"
+          + declaration(catalog_file, "    struct Found {")
+          + "    let context: CatalogContext\n"
+          + "    let tools: [Tool]\n"
+          + "    let settings: [Found]\n"
+          + "    init(language: AppLanguage = .enUS, tools: [Tool], titleForFeature: @escaping (AppFeature) -> String = { $0.rawValue }) {\n"
+          + "        self.context = CatalogContext(language, titleForFeature: titleForFeature)\n"
+          + "        self.tools = tools\n"
+          + "        self.settings = tools.flatMap { tool in Self.flatten(tool.settings, of: tool, path: []) }\n"
+          + "    }\n"
+          + declaration(catalog_file, "    private static func flatten(")
+          + tool_by_id + "\n"
+          + tool_for_feature + "\n"
+          + declaration(catalog_file, "    func target(of destination:")
+          + declaration(catalog_file, "    func releaseItems(isAvailable:")
+          + "}\n"
+          + declaration(settings_model_file, "extension Setting {")
+          + declaration(settings_model_file, "extension Control {")
+          + "extension SettingsFeatureTests.SearchCommands {\n"
+          + declaration("Sources/Vorssaint/Services/CommandBar/CommandBarCatalog.swift",
+                        "    private static func catalogSettingsEntries(")
               .replace("private static func", "static func", 1)
-          + "}\nextension SettingsFeatureTests.IslandSettings {\n"
-          + declaration("Sources/Vorssaint/UI/Settings/NotchSettings.swift", "    private func revealDestination()")
-              .replace("private func", "func", 1)
+          + "}\nextension SettingsFeatureTests.SearchModel {\n"
+          + declaration(settings_model_file, "    enum Item: Equatable {")
+          + declaration(settings_model_file, "    private func search(_ query: String) -> [Item] {")
+              .replace("    private func search(", "    func search(", 1)
           + "}\n")
     wheel_tap = declaration("Sources/Vorssaint/Services/ScrollInverter.swift", "    private func handle(type:",
                             scope="final class ScrollInverter:")

@@ -340,5 +340,25 @@ enum ReleaseDigestTests {
                      "a row stands for one feature only when it has one")
         suite.expect(WhatsNewSupport.grouped([gpu, switcher, island]).map(\.kind) == [.new, .changed, .fixed],
                      "a feature's page lists new, then changed, then fixed")
+
+        // Production Catalog.releaseItems drives What's New row ordering and
+        // Island grouping without the legacy sidebar builder.
+        CatalogTestState.reset()
+        defer { CatalogTestState.reset() }
+        let catalog = SettingsFeatureTests.sampleCatalog(language: .enUS)
+        let releaseItems = catalog.releaseItems(isAvailable: { installed.contains($0) })
+        let catalogSections = WhatsNewSupport.sections(
+            digest: digest, newFeatures: [.portManager], sidebarItems: releaseItems,
+            isAvailable: { installed.contains($0) }, title: { $0.rawValue }, generalTitle: "General")
+        let catalogItemIndex = Dictionary(releaseItems.enumerated().map { ($0.element.id, $0.offset) },
+                                          uniquingKeysWith: { first, _ in first })
+        let matchedIndices = catalogSections.yourFeatures.compactMap { row -> Int? in
+            if case .settings(let id) = row.id { return catalogItemIndex[id] }
+            return nil
+        }
+        suite.expect(matchedIndices == matchedIndices.sorted() && matchedIndices.count >= 2,
+                     "What's New installed rows follow Catalog.releaseItems order")
+        suite.expect(catalogSections.yourFeatures.first { $0.id == .settings(.page(.notch)) }?.changes == [lyrics, island],
+                     "Catalog.releaseItems gathers Island extensions under the Island row")
     }
 }

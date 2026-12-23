@@ -730,7 +730,7 @@ enum CommandBarFeatureTests {
             isCodeLine($0) && $0.contains("private static func actionEntries(")
         }.map {
             commandBarCatalogLines[$0...]
-                .prefix { !$0.contains("private static func settingsEntries(") }
+                .prefix { !$0.contains("private static func catalogSettingsEntries(") }
                 .filter(isCodeLine)
                 .joined(separator: "\n")
         } ?? ""
@@ -754,6 +754,27 @@ enum CommandBarFeatureTests {
                 && !CommandBarPreferences.isActionRow("settings.appearance")
                 && !CommandBarPreferences.isActionRow("emoji.grin"),
                "naming the navigation rows widens the actions list to them alone and leaves every other category exactly where it was")
+        // Alternate IDs on one Catalog CommandBarEntry share hidden/pin/alias/
+        // hotkey resolution without duplicating a pinned row.
+        let aliasedEntry = CommandBarEntry(
+            id: "settings.switcher", title: "Window switcher", subtitle: "Settings",
+            icon: .symbol("rectangle.on.rectangle"),
+            alternateKeys: ["settings.feature.switcher", "settings.setting.switcher"],
+            run: { _ in })
+        suite.expect(aliasedEntry.preferenceKeys == ["settings.switcher", "settings.feature.switcher", "settings.setting.switcher"]
+                && aliasedEntry.isHidden(in: ["settings.feature.switcher"])
+                && !aliasedEntry.isHidden(in: ["settings.other"]),
+               "alternate IDs address the same Command Bar row for visibility and preferences")
+        let preferences = CommandBarRowPreferences()
+        let dedupedPins = preferences.pinned([aliasedEntry], ["settings.switcher", "settings.feature.switcher"])
+        suite.expect(dedupedPins.count == 1 && dedupedPins[0].id == aliasedEntry.id,
+               "pinning two historical IDs for the same row never duplicates it")
+        let shortcut = GlobalShortcut(keyCode: Int64(kVK_ANSI_S), modifiers: [.command, .shift])
+        preferences.aliasCache["settings.feature.switcher"] = "appsw"
+        preferences.shortcutCache["settings.setting.switcher"] = shortcut
+        suite.expect(preferences.alias(for: aliasedEntry) == "appsw"
+                && preferences.rowShortcut(for: aliasedEntry) == shortcut,
+               "legacy aliases and stored row hotkeys remain usable via alternateKeys")
         // A navigation row is the app's own action, but what it opens is a
         // category the person may have switched off. The empty bar and the
         // search pool both drop a row whose source is off, so the Actions
@@ -1313,9 +1334,10 @@ enum CommandBarFeatureTests {
                 && uninstallCatalogSource.contains("UninstallerSupport.selection(for: url) != nil"),
                "the uninstall browse and the Finder selection row offer only apps the uninstaller will take")
         let asciiSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/CommandBarSettings.swift",
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogLaunchFiles+CommandBar.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(asciiSettingsSource.contains("DefaultsKey.commandBarASCIILayoutEnabled"),
+        suite.expect(asciiSettingsSource.contains("Setting(\"commandBar.asciiLayout\"")
+                && asciiSettingsSource.contains("DefaultsKey.commandBarASCIILayoutEnabled"),
                "the ASCII layout switch has its own settings row")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarASCIILayoutEnabled] as? Bool == false,
                "the ASCII layout switch ships off: the bar starts on whatever layout is already up")

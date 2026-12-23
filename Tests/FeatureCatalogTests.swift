@@ -714,10 +714,11 @@ enum FeatureCatalogTests {
         }
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.featureHubKeptFeatures),
                "features someone chose to keep travel in backups, so a restored Mac never offers them again")
-        let hubUndoSource = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/FeatureHubSettings.swift",
-                                         encoding: .utf8)) ?? ""
-        suite.expect(hubUndoSource.contains("setAvailable(batch, true, enablingFirstInstalls: false)"),
-               "undoing the offer reinstalls without switching on what was never on")
+        let featureRuntimeSourceForBatch = (try? String(
+            contentsOfFile: "Sources/Vorssaint/App/FeatureRuntime.swift",
+            encoding: .utf8)) ?? ""
+        suite.expect(featureRuntimeSourceForBatch.contains("func setAvailable(_ features: [AppFeature], _ available: Bool, enablingFirstInstalls: Bool = true)"),
+               "FeatureRuntime supports restoring availability without switching on first-install keys")
         suite.expect(FeatureGroup.allCases.map { AppFeature.features(in: $0).count }.reduce(0, +)
                 == AppFeature.allCases.count,
                "every feature belongs to exactly one group")
@@ -791,17 +792,15 @@ enum FeatureCatalogTests {
         suite.expect(FeaturePreset.allCases.allSatisfy { !$0.features.contains(.fanControl) },
                "no first-run preset installs a feature whose hardware the Mac may lack")
 
-        let featureHubSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/FeatureHubSettings.swift",
+        let featureSwitchSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/FeatureSwitch.swift",
             encoding: .utf8)) ?? ""
         let onboardingFeatureSource = (try? String(
             contentsOfFile: "Sources/Vorssaint/UI/Onboarding/OnboardingView.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(featureHubSource.contains("installBlockedReason")
+        suite.expect(featureSwitchSource.contains("var isOffered: Bool { isHardwareSupported || isAvailable }")
                 && onboardingFeatureSource.contains("installBlockedReason"),
-               "both feature pickers refuse an unsupported install from the same rule")
-        suite.expect(featureHubSource.contains("installableCount"),
-               "the hub counts against what this Mac can install, so install-all can finish")
+               "Settings gates unsupported tools via FeatureSwitch.isOffered and onboarding refuses unsupported installs")
         // The first top-level member opened by `declaration`, with comment lines
         // and whitespace dropped, so a layout check reads structure only.
         func compactMember(_ declaration: String, in source: String) -> String {
@@ -813,40 +812,29 @@ enum FeatureCatalogTests {
                 .joined()
                 .filter { !$0.isWhitespace }
         }
-        // The lazy stack remained after #2270 and still appears in the hang
-        // reports for #2311/#2642. Guard the eager layout here; the layout
-        // suite checks scroll geometry and the offscreen notice changes.
-        let compactHubContent = compactMember("private var content: some View {", in: featureHubSource)
-        suite.expect(compactHubContent.contains("ScrollView{VStack(")
-                && !compactHubContent.contains("LazyVStack("),
-               "the Features page measures its cards eagerly instead of estimating their height during scrolling")
         // The first-run feature picker had the same loop: its lazy stack sat in
         // the step's plain stack under the onboarding scroll view and froze the
-        // app while scrolling the catalog. Same kind of source check.
+        // app while scrolling the catalog.
         let purposeStepSource = onboardingFeatureSource
             .components(separatedBy: "private struct PurposeStep: View {").dropFirst().first ?? ""
         let compactPurposeBody = compactMember("var body: some View {", in: purposeStepSource)
         suite.expect(compactPurposeBody.contains("ForEach(FeatureGroup.allCases")
                 && !compactPurposeBody.contains("LazyVStack("),
                "the onboarding feature picker measures its cards eagerly instead of estimating their height during scrolling")
-        // A lazy stack on the Monitor page re-measures and re-anchors its rows
-        // without settling once the Bars options make the menu bar card taller,
-        // which hangs Settings on the first scroll. The same kind of source
-        // check: it keeps the eager stack and the preview above the scroll
-        // view, not the scrolling itself.
-        let monitorSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/MonitorSettings.swift",
+        // Menu Bar Readings keeps the live preview and shared metric controls
+        // inside CatalogApp, and SettingsRoot lays out rows without LazyVStack.
+        let catalogAppSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogApp.swift",
             encoding: .utf8)) ?? ""
-        let compactMonitorBody = compactMember("var body: some View {", in: monitorSettingsSource)
-        let monitorPreviewAboveScroll: Bool = {
-            guard let preview = compactMonitorBody.range(of: "MenuBarMetricsPreview()"),
-                  let scroll = compactMonitorBody.range(of: "ScrollView{VStack(") else { return false }
-            return preview.upperBound <= scroll.lowerBound
-        }()
-        suite.expect(compactMonitorBody.hasPrefix("VStack(spacing:0){")
-                && monitorPreviewAboveScroll
-                && !compactMonitorBody.contains("LazyVStack("),
-               "the Monitor page lays its rows out eagerly, with the live preview above its scroll view")
+        let settingsRootSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Window/SettingsRoot.swift",
+            encoding: .utf8)) ?? ""
+        suite.expect(catalogAppSource.contains("Setting(\"menuBar.preview\"")
+                && catalogAppSource.contains("MenuBarMetricsPreview()")
+                && catalogAppSource.contains("MenuBarMetricTiles()")
+                && catalogAppSource.contains("MenuBarUsageBarSettings(")
+                && !settingsRootSource.contains("LazyVStack("),
+               "CatalogApp Menu Bar Readings keeps the live preview and shared metric controls without LazyVStack")
         suite.expect(AppFeature.diskImageInstaller.group == .clipboardFiles
                 && AppFeature.diskImageInstaller.enabledKeys.isEmpty
                 && AppFeature.diskImageInstaller.permissions == [.appManagement]
@@ -2926,7 +2914,7 @@ enum FeatureCatalogTests {
                 && !SettingsBackupSupport.exportKeys().contains(
                     DefaultsKey.brightnessExtendedDimmingPaths),
                "the per-monitor extended dimming choice stays on this Mac")
-        for surface in ["Sources/Vorssaint/UI/Settings/EnergySettings.swift",
+        for surface in ["Sources/Vorssaint/UI/Settings/Catalog/CatalogCaptureSoundDisplay+Display.swift",
                         "Sources/Vorssaint/UI/MenuPanel/BrightnessSection.swift"] {
             let source = (try? String(contentsOfFile: surface, encoding: .utf8)) ?? ""
             suite.expect(source.contains("SoftwareDimmingButton(display: display"),

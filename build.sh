@@ -564,6 +564,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/SwitcherAppRulesStrings.swift
         Sources/Vorssaint/Services/QuickTools/QuickToolsSupport.swift
         Sources/Vorssaint/Services/CommandBar/CommandBarSupport.swift
+        Sources/Vorssaint/UI/Settings/Catalog/Tool.swift
         Sources/Vorssaint/UI/Settings/Catalog/ToolUsage.swift
         Sources/Vorssaint/Services/CommandBar/CommandBarPreferences.swift
         Sources/Vorssaint/Services/CommandBar/CommandBarUnitCatalog.swift
@@ -587,7 +588,6 @@ if (( TEST )); then
         Sources/Vorssaint/Services/QuickTools/ScreenshotImageImport.swift
         Sources/Vorssaint/Services/Media/MediaImageProcessing.swift
         Sources/Vorssaint/Services/QuickTools/ScreenshotImageFile.swift
-        Sources/Vorssaint/UI/Settings/ScreenCaptureToolPicker.swift
         Sources/Vorssaint/UI/Settings/MonitorToken.swift
         Sources/Vorssaint/Services/QuickTools/ScreenshotRenderer.swift
         Sources/Vorssaint/Services/QuickTools/ScreenshotImageLayerRendering.swift

@@ -1177,14 +1177,14 @@ enum ScreenshotFeatureTests {
         suite.expect(ScreenCaptureTool.available(isAvailable: captureFeatures.contains)
                 == [.screenshot, .recording, .text, .color, .scrolling, .qr],
                "the capture chooser keeps a stable order for every installed mode")
-        let captureSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/ScreenCaptureSettings.swift",
+        let captureCatalogSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogCaptureSoundDisplay+Capture.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(captureSettingsSource.contains("selectedTool")
-                && captureSettingsSource.contains("ScreenCaptureToolPicker(tools: availableTools")
-                && captureSettingsSource.contains("ToolShortcutRows(tool: currentTool")
-                && captureSettingsSource.contains("RecentCapturesShortcutRows()"),
-               "the capture page keeps tool and shared-history shortcuts in the top section")
+        suite.expect(captureCatalogSource.contains("FeatureSettingsDestination(.screenshot, sectionAnchor: .screenshotScrolling)")
+                && captureCatalogSource.contains("FeatureSettingsDestination(.screenshot, sectionAnchor: .screenQR)")
+                && captureCatalogSource.contains(".shortcut(.recentCaptures)")
+                && captureCatalogSource.contains("changed: syncRecent"),
+               "Catalog capture exposes Scrolling/QR destinations and the Recent Capture shortcut with syncRecent")
         let recentCaptureServiceSource = (try? String(
             contentsOfFile: "Sources/Vorssaint/Services/QuickTools/RecentCaptureService.swift",
             encoding: .utf8)) ?? ""

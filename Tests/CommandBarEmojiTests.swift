@@ -703,9 +703,10 @@ enum EmojiGridContract {
                              "\(start) reaches the same vertical step as the other key of its pair")
             }
             let settings = (try? String(
-                contentsOfFile: "Sources/Vorssaint/UI/Settings/CommandBarSettings.swift",
+                contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogLaunchFiles+CommandBar.swift",
                 encoding: .utf8)) ?? ""
-            suite.expect(settings.contains("acknowledgeEmojiShortcutSwitchOff"),
+            suite.expect(settings.contains("CommandBarEmojiShortcutControl")
+                         && settings.contains("acknowledgeEmojiShortcutSwitchOff"),
                          "Settings can retire the switched-off reason when the person acts")
             let view = (try? String(
                 contentsOfFile: "Sources/Vorssaint/UI/CommandBar/CommandBarView.swift",

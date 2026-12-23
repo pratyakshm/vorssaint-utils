@@ -32,6 +32,7 @@ enum MenuPanelRecoveryTests {
         static let didResizeNotification = Notification.Name("resize")
         static let didUpdateNotification = Notification.Name("update")
         var frame: CGRect
+        var minSize: CGSize = .zero
         var screen: NSScreen? = NSScreen.screens.first
         var windowNumber = 71
         var alphaValue = 1.0

@@ -4,300 +4,224 @@
 import AppKit
 import SwiftUI
 
-/// Exercises the production hub's scroll layout with inert cards: installing
-/// a feature must not start services just to check where its row is drawn.
+/// Exercises SettingsRoot's restart visibility and the Settings switch and
+/// choice controls laid out at real window widths.
 enum FeatureHubLayoutTests {
     final class FeatureRuntime: ObservableObject {
         static let shared = FeatureRuntime()
         @Published var needsRestartToUnload = false
-        @Published var offersNeverUsed = false
-        func apply(_ preset: FeaturePreset) {}
-        func relaunchApp() {}
+        var relaunches = 0
+        func relaunchApp() { relaunches += 1 }
     }
 
-    struct Page: View {
+    final class FooterModel: ObservableObject {
+        enum Place: Equatable { case home, all, app }
+        @Published var isSearching = false
+        @Published var place = Place.home
+        var pushed: [Place] = []
+        let catalog = Catalog(language: .enUS, tools: [
+            Tool("switcher", .windows, "Window switcher", "Switch apps", features: [.switcher]),
+        ])
+        var offeredTools: [Tool] { catalog.tools }
+        func push(_ place: Place) { pushed.append(place) }
+    }
+
+    struct RootFooter: View {
         typealias FeatureRuntime = FeatureHubLayoutTests.FeatureRuntime
-        typealias SettingsCard<Content: View> = FeatureHubLayoutTests.SettingsCard<Content>
-        typealias PermissionsPortalSections = FeatureHubLayoutTests.PermissionsPortalSections
-        enum Tab { case features, permissions }
-        @ObservedObject var features = FeatureRuntime.shared
-        let l10n = L10n.shared
-        @State var tab = Tab.features
-        @State var searchQuery = ""
-        @State var confirmingPreset: FeaturePreset?
-        var neverUsed: [AppFeature] { features.offersNeverUsed ? [.notch] : [] }
-        let recentlyUninstalled: [AppFeature] = []
-        let hub = FeatureStrings.hub(.enUS)
-        var body: some View { content }
-        func presetName(_ preset: FeaturePreset) -> String { "Preset" }
-        var summaryCard: some View { Text("Installed features").frame(height: 90) }
-        @ViewBuilder var neverUsedCard: some View {
-            if features.offersNeverUsed { Text("Never used").frame(height: 120) }
-        }
-        var dynamicIslandCard: some View {
-            Text("Dynamic Island").frame(height: 900).id(FeatureGroup.dynamicIsland)
-        }
-        var presetsCard: some View { Text("Presets").frame(height: 180) }
-        func featureRows(_ members: [AppFeature]) -> some View {
-            ForEach(members, id: \.self) { feature in
-                FeatureRow(feature: feature).frame(height: 44)
-            }
-        }
-        func groupCard(_ group: FeatureGroup) -> some View {
-            SettingsCard {
-                Text(group.rawValue)
-                ForEach(AppFeature.features(in: group), id: \.self) { feature in
-                    if [.clipboardHistory, .mixer, .screenRecorder, .fanControl].contains(feature) {
-                        FeatureRow(feature: feature).frame(height: 44)
-                    } else {
-                        Text(feature.rawValue).frame(height: 44)
-                    }
-                }
-            }
-            .id(group)
-        }
-    }
-
-    struct PermissionsPortalSections: View {
-        let hub: FeatureHubStrings
-        var body: some View { Text("Permissions") }
-    }
-
-    final class FeatureRowView: NSView {
-        var feature: AppFeature?
-    }
-    struct FeatureRow: NSViewRepresentable {
-        let feature: AppFeature
-        func makeNSView(context: Context) -> FeatureRowView {
-            let view = FeatureRowView()
-            view.feature = feature
-            return view
-        }
-        func updateNSView(_ view: FeatureRowView, context: Context) { view.feature = feature }
+        @ObservedObject var model: FooterModel
+        @ObservedObject var runtime = FeatureRuntime.shared
+        var t: SettingsCatalogStrings { model.catalog.context.t }
+        var body: some View { footer }
     }
 
     static func run(_ suite: TestSuite) {
         _ = NSApplication.shared
+        checkRestartFooter(suite)
+        checkSwitchLayout(suite)
+        checkChoiceLayout(suite)
+    }
+
+    private static func checkRestartFooter(_ suite: TestSuite) {
         let runtime = FeatureRuntime.shared
         runtime.needsRestartToUnload = false
-        runtime.offersNeverUsed = true
-        let host = NSHostingView(rootView: Page())
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 848),
+        runtime.relaunches = 0
+        let model = FooterModel()
+        let host = NSHostingView(rootView: RootFooter(model: model))
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 640, height: 100),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         defer {
             window.close()
             runtime.needsRestartToUnload = false
-            runtime.offersNeverUsed = false
+            runtime.relaunches = 0
         }
-        func settle(_ target: NSView? = nil, animated: Bool = false) {
-            TestLayout.settle(target ?? host, animated: animated)
-        }
-        settle()
-        guard let scroll = descendant(NSScrollView.self, in: host) else {
-            suite.expect(false, "the Features page draws a scroll view")
-            return
-        }
-        guard let document = scroll.documentView else {
-            suite.expect(false, "the Features page has a scroll document")
-            return
-        }
-        func scrollToOffset(_ y: CGFloat) {
-            let bottom = max(0, document.frame.height - scroll.contentView.bounds.height)
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: min(bottom, max(0, y))))
-            scroll.reflectScrolledClipView(scroll.contentView)
-        }
-        // A fixed catalog must not change height as more cards enter view.
-        // Reverse direction and jump past cards, including at a wider width.
-        for width: CGFloat in [560, 820] {
-            window.setContentSize(NSSize(width: width, height: 848))
-            settle()
-            let height = document.frame.height
-            suite.expect(height.isFinite && height > scroll.contentView.bounds.height,
-                         "the Features catalog has a finite scrollable height at \(width)pt")
-            let bottom = max(0, height - scroll.contentView.bounds.height)
-            for fraction: CGFloat in [0, 0.25, 0.5, 0.75, 1, 0.9, 0.7, 0.4, 0.1, 0, 1, 0.35, 0.85, 0] {
-                let target = bottom * fraction
-                scrollToOffset(target)
-                settle()
-                suite.expect(abs(document.frame.height - height) < 2,
-                             "scrolling to \(fraction) at \(width)pt does not re-estimate the catalog height")
-                suite.expect(abs(scroll.contentView.bounds.minY - target) < 2,
-                             "scrolling to \(fraction) at \(width)pt reaches the requested offset")
-            }
-        }
-        window.setContentSize(NSSize(width: 560, height: 848))
-        settle()
-        // A notice the user can still see grows normally, without scrolling
-        // the page away from its title or tab picker.
-        for offset: CGFloat in [0, 40] {
-            runtime.needsRestartToUnload = false
-            runtime.offersNeverUsed = false
-            settle()
-            scrollToOffset(offset)
-            settle()
-            for (offers, restart) in [(true, false), (true, true), (false, true), (false, false)] {
-                withAnimation(.easeOut(duration: 0.22)) {
-                    runtime.offersNeverUsed = offers
-                    runtime.needsRestartToUnload = restart
-                }
-                settle(animated: true)
-                suite.expect(abs(scroll.contentView.bounds.minY - offset) < 2,
-                             "a visible notice leaves the viewport at \(offset)pt")
-            }
-        }
-        // Lay out a notice without draining the main queue, leaving the
-        // asynchronous compensation pending when another action intervenes.
-        for resize in [false, true] {
-            runtime.needsRestartToUnload = false
-            runtime.offersNeverUsed = true
-            settle()
-            scrollToOffset(document.frame.height / 2)
-            settle()
-            let previousHeight = document.frame.height
-            runtime.needsRestartToUnload = true
-            host.needsLayout = true
-            host.layoutSubtreeIfNeeded()
-            suite.expect(abs(document.frame.height - previousHeight) > 2,
-                         "the notice changes layout before its pending scroll adjustment")
-            if resize {
-                window.setContentSize(NSSize(width: 560, height: 720))
-                host.needsLayout = true
-                host.layoutSubtreeIfNeeded()
-            } else {
-                scrollToOffset(scroll.contentView.bounds.minY - 240)
-            }
-            let requestedOffset = scroll.contentView.bounds.minY
-            settle()
-            suite.expect(abs(scroll.contentView.bounds.minY - requestedOffset) < 2,
-                         "a pending notice adjustment does not override \(resize ? "a resized viewport" : "a new scroll or navigation")")
-            window.setContentSize(NSSize(width: 560, height: 848))
-            settle()
-            if resize {
-                // No scroll between the completed resize and the next change.
-                let height = document.frame.height
-                let offset = scroll.contentView.bounds.minY
-                runtime.needsRestartToUnload = false
-                settle()
-                let movement = scroll.contentView.bounds.minY - offset
-                suite.expect(abs(movement - (document.frame.height - height)) < 2,
-                             "the next notice adjustment uses the resized viewport")
-            }
-        }
-        func rowFrame(_ feature: AppFeature) -> NSRect? {
-            guard let row = row(feature, in: host) else { return nil }
-            return row.convert(row.bounds, to: host)
-        }
-        // AppKit clamps the viewport as soon as the document shrinks. If
-        // the notice comes back before the queued adjustment, the new
-        // bottom no longer reveals that intermediate clamp.
-        for restart in [false, true] {
-            runtime.needsRestartToUnload = true
-            runtime.offersNeverUsed = true
-            settle()
-            let bottom = document.frame.height - scroll.contentView.bounds.height
-            scrollToOffset(bottom - (restart ? 24 : 0))
-            settle()
-            guard let initial = rowFrame(.fanControl), host.bounds.contains(initial) else {
-                suite.expect(false, "the last row is visible before both notice changes")
-                continue
-            }
-            let offset = scroll.contentView.bounds.minY
-            for visible in [false, true] {
-                withAnimation(.easeOut(duration: 0.22)) {
-                    if restart { runtime.needsRestartToUnload = visible }
-                    else { runtime.offersNeverUsed = visible }
-                }
-                host.needsLayout = true
-                host.layoutSubtreeIfNeeded()
-                if !visible {
-                    suite.expect(scroll.contentView.bounds.minY < offset,
-                                 "removing the notice clamps the viewport before the next layout")
-                }
-            }
-            settle(animated: true)
-            let current = rowFrame(.fanControl)
-            suite.expect(abs(scroll.contentView.bounds.minY - offset) < 2,
-                         "two pending notice changes preserve the distance from the bottom")
-            suite.expect(current.map { abs($0.midY - initial.midY) < 2 && host.bounds.contains($0) } == true,
-                         "the last row stays in place across two layouts: \(String(describing: current)) vs \(initial)")
-        }
-        // Check the middle of the page as well as the last row: staying at
-        // the document's bottom alone can hide a lost offscreen anchor.
-        for feature: AppFeature in [.clipboardHistory, .mixer, .screenRecorder, .fanControl] {
-            runtime.needsRestartToUnload = false
-            runtime.offersNeverUsed = true
-            settle()
-            guard let marker = row(feature, in: host) else {
-                suite.expect(false, "\(feature.rawValue) has a laid-out row before scrolling")
-                continue
-            }
-            scrollToOffset(marker.convert(marker.bounds, to: document).midY - scroll.contentView.bounds.height / 2)
-            settle()
-            guard let initial = rowFrame(feature), host.bounds.contains(initial) else {
-                suite.expect(false, "\(feature.rawValue) is visible before changing availability")
-                continue
-            }
-            // Uninstall adds the restart notice above the viewport; reinstall
-            // removes it. Repeat without scrolling, as in the reported failure.
-            for restart in [true, false, true, false] {
-                withAnimation(.easeOut(duration: 0.22)) {
-                    runtime.needsRestartToUnload = restart
-                }
-                settle(animated: true)
-                let current = rowFrame(feature)
-                suite.expect(current.map { host.bounds.contains($0) } == true,
-                             "\(feature.rawValue) stays visible when the offscreen restart notice is \(restart ? "added" : "removed")")
-                suite.expect(current.map { abs($0.midY - initial.midY) < 2 } == true,
-                             "changing the restart notice preserves \(feature.rawValue)'s position: \(String(describing: current)) vs \(initial)")
-                suite.expect(abs(scroll.contentView.bounds.minY
-                    - scroll.contentView.constrainBoundsRect(scroll.contentView.bounds).minY) < 2,
-                             "changing the restart notice keeps the viewport inside the document")
-            }
-            // Uninstalling the last of three never-used features takes that
-            // offer away above the viewport too, with or without a notice.
-            for (offers, restart) in [(false, true), (true, false), (false, true), (true, true), (false, true)] {
-                withAnimation(.easeOut(duration: 0.22)) {
-                    runtime.offersNeverUsed = offers
-                    runtime.needsRestartToUnload = restart
-                }
-                settle(animated: true)
-                let current = rowFrame(feature)
-                suite.expect(current.map { host.bounds.contains($0) } == true,
-                             "\(feature.rawValue) stays visible when the offscreen never-used offer is \(offers ? "added" : "removed")")
-                suite.expect(current.map { abs($0.midY - initial.midY) < 2 } == true,
-                             "changing the never-used offer preserves \(feature.rawValue)'s position: \(String(describing: current)) vs \(initial)")
-                suite.expect(abs(scroll.contentView.bounds.minY
-                    - scroll.contentView.constrainBoundsRect(scroll.contentView.bounds).minY) < 2,
-                             "changing the never-used offer keeps the viewport inside the document")
-            }
-        }
-        let hub = FeatureStrings.hub(.enUS)
-        func rows(matching query: String) -> Set<AppFeature> {
-            let results = NSHostingView(rootView: Page(searchQuery: query))
-            window.contentView = results
-            settle(results)
-            return Set(AppFeature.allCases.filter { row($0, in: results) != nil })
-        }
-        let finderTitle = AppFeature.finderNewFile.hubTitle(L10n.shared.s, hub: hub)
-        suite.expect(rows(matching: finderTitle).contains(.finderNewFile),
-                     "the feature catalog finds a utility by its localized name")
-        suite.expect(rows(matching: hub.descSwitcher).contains(.switcher),
-                     "the feature catalog finds a utility by its description")
-        suite.expect(Set(AppFeature.features(in: .sound)).isSubset(of: rows(matching: hub.groupSound)),
-                     "searching for a category shows its member features")
-        suite.expect(rows(matching: "xqz-unmatched-feature").isEmpty,
-                     "a feature query with no matches displays no catalog rows")
+
+        let hub = model.catalog.context.hub
+        let t = model.catalog.context.t
+        TestLayout.settle(host)
+        let textsOff = visibleStrings(in: host)
+        suite.expect(textsOff.contains(t.mostUsedFirst) && !textsOff.contains(hub.restartButton),
+                     "SettingsRoot footer shows most-used hint instead of restart link while no unload is pending")
+
+        runtime.needsRestartToUnload = true
+        TestLayout.settle(host)
+        let textsOn = visibleStrings(in: host)
+        suite.expect(textsOn.contains(hub.restartButton) && !textsOn.contains(t.mostUsedFirst),
+                     "SettingsRoot footer reveals the restart link when FeatureRuntime.needsRestartToUnload turns on")
+
+        model.isSearching = true
+        TestLayout.settle(host)
+        let textsSearch = visibleStrings(in: host)
+        suite.expect(textsSearch.contains(t.keysHint) && !textsSearch.contains(hub.restartButton),
+                     "SettingsRoot footer switches to keyboard hints during search")
+
+        let rootSource = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/Window/SettingsRoot.swift",
+                                      encoding: .utf8)) ?? ""
+        suite.expect(rootSource.contains("if FeatureRuntime.shared.needsRestartToUnload {")
+                     && rootSource.contains("FeatureRuntime.shared.relaunchApp()"),
+                     "SettingsRoot binds its footer restart control to FeatureRuntime.shared.needsRestartToUnload")
     }
 
-    private static func row(_ feature: AppFeature, in view: NSView) -> FeatureRowView? {
-        if let match = view as? FeatureRowView, match.feature == feature { return match }
-        return view.subviews.lazy.compactMap { row(feature, in: $0) }.first
+    private static func checkSwitchLayout(_ suite: TestSuite) {
+        // Off-switch border must inset its stroke with strokeBorder so left and
+        // right caps are never clipped flat against the 36x22 frame.
+        let controlsSource = (try? String(contentsOfFile: "Sources/Vorssaint/UI/Settings/Window/SettingsControls.swift",
+                                          encoding: .utf8)) ?? ""
+        let switchArtSource = controlsSource
+            .components(separatedBy: "private struct SwitchArt: View {").dropFirst().first?
+            .components(separatedBy: "\n}\n").first ?? ""
+        suite.expect(switchArtSource.contains("Capsule().strokeBorder(")
+                     && !switchArtSource.contains("Capsule().stroke("),
+                     "SwitchArt uses Capsule().strokeBorder so the off-switch outline never clips flat at its ends")
+
+        // Render SwitchArt off and on into off-screen bitmaps at exact 36x22
+        // bounds and verify rounded ends + state contrast.
+        if let offRep = render(SwitchArt(isOn: false), size: NSSize(width: 36, height: 22)),
+           let onRep = render(SwitchArt(isOn: true), size: NSSize(width: 36, height: 22)) {
+            let cornerAlpha = alpha(in: offRep, x: 0, y: 0)
+            let leftEdgeMidAlpha = alpha(in: offRep, x: 1, y: 11)
+            let rightEdgeMidAlpha = alpha(in: offRep, x: 34, y: 11)
+            let centerAlpha = alpha(in: offRep, x: 18, y: 11)
+            suite.expect(cornerAlpha < 0.05 && leftEdgeMidAlpha > 0.2 && rightEdgeMidAlpha > 0.2,
+                         "off-switch renders rounded transparent corners with visible left and right capsule caps")
+            suite.expect(centerAlpha < 0.05,
+                         "off-switch interior stays hollow between the dot and trailing cap")
+            let onCenterAlpha = alpha(in: onRep, x: 18, y: 11)
+            suite.expect(onCenterAlpha > 0.8,
+                         "on-switch renders a solid filled capsule")
+        } else {
+            suite.expect(false, "SwitchArt renders to a bitmap for layout inspection")
+        }
+
+        // SettingsToggleStyle with and without a label fits narrow and column
+        // widths without horizontal overflow, and wraps long labels vertically.
+        let bareSize = NSHostingController(rootView: Toggle(isOn: .constant(false)) { Text("Bare") }
+            .toggleStyle(SettingsToggleStyle(showsLabel: false)))
+            .sizeThatFits(in: CGSize(width: 200, height: 200))
+        suite.expect(abs(bareSize.width - 36) <= 1 && abs(bareSize.height - 22) <= 1,
+                     "bare SettingsToggleStyle measures exactly 36x22 (\(Int(bareSize.width))x\(Int(bareSize.height)))")
+
+        let shortToggle = Toggle(isOn: .constant(true)) { Text("Short label") }
+            .toggleStyle(SettingsToggleStyle(showsLabel: true))
+        let longToggle = Toggle(isOn: .constant(false)) {
+            Text("A deliberately long localized switch description that must wrap cleanly inside the Settings column")
+        }.toggleStyle(SettingsToggleStyle(showsLabel: true))
+
+        for width: CGFloat in [260, DS.Settings.column] {
+            let shortSize = NSHostingController(rootView: shortToggle)
+                .sizeThatFits(in: CGSize(width: width, height: 400))
+            let longSize = NSHostingController(rootView: longToggle)
+                .sizeThatFits(in: CGSize(width: width, height: 400))
+            suite.expect(shortSize.width <= width + 0.5 && shortSize.height >= 22,
+                         "short SettingsToggleStyle fits within \(Int(width))pt")
+            suite.expect(longSize.width <= width + 0.5 && longSize.height > shortSize.height,
+                         "long SettingsToggleStyle wraps vertically within \(Int(width))pt without horizontal overflow")
+        }
     }
 
-    private static func descendant<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
-        if let match = view as? T { return match }
-        return view.subviews.lazy.compactMap { descendant(type, in: $0) }.first
+    private static func checkChoiceLayout(_ suite: TestSuite) {
+        let shortChoices = [Choice("a", "Off"), Choice("b", "Left"), Choice("c", "Right")]
+        let fourChoices = shortChoices + [Choice("d", "Both")]
+        let longChoices = [Choice("a", "Automatic"), Choice("b", "External displays"), Choice("c", "Built-in only")]
+        suite.expect(SettingsChoice.fitsAsChips(shortChoices)
+                     && !SettingsChoice.fitsAsChips(fourChoices)
+                     && !SettingsChoice.fitsAsChips(longChoices),
+                     "SettingsChoice draws chips only for up to three short options totaling at most 26 characters")
+
+        let columnContent = DS.Settings.column - DS.Settings.gutter
+        for (label, options, chosen) in [
+            ("chips", shortChoices, Optional("b")),
+            ("custom-chips", shortChoices, nil),
+            ("menu", longChoices, Optional("a")),
+            ("custom-menu", longChoices, nil),
+        ] {
+            let view = SettingsChoice(title: label, options: options, chosen: chosen, custom: "Custom", pick: { _ in })
+            let fitted = NSHostingController(rootView: view)
+                .sizeThatFits(in: CGSize(width: columnContent, height: 200))
+            suite.expect(fitted.width > 0 && fitted.width <= columnContent + 0.5,
+                         "SettingsChoice (\(label)) fits inside the Settings column (\(Int(fitted.width)) of \(Int(columnContent))pt)")
+        }
+    }
+
+    private static func render<V: View>(_ view: V, size: NSSize) -> NSBitmapImageRep? {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: size.width, height: size.height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.contentView = host
+        defer { window.close() }
+        TestLayout.settle(host)
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        rep.size = size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return rep
+    }
+
+    private static func alpha(in rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat {
+        let px = min(max(Int(round(Double(x) * Double(rep.pixelsWide) / Double(rep.size.width))), 0), rep.pixelsWide - 1)
+        let py = min(max(Int(round(Double(y) * Double(rep.pixelsHigh) / Double(rep.size.height))), 0), rep.pixelsHigh - 1)
+        return rep.colorAt(x: px, y: py)?.alphaComponent ?? 0
+    }
+
+    private static func visibleStrings(in view: NSView) -> Set<String> {
+        var found = Set<String>()
+        func walk(_ element: Any) {
+            if let nsView = element as? NSView {
+                if let field = nsView as? NSTextField, !field.stringValue.isEmpty {
+                    found.insert(field.stringValue)
+                }
+                if let button = nsView as? NSButton, !button.title.isEmpty {
+                    found.insert(button.title)
+                }
+                if let value = nsView.accessibilityValue() as? String, !value.isEmpty {
+                    found.insert(value)
+                }
+                if let title = nsView.accessibilityTitle(), !title.isEmpty {
+                    found.insert(title)
+                }
+                if let label = nsView.accessibilityLabel(), !label.isEmpty {
+                    found.insert(label)
+                }
+                for child in nsView.subviews { walk(child) }
+                for child in (nsView.accessibilityChildren() ?? []) { walk(child) }
+            } else if let ax = element as? NSAccessibilityElement {
+                if let value = ax.accessibilityValue() as? String, !value.isEmpty {
+                    found.insert(value)
+                }
+                if let title = ax.accessibilityTitle(), !title.isEmpty {
+                    found.insert(title)
+                }
+                if let label = ax.accessibilityLabel(), !label.isEmpty {
+                    found.insert(label)
+                }
+                for child in (ax.accessibilityChildren() ?? []) { walk(child) }
+            }
+        }
+        walk(view)
+        return found
     }
 }

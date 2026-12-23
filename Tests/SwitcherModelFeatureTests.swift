@@ -6740,12 +6740,13 @@ enum SwitcherModelFeatureTests {
                == [shiftedApps],
                "a shortcut that already uses Shift gets no backward variant, and a shared combination registers once")
         let switcherSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/SwitcherSettings.swift",
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogWindows.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(switcherSettingsSource.contains(
-                         "secureInput.holder != .off, !switcherCoversSecureInput {")
+        suite.expect(switcherSettingsSource.contains("if secureInput.holder != .off, !covered {")
+               && switcherSettingsSource.contains("SecureInputMonitor.shared.holder != .off && !AppSwitcher.shared.coversSecureInput")
+               && switcherSettingsSource.contains(".observesSecureInput()")
                && switcherSettingsSource.contains(
-                   ".onReceive(AppSwitcher.shared.$coversSecureInput) { switcherCoversSecureInput = $0 }"),
+                   ".onReceive(AppSwitcher.shared.$coversSecureInput) { covered = $0 }"),
                "Settings explains the macOS switcher under secure input only when no Carbon stand-in covers it")
         let secureInputSuspend = sourceBody(of: secureInputSwitcher, from: "func suspend() {",
                                             to: "\n    }")

@@ -1503,17 +1503,13 @@ enum RecorderFeatureTests {
         suite.expect(!commandBarViewCode.contains("\"battery\""),
                "the command bar's battery example is the localized word, not a fixed English one")
 
-        // A key glyph in front of a button label reads as that button's
-        // shortcut, so neither command bar action button carries one.
         let commandBarSettingsSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/CommandBarSettings.swift",
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/Catalog/CatalogLaunchFiles+CommandBar.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(!commandBarSettingsSource.contains("Label(text.openButton, systemImage:")
-                && !commandBarSettingsSource.contains("Label(text.resetPositionButton, systemImage:"),
-               "neither command bar action button wears an icon")
-        suite.expect(commandBarSettingsSource.contains("Toggle(text.shortcutToggle,")
+        suite.expect(commandBarSettingsSource.contains("Setting(\"commandBar.shortcutEnabled\", cb.shortcutToggle,")
+                && commandBarSettingsSource.contains(".shortcut(.commandBar)")
                 && !commandBarSettingsSource.contains("l10n.s.quickToolShortcutToggle"),
-               "the command bar shortcut toggle says what the shortcut opens")
+               "the command bar shortcut toggle says what the shortcut opens and binds the commandBar shortcut role")
         suite.expect(Set(GlobalShortcutRole.allCases.map(\.defaultShortcut)).count
                 == GlobalShortcutRole.allCases.count,
                "no two shortcut roles share a default combination")

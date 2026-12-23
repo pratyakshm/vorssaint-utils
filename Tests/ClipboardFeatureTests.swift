@@ -1513,13 +1513,11 @@ enum ClipboardFeatureTests {
             (.zhTW, "剪貼簿", "視窗排列", "工具程式", "提醒"),
             (.zhHK, "剪貼簿", "視窗排列", "工具", "提示"),
         ]
-        for (language, clipboardTitle, windowTitle, utilitiesTitle, alertsTitle) in featureTitles {
+        for (language, clipboardTitle, windowTitle, _, alertsTitle) in featureTitles {
             suite.expect(FeatureStrings.clipboard(language).title == clipboardTitle,
                    "\(language.rawValue) clipboard title is localized")
             suite.expect(FeatureStrings.windowLayout(language).title == windowTitle,
                    "\(language.rawValue) window layout title is localized")
-            suite.expect(FeatureStrings.settingsCategories(language).utilities == utilitiesTitle,
-                   "\(language.rawValue) settings category title is localized")
             suite.expect(FeatureStrings.monitorAlerts(language).section == alertsTitle,
                    "\(language.rawValue) monitor alert section is localized")
         }
@@ -1599,38 +1597,21 @@ enum ClipboardFeatureTests {
         suite.expect(FeatureStrings.monitorAlerts(.ptBR).cooldown == "Repetir o mesmo alerta depois de",
                "Portuguese monitor repeat control is explicit")
 
-        // MARK: Settings search navigation
+        // MARK: Settings search landing for Clipboard History
 
-        suite.expect(SettingsSearchSupport.moveSelection(index: 0, delta: -1, count: 3) == 2,
-               "Settings search Up wraps from first to last")
-        suite.expect(SettingsSearchSupport.moveSelection(index: 2, delta: 1, count: 3) == 0,
-               "Settings search Down wraps from last to first")
-        suite.expect(SettingsSearchSupport.moveSelection(index: nil, delta: 1, count: 3) == 0,
-               "Settings search Down starts a nil selection at the first result")
-        suite.expect(SettingsSearchSupport.moveSelection(index: nil, delta: -1, count: 3) == 2,
-               "Settings search Up starts a nil selection at the last result")
-        suite.expect(SettingsSearchSupport.moveSelection(index: 0, delta: 1, count: 0) == nil,
-               "Settings search navigation leaves an empty result set unselected")
-        suite.expect(SettingsSearchSupport.moveSelection(index: 0, delta: 10, count: 3) == 1,
-               "Settings search navigation wraps large positive deltas")
-        suite.expect(SettingsSearchSupport.moveSelection(index: 0, delta: -10, count: 3) == 2,
-               "Settings search navigation wraps large negative deltas")
-        suite.expect(SettingsSearchSupport.clampedSelection(index: 4, count: 2) == 1,
-               "Settings search selection clamps after results shrink")
-        suite.expect(SettingsSearchSupport.reconciledSelection(index: 2,
-                                                         previousIDs: ["a", "b", "c"],
-                                                         resultIDs: ["a", "b"]) == 1,
-               "Settings search reconciliation clamps after results shrink")
-        suite.expect(SettingsSearchSupport.reconciledSelection(index: nil,
-                                                         previousIDs: [String](),
-                                                         resultIDs: ["new"]) == 0,
-               "Settings search selects the first newly available result")
-        suite.expect(SettingsSearchSupport.clampedSelection(index: 0, count: 0) == nil,
-               "Settings search clamping clears an empty result set")
-        suite.expect(SettingsSearchSupport.reconciledSelection(index: 1,
-                                                         previousIDs: ["a", "b", "c"],
-                                                         resultIDs: ["b", "a"]) == 0,
-               "Settings search selection follows the same result after reranking")
+        CatalogTestState.reset()
+        defer { CatalogTestState.reset() }
+        let clipboardCatalog = SettingsFeatureTests.sampleCatalog(language: .enUS)
+        let clipboardSearch = SettingsFeatureTests.SearchModel(catalog: clipboardCatalog)
+        let clipboardTitle = FeatureStrings.clipboard(.enUS).title
+        let clipboardHits = clipboardSearch.search(clipboardTitle)
+        suite.expect(clipboardHits.contains(.tool("clipboard"))
+                     && clipboardHits.contains(.setting(tool: "clipboard", id: "clipboard.open")),
+               "searching Clipboard finds the Catalog Clipboard History tool and its Open action")
+        let clipboardTarget = clipboardCatalog.target(of: AppFeature.clipboardHistory.settingsDestination,
+                                                      feature: .clipboardHistory)
+        suite.expect(clipboardTarget?.tool.id == "clipboard",
+               "Clipboard History destination lands on the Catalog clipboard tool")
 
         suite.expect(!ClipboardHistoryPreview.handlesSpace(selectionIsVisible: false, hasModifiers: false),
                "clipboard preview leaves spaces typed into search alone")
