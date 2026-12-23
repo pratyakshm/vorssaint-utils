@@ -594,7 +594,7 @@ final class SettingsModel: ObservableObject {
 
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
-            if case .page = place { query = ""; stack = [.home] }
+            if place != .home { query = ""; stack = [.home] }
             focusRequest += 1
             return true
         }

@@ -62,6 +62,7 @@ struct GeneralSettings: View {
                 .buttonStyle(SettingsQuietStyle())
             }
         }
+        .padding(.vertical, DS.Space.xxSmall)
         .padding(.leading, -DS.Settings.gutter)
         .frame(minHeight: DS.Settings.controlHeight)
     }

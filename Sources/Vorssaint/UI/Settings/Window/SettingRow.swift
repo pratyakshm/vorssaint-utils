@@ -301,7 +301,6 @@ struct SettingRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(state.isEnabled ? 1 : 0.52)
     }
 
     private func readout(_ text: String) -> some View {

@@ -942,17 +942,22 @@ struct PermissionsPortalSections: View {
     }
 
     var body: some View {
-        ForEach(visiblePermissions, id: \.self) { permission in
-            PermissionPortalRow(permission: permission,
-                                hub: hub,
-                                status: status(for: permission),
-                                plain: plain)
-            if permission != visiblePermissions.last {
-                if plain {
-                    Rectangle().fill(DS.Settings.rule).frame(height: 1)
-                } else {
-                    Divider().padding(.leading, 42)
+        Group {
+            ForEach(visiblePermissions, id: \.self) { permission in
+                PermissionPortalRow(permission: permission,
+                                    hub: hub,
+                                    status: status(for: permission),
+                                    plain: plain)
+                if permission != visiblePermissions.last {
+                    if plain {
+                        Rectangle().fill(DS.Settings.rule).frame(height: 1)
+                    } else {
+                        Divider().padding(.leading, 42)
+                    }
                 }
+            }
+            if plain {
+                Rectangle().fill(DS.Settings.rule).frame(height: 1).padding(.bottom, DS.Space.xxSmall)
             }
         }
         .onAppear {

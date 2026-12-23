@@ -15,6 +15,14 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 20:55 — New Settings build, FIXLIST 1–15, and visual polish
+
+Done (`S/cool S/compile.sh`, `S/cool ./build.sh --dev` OK; verified with `--settings-snapshot` in dark, light, and German):
+
+- **Window & controls (`UI/Settings/Window/`, `Catalog/`):** native AppKit titlebar gear button; crisp `DS.Settings.ghost` placeholder contrast; tightened header rhythm and removed unused leading gutter on App settings; menu choices stay trailing beside multi-line notes; uniform disabled-row contrast; `Cmd-F` returns to search from All tools and App settings; `Cmd-,` always opens Home without reopening work tools; live search pruning, ancestor page gating, multi-feature Home/permission membership, unsupported Bluetooth on sleep handling, and viewport-scoped permission polling.
+- **Restyled hosted views (`GeneralSettings`, `GeneralToolSettings`, `FeatureHubSettings`, `SettingsView`, `AdvancedSettings`, `CatalogWindows+Layout`, `CatalogCaptureSoundDisplay+Display`):** Launch at login, Keep awake session row, Permissions page, Menu bar icon picker page, Updates/Backup actions, and Layout shortcuts now match `DS.Settings` monochrome styling with key caps, leading switches, and no cards in cards.
+- **Work tools & services (`UninstallerView`, `KillProcessView`, `CleanerView`, `AppUpdatesSettings`, `AppUpdatesListView`, `PointerDisplayService`, `CatalogSystem`, `CatalogCaptureSoundDisplay+Capture`, `CatalogLaunchFiles+ClipboardFinder`):** removed duplicated settings from work tool windows (keeping live process/Homebrew grouping filters), stopped Kill Process timer on window close/deinit, remembered Monitor alert selection across master toggle, moved QR settings under Copy text keeping `.screenQR` links, decoupled Jump to next display from Window layout, hid empty `.custom` notices cleanly, and dimmed Clipboard auto-clear rows while Clipboard is off.
+
 ### 2026-12-23 20:18 — New Settings window: one list, tools open in place
 
 - **`DS.Settings` (`UI/Theme.swift`):** black and white, orange only for "needs you"; type, row heights and radii of the window.

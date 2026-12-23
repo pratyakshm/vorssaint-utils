@@ -491,6 +491,7 @@ private struct KeepAwakeSessionRow: View {
             SettingLabel(title: l10n.s.keepAwakeTitle, note: status, warning: nil)
         }
         .toggleStyle(SettingsToggleStyle())
+        .padding(.vertical, DS.Space.xxSmall)
         .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
         .padding(.leading, -DS.Settings.gutter)
     }
