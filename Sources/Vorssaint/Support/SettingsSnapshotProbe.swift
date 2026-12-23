@@ -14,7 +14,8 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// `--settings-snapshot <dir>`, with any of
 /// - `--page <name>`: only destinations whose name starts with this, such as
 ///   `mouse`, `notch` or `screenshot-colorPicker` (default: every page and the
-///   whole sidebar, whose name is `sidebar`)
+///   whole sidebar, whose name is `sidebar`); `tool` or `tool-homebrew` takes
+///   the work tools' own windows, drawn as inactive ones
 /// - `--size <width>x<height>`: content size (default: what a first launch gets)
 /// - `--appearance light|dark` (default dark; light files end in `-light`)
 /// - `--features saved|default|all`: which features count as installed
@@ -159,6 +160,10 @@ enum SettingsSnapshotProbe {
 
     // MARK: Targets
 
+    private static let toolPages: [SettingsPage] = [
+        .uninstaller, .killProcess, .portManager, .cleaner, .homebrew, .appUpdates, .media
+    ]
+
     /// Every distinct screen the sidebar leads to: shared pages once, pages
     /// that show one tool per row once a row, and each tab of the island.
     private static func targets() -> [Target] {
@@ -294,11 +299,29 @@ enum SettingsSnapshotProbe {
 
         if page == nil || page == "sidebar" { shoot("sidebar", sidebar: true) }
         let wanted = targets().filter { page == nil || $0.name.hasPrefix(page ?? "") }
-        if wanted.isEmpty, page != "sidebar" { failures.append("no visible page is named \(page ?? "")") }
+        let tools = toolPages.filter { page == nil || "tool-\($0)".hasPrefix(page ?? "") }
+        if wanted.isEmpty, tools.isEmpty, page != "sidebar" { failures.append("no visible page is named \(page ?? "")") }
         for target in wanted {
             SettingsRouter.shared.request(target.destination)
             advance(settleSeconds)
             shoot(target.name, sidebar: false)
+        }
+        for tool in tools {
+            guard let toolWindow = ToolWindows.makeWindow(for: tool) else { continue }
+            // AppKit moves a plain titled window back on screen; clear, it still draws.
+            toolWindow.alphaValue = 0
+            toolWindow.ignoresMouseEvents = true
+            toolWindow.orderFrontRegardless()
+            advance(settleSeconds)
+            guard let root = toolWindow.contentView else { continue }
+            let frame = root.superview ?? root
+            let file = directory.appendingPathComponent("tool-\(tool)\(suffix).png")
+            if let failure = capture(frame, cropping: frame.bounds, to: file) {
+                failures.append("tool-\(tool): \(failure)")
+            }
+            print("\(file.path)\t\(toolWindow.title)")
+            toolWindow.contentViewController = nil
+            toolWindow.orderOut(nil)
         }
         let rows = SettingsDirectory.sidebarSections(L10n.shared.s, language: L10n.shared.language,
                                                      isAvailable: { $0.isAvailable })
