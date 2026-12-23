@@ -1459,11 +1459,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard AppFeature.appUpdates.isAvailable else { return }
         let service = AppUpdatesService.shared
         service.applicationBecameActive()
-        // Only a window still on screen is brought back. A Settings window the
+        // Only a window still on screen is brought back. A window the
         // person closed themselves stays closed.
-        guard service.consumeUpdateHandoffReturn(),
-              settingsWindow?.isVisible == true else { return }
-        openSettingsWindow()
+        guard service.consumeUpdateHandoffReturn() else { return }
+        if ToolWindows.isOpen(.appUpdates) {
+            ToolWindows.show(page: .appUpdates)
+        } else if settingsWindow?.isVisible == true {
+            openSettingsWindow()
+        }
     }
 
     /// Callers other than the dismissal paths are panel actions, so `reason`
@@ -1695,7 +1698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     /// Whether the Space showing on this screen is a native full-screen one.
-    private func isOnFullScreenSpace(_ screen: NSScreen?) -> Bool {
+    func isOnFullScreenSpace(_ screen: NSScreen?) -> Bool {
         guard let displayID = screen?.displayID ?? NSScreen.main?.displayID,
               let topology = SpaceWindowBridge.topology() else { return false }
         return topology.isFullscreen(on: displayID, separateSpaces: NSScreen.screensHaveSeparateSpaces)

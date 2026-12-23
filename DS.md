@@ -15,6 +15,13 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 20:30 — Work tools open in their own windows
+
+`ToolWindows.swift` hosts Uninstaller, Kill Process, Port Manager, Cleaner,
+Homebrew, App updates and Media. Homebrew and Port Manager drop the header
+that repeated the window title; Port Manager's filter row uses `DS.Space`.
+Written without a build, checked in the shared build round.
+
 ### 2026-12-22 15:00 — Every popover reading explains itself
 
 - **`Core/PanelHelpStrings.swift` (new, 18 languages):** one plain sentence per reading. System columns and cells, Power cells, Fan cells, buds charges and noise modes all use `.panelTooltip`; the title carries the full name or exact value.

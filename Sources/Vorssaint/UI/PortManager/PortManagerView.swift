@@ -13,30 +13,20 @@ struct PortManagerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 9) {
-                Image(systemName: "network")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                Text(strings.title).font(.headline)
-                Spacer()
-                Button {
-                    service.refresh()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .buttonStyle(.plain).help(strings.refresh)
-            }
-            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.medium) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(strings.filter, text: $service.query).textFieldStyle(.plain)
                 if service.isRefreshing {
                     ProgressView().controlSize(.small)
                 }
+                Button {
+                    service.refresh()
+                } label: {
+                    Image(systemName: "arrow.clockwise").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).help(strings.refresh).accessibilityLabel(strings.refresh)
             }
-            .padding(9).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
-            .padding(.horizontal, 14).padding(.bottom, 8)
+            .padding(DS.Space.large)
             Divider()
             if service.refreshFailed {
                 Label(strings.loadFailed, systemImage: "exclamationmark.triangle")

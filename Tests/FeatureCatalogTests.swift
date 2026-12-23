@@ -2650,6 +2650,21 @@ enum FeatureCatalogTests {
                 && hiddenHistoryRouter.cleanerTool == nil,
                "history can revisit re-enabled pages without replaying a stale Cleaner tool hint")
 
+        // A work tool opens its own window, so Settings keeps its place.
+        let toolWindowRouter = SettingsRouter()
+        toolWindowRouter.request(AppFeature.audioPriority.settingsDestination, sidebarFeature: .audioPriority)
+        toolWindowRouter.cleanerTool = "whatsApp"
+        toolWindowRouter.page = .cleaner
+        toolWindowRouter.forgetVisit(to: .cleaner)
+        suite.expect(toolWindowRouter.destination == AppFeature.audioPriority.settingsDestination
+                     && toolWindowRouter.sidebarFeature == .audioPriority
+                     && toolWindowRouter.cleanerTool == "whatsApp"
+                     && !toolWindowRouter.canGoForward(),
+                     "a tool window leaves Settings where it was and keeps its one-shot hint")
+        toolWindowRouter.forgetVisit(to: .cleaner)
+        suite.expect(toolWindowRouter.destination == AppFeature.audioPriority.settingsDestination,
+                     "only the tool's own visit is forgotten")
+
         let toolHistoryRouter = SettingsRouter()
         let sharedMouseDestination = AppFeature.scrollHorizontal.settingsDestination
         toolHistoryRouter.request(sharedMouseDestination, sidebarFeature: .scrollHorizontal)

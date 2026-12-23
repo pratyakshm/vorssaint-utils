@@ -279,6 +279,27 @@ final class SettingsRouter: ObservableObject {
         historyTarget(step: 1, isPageVisible: isPageVisible) != nil
     }
 
+    /// A work tool opened in its own window, so Settings itself never went to
+    /// its page. Left as the current page, the next plain "Settings..." would
+    /// open the tool again. One-shot hints stay for the tool's view to take.
+    func forgetVisit(to toolPage: SettingsPage) {
+        guard page == toolPage else { return }
+        if historyIndex > 0 {
+            history.removeSubrange(historyIndex...)
+            historyIndex -= 1
+        } else {
+            history = [HistoryEntry(destination: FeatureSettingsDestination(.general), sidebarFeature: nil)]
+        }
+        let entry = history[historyIndex]
+        isTraversingHistory = true
+        page = entry.destination.page
+        isTraversingHistory = false
+        destination = entry.destination
+        sidebarFeature = entry.sidebarFeature
+        pendingDestinationRequest = nil
+        pendingFeatureTarget = nil
+    }
+
     private func navigateHistory(step: Int, isPageVisible: (SettingsPage) -> Bool) {
         guard let index = historyTarget(step: step, isPageVisible: isPageVisible) else { return }
         historyIndex = index
