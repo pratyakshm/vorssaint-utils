@@ -335,7 +335,7 @@ private struct MenuBarStyleChoice: View {
 /// The menu bar readings as tiles: drag to put them in order, click the
 /// checkmark to show or hide one. The order stays independent from which
 /// metrics are visible, so toggles do not reshuffle it.
-private struct MenuBarMetricTiles: View {
+struct MenuBarMetricTiles: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @AppStorage(DefaultsKey.menuBarMetricOrder) private var metricOrder = ""
@@ -436,7 +436,7 @@ private struct MenuBarMetricTile: View {
     }
 }
 
-private struct MenuBarUsageBarSettings: View {
+struct MenuBarUsageBarSettings: View {
     let strings: MenuBarAppearanceStrings
 
     @AppStorage(DefaultsKey.menuBarUsageBarNormalColor) private var normalColor = MenuBarUsageBarSupport.defaultNormalColor

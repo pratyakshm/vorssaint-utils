@@ -130,8 +130,17 @@ struct CleanerView: View {
     /// Tightens paddings for the panel and launcher.
     var compact = false
     var scanHost: UUID?
+    var scheduleOnly = false
 
     var body: some View {
+        if scheduleOnly {
+            fullScheduleCard
+        } else {
+            workspace
+        }
+    }
+
+    private var workspace: some View {
         content
             .frame(maxWidth: .infinity)
             .modifier(CleanupPresentation(presentations: cleaner.presentations,

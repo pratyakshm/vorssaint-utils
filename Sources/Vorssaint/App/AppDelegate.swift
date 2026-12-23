@@ -572,7 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         showPopover(anchor: button, anchorRect: anchorRect)
     }
 
-    private func toggleMainPopover() {
+    func toggleMainPopover() {
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
             NotchService.shared.openAppPanel(toggle: true); return
         }

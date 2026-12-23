@@ -17,6 +17,7 @@ struct AppUpdatesListView: View {
     @AppStorage(DefaultsKey.appUpdatesIncludeAppStore)
     private var includeAppStore = true
     var compact = false
+    var rulesOnly = false
 
     private var text: AppUpdateStrings { FeatureStrings.appUpdates(l10n.language) }
     /// The row menu holds both rule actions, so it is named for neither.
@@ -44,6 +45,14 @@ struct AppUpdatesListView: View {
     }
 
     var body: some View {
+        if rulesOnly {
+            rulesSection
+        } else {
+            workspace
+        }
+    }
+
+    private var workspace: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             summaryRow
             if updates.items.isEmpty {

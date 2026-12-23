@@ -634,7 +634,17 @@ struct UpdatesView: View {
     @AppStorage(DefaultsKey.showReleaseNotesBeforeUpdate) private var showReleaseNotesFirst = true
     @AppStorage(DefaultsKey.releaseNotesOnUpdate) private var showWhatsNewAfter = true
 
+    var actionsOnly = false
+
     var body: some View {
+        if actionsOnly {
+            VStack(alignment: .leading, spacing: DS.Space.medium) { actions }
+        } else {
+            updateSection
+        }
+    }
+
+    private var updateSection: some View {
         Section(l10n.s.updatesSection) {
             Toggle(l10n.s.autoCheckToggle, isOn: $autoCheck)
                 .onChange(of: autoCheck) { _, value in
@@ -650,27 +660,31 @@ struct UpdatesView: View {
 
             Toggle(l10n.s.releaseNotesOnUpdateToggle, isOn: $showWhatsNewAfter)
 
-            statusRow
+            actions
+        }
+    }
 
-            HStack {
-                Button(l10n.s.checkNowButton) {
-                    updates.check(manual: true)
-                }
-                .disabled(isBusy)
+    @ViewBuilder private var actions: some View {
+        statusRow
 
-                if case .available = updates.state {
-                    Button(l10n.s.updateInstallButton) {
-                        appDelegate()?.showUpdatePreview()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
+        HStack {
+            Button(l10n.s.checkNowButton) {
+                updates.check(manual: true)
             }
+            .disabled(isBusy)
 
-            if let lastChecked = updates.lastChecked {
-                Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.tertiary)
+            if case .available = updates.state {
+                Button(l10n.s.updateInstallButton) {
+                    appDelegate()?.showUpdatePreview()
+                }
+                .buttonStyle(.borderedProminent)
             }
+        }
+
+        if let lastChecked = updates.lastChecked {
+            Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))")
+                .font(DS.Font.caption)
+                .foregroundStyle(.tertiary)
         }
     }
 
@@ -790,6 +804,8 @@ struct ReleaseNotesSettings: View {
     @ObservedObject private var l10n = L10n.shared
     private let notes = ReleaseNotes.current
 
+    var embedded = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.rowGap) {
             VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
@@ -802,22 +818,28 @@ struct ReleaseNotesSettings: View {
             .padding(.horizontal, 24)
             .padding(.top, 24)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if notes.sections.isEmpty {
-                        fallbackNote
-                    } else {
-                        ForEach(Array(notes.sections.enumerated()), id: \.offset) { _, section in
-                            releaseSection(section)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+            if embedded {
+                notesContent
+            } else {
+                ScrollView { notesContent }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var notesContent: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if notes.sections.isEmpty {
+                fallbackNote
+            } else {
+                ForEach(Array(notes.sections.enumerated()), id: \.offset) { _, section in
+                    releaseSection(section)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 24)
     }
 
     private var versionLine: String {

@@ -23,7 +23,24 @@ struct GeneralSettings: View {
     private var appearanceStrings: AppearanceStrings { FeatureStrings.appearance(l10n.language) }
     private var feedbackStrings: FeedbackStrings { FeatureStrings.feedback(l10n.language) }
 
+    var loginOnly = false
+
     var body: some View {
+        Group {
+            if loginOnly {
+                VStack(alignment: .leading, spacing: DS.Space.medium) { loginControls }
+            } else {
+                fullPage
+            }
+        }
+        .onAppear { refreshLaunchAtLogin() }
+        .onReceive(NotificationCenter.default.publisher(
+            for: LaunchAtLoginSupport.settingsRefreshRequested)) { _ in
+            refreshLaunchAtLogin()
+        }
+    }
+
+    private var fullPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.xLarge) {
                 Text(l10n.s.tabGeneral).font(.title2.bold())
@@ -38,44 +55,43 @@ struct GeneralSettings: View {
             .frame(maxWidth: .infinity)
             .padding(22)
         }
-        .onAppear { refreshLaunchAtLogin() }
-        .onReceive(NotificationCenter.default.publisher(
-            for: LaunchAtLoginSupport.settingsRefreshRequested)) { _ in
-            refreshLaunchAtLogin()
+    }
+
+    @ViewBuilder private var loginControls: some View {
+        SettingsRow(symbol: "laptopcomputer", title: l10n.s.launchAtLogin,
+                    caption: text.launchAtLoginCaption) {
+            HStack {
+                if loginPending { ProgressView().controlSize(.small) }
+                // Waiting on approval it is still registered, so it reads on and
+                // switching it off unregisters it, which also clears the note.
+                Toggle(l10n.s.launchAtLogin, isOn: Binding(
+                    get: { loginRegistration != .off },
+                    set: { setLaunchAtLogin($0) }
+                ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(loginPending)
+            }
+        }
+        if loginRegistration == .needsApproval {
+            Text(l10n.s.launchAtLoginNeedsApproval)
+                .font(DS.Font.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(l10n.s.permissionOpenSettings) {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+        } else if let loginError {
+            Text(loginError)
+                .font(DS.Font.caption)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var basicsCard: some View {
         SettingsCard {
-            SettingsRow(symbol: "laptopcomputer", title: l10n.s.launchAtLogin,
-                        caption: text.launchAtLoginCaption) {
-                HStack {
-                    if loginPending { ProgressView().controlSize(.small) }
-                    // Waiting on approval it is still registered, so it reads on and
-                    // switching it off unregisters it, which also clears the note.
-                    Toggle(l10n.s.launchAtLogin, isOn: Binding(
-                        get: { loginRegistration != .off },
-                        set: { setLaunchAtLogin($0) }
-                    ))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .disabled(loginPending)
-                }
-            }
-            if loginRegistration == .needsApproval {
-                Text(l10n.s.launchAtLoginNeedsApproval)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(l10n.s.permissionOpenSettings) {
-                    SMAppService.openSystemSettingsLoginItems()
-                }
-            } else if let loginError {
-                Text(loginError)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            loginControls
             Divider()
             SettingsRow(symbol: "globe", title: l10n.s.languageLabel) {
                 Picker(l10n.s.languageLabel, selection: $l10n.language) {

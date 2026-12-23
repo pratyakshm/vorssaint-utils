@@ -44,17 +44,16 @@ struct WhatsAppDownloadsSettings: View {
         WhatsAppOrganizerStrings.localized(l10n.language)
     }
 
+    var embedded = false
+
     var body: some View {
-        Form {
-            introductionSection
-            automationSection
-            typesSection
-            organizerSection
-            manualSection
-            activitySection
-            privacySection
+        Group {
+            if embedded {
+                VStack(alignment: .leading, spacing: DS.Space.large) { sections }
+            } else {
+                Form { sections }.formStyle(.grouped)
+            }
         }
-        .formStyle(.grouped)
         .onAppear {
             manager.setReviewVisible(true)
             retentionDays = WhatsAppDownloadSupport.sanitizedRetentionDays(retentionDays)
@@ -94,6 +93,25 @@ struct WhatsAppDownloadsSettings: View {
         .alert(organizerText.invalidDestination, isPresented: $showingInvalidDestination) {
             Button("OK", role: .cancel) {}
         }
+        .onChange(of: enabled) { _, enabled in
+            guard embedded else { return }
+            WhatsAppDownloadScheduler.shared.syncWithPreferences()
+            WhatsAppDownloadOrganizer.shared.syncWithPreferences()
+            if !enabled {
+                WhatsAppDownloadManager.shared.reset()
+                WhatsAppDownloadOrganizer.shared.stop()
+            }
+        }
+    }
+
+    @ViewBuilder private var sections: some View {
+        introductionSection
+        automationSection
+        typesSection
+        organizerSection
+        manualSection
+        activitySection
+        privacySection
     }
 
     private var introductionSection: some View {

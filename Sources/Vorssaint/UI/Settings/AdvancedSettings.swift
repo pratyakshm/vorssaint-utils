@@ -24,83 +24,23 @@ struct AdvancedSettings: View {
         FeatureStrings.backup(l10n.language)
     }
 
+    enum Part { case all, transfer, maintenance }
+    var part: Part = .all
+
     var body: some View {
-        Form {
-            Section(backup.title) {
-                FlowLayoutLite(spacing: 10) {
-                    Button {
-                        importFailed = false
-                        exported = SettingsBackup.runExportPanel()
-                    } label: {
-                        Label(backup.exportButton, systemImage: "square.and.arrow.up")
-                    }
-                    Button {
-                        exported = nil
-                        importFailed = false
-                        guard let url = SettingsBackup.runImportPanel() else { return }
-                        if let settings = SettingsBackup.readSettings(at: url) {
-                            pendingImport = settings
-                            showImportConfirm = true
-                        } else {
-                            importFailed = true
-                        }
-                    } label: {
-                        Label(backup.importButton, systemImage: "square.and.arrow.down")
-                    }
-                    Button {
-                        exported = nil
-                        importFailed = false
-                        showConfigFileConfirm = true
-                    } label: {
-                        Label(backup.configFileButton, systemImage: "doc.badge.gearshape")
-                    }
-                }
-                if exported == true {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(backup.exported).font(DS.Font.caption).foregroundStyle(.green)
-                    }
-                } else if exported == false {
-                    Text(backup.exportFailed)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.orange)
-                }
-                if importFailed {
-                    Text(backup.invalidFile)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            Section(l10n.s.advancedResetSection) {
-                Button(role: .destructive) {
-                    showClearConfirm = true
-                } label: {
-                    Label(l10n.s.advancedClearButton, systemImage: "lock.slash")
-                }
-                .disabled(working)
-                if cleared == true {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(l10n.s.advancedCleared).font(DS.Font.caption).foregroundStyle(.green)
-                    }
-                } else if cleared == false {
-                    Text(l10n.s.advancedClearFailed)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            Section(l10n.s.advancedUninstallSection) {
-                Button(role: .destructive) {
-                    showUninstallConfirm = true
-                } label: {
-                    Label(l10n.s.advancedUninstallButton, systemImage: "trash")
-                }
-                .disabled(working)
+        Group {
+            switch part {
+            case .transfer:
+                VStack(alignment: .leading, spacing: DS.Space.large) { transfer }
+            case .maintenance:
+                VStack(alignment: .leading, spacing: DS.Space.large) { maintenance }
+            case .all:
+                Form {
+                    transfer
+                    maintenance
+                }.formStyle(.grouped)
             }
         }
-        .formStyle(.grouped)
         .alert(l10n.s.advancedClearConfirmTitle, isPresented: $showClearConfirm) {
             Button(l10n.s.uninstallerCancel, role: .cancel) {}
             Button(l10n.s.advancedClearButton, role: .destructive) {
@@ -161,6 +101,84 @@ struct AdvancedSettings: View {
             // can tell which file a dotfiles manager will see change.
             Text(String(format: backup.configFileConfirmFormat,
                         (SettingsBackup.configFileURL.path as NSString).abbreviatingWithTildeInPath))
+        }
+    }
+
+    private var transfer: some View {
+        Section(backup.title) {
+            FlowLayoutLite(spacing: 10) {
+                Button {
+                    importFailed = false
+                    exported = SettingsBackup.runExportPanel()
+                } label: {
+                    Label(backup.exportButton, systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    exported = nil
+                    importFailed = false
+                    guard let url = SettingsBackup.runImportPanel() else { return }
+                    if let settings = SettingsBackup.readSettings(at: url) {
+                        pendingImport = settings
+                        showImportConfirm = true
+                    } else {
+                        importFailed = true
+                    }
+                } label: {
+                    Label(backup.importButton, systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    exported = nil
+                    importFailed = false
+                    showConfigFileConfirm = true
+                } label: {
+                    Label(backup.configFileButton, systemImage: "doc.badge.gearshape")
+                }
+            }
+            if exported == true {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(backup.exported).font(DS.Font.caption).foregroundStyle(.green)
+                }
+            } else if exported == false {
+                Text(backup.exportFailed)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.orange)
+            }
+            if importFailed {
+                Text(backup.invalidFile)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    @ViewBuilder private var maintenance: some View {
+        Section(l10n.s.advancedResetSection) {
+            Button(role: .destructive) {
+                showClearConfirm = true
+            } label: {
+                Label(l10n.s.advancedClearButton, systemImage: "lock.slash")
+            }
+            .disabled(working)
+            if cleared == true {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(l10n.s.advancedCleared).font(DS.Font.caption).foregroundStyle(.green)
+                }
+            } else if cleared == false {
+                Text(l10n.s.advancedClearFailed)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+
+        Section(l10n.s.advancedUninstallSection) {
+            Button(role: .destructive) {
+                showUninstallConfirm = true
+            } label: {
+                Label(l10n.s.advancedUninstallButton, systemImage: "trash")
+            }
+            .disabled(working)
         }
     }
 }

@@ -39,36 +39,45 @@ struct ShortcutsSettings: View {
         }
     }
 
-    var body: some View {
-        Form {
-            ForEach(visibleGroups, id: \.self) { group in
-                Section(groupTitle(group)) {
-                    ForEach(featuresWithShortcuts(in: group), id: \.self) { feature in
-                        if feature == .screenshot {
-                            captureGroupRows
-                        } else {
-                            featureRows(feature, in: group)
-                        }
-                    }
-                }
-            }
+    var embedded = false
 
-            if AppFeature.commandBar.isAvailable {
-                Section {
-                    Button {
-                        showsAppShortcuts = true
-                    } label: {
-                        Label(FeatureStrings.commandBar(l10n.language).appCenterTitle,
-                              systemImage: "app.badge")
-                    }
-                }
+    var body: some View {
+        Group {
+            if embedded {
+                VStack(alignment: .leading, spacing: DS.Space.large) { sections }
+            } else {
+                Form { sections }.formStyle(.grouped)
             }
         }
-        .formStyle(.grouped)
         .onAppear { revealKeyboardBrightnessShortcuts() }
         .onChange(of: router.requestID) { _, _ in revealKeyboardBrightnessShortcuts() }
         .sheet(isPresented: $showsAppShortcuts) {
             CommandBarAppShortcutsView()
+        }
+    }
+
+    @ViewBuilder private var sections: some View {
+        ForEach(visibleGroups, id: \.self) { group in
+            Section(groupTitle(group)) {
+                ForEach(featuresWithShortcuts(in: group), id: \.self) { feature in
+                    if feature == .screenshot {
+                        captureGroupRows
+                    } else {
+                        featureRows(feature, in: group)
+                    }
+                }
+            }
+        }
+
+        if AppFeature.commandBar.isAvailable {
+            Section {
+                Button {
+                    showsAppShortcuts = true
+                } label: {
+                    Label(FeatureStrings.commandBar(l10n.language).appCenterTitle,
+                          systemImage: "app.badge")
+                }
+            }
         }
     }
 
