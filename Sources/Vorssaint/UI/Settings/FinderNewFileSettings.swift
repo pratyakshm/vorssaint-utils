@@ -6,16 +6,9 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A section of the existing Finder settings page, not a separate utility UI.
 struct FinderNewFileSettings: View {
-    let embeddedListOnly: Bool
     private static let reorderType = UTType(exportedAs: "com.vorssaint.utils.finder-new-file.reorder")
-
-    init(embeddedListOnly: Bool = false) {
-        self.embeddedListOnly = embeddedListOnly
-    }
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.finderNewFileEnabled) private var enabled = false
     @AppStorage(DefaultsKey.finderNewFileItems) private var raw = ""
     @State private var editing: FinderNewFileItem?
     @State private var dragging: UUID?
@@ -28,24 +21,8 @@ struct FinderNewFileSettings: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedListOnly {
-                VStack(alignment: .leading, spacing: DS.Space.medium) {
-                    listContent
-                }
-            } else {
-                Section {
-                    Toggle(strings.enable, isOn: $enabled)
-                        .onChange(of: enabled) { _, _ in FinderNewFileService.syncWithPreferences() }
-                        .modifier(FinderNewFileExtensionNotice())
-                    if enabled {
-                        listContent
-                    }
-                } header: {
-                    Text(strings.title)
-                }
-                .settingsFormSectionAnchor(.finderNewFile)
-            }
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
+            listContent
         }
         .onDisappear { dragging = nil }
         .sheet(item: $editing) { item in
@@ -423,7 +400,7 @@ struct FinderNewFileExtensionNotice: ViewModifier {
     }
 
     private func refresh() {
-        // Match WindowLayoutSettings' appearance/activation refresh policy.
+        // Refresh when Settings appears or the app becomes active.
         // Like the permission portal's automation check, keep the system
         // query off the UI thread. No separate periodic monitor is needed.
         let id = UUID()

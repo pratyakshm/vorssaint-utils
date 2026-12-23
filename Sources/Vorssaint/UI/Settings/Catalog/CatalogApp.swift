@@ -132,7 +132,7 @@ extension Catalog {
     private static func shortcuts(_ c: CatalogContext) -> Tool {
         Tool("shortcuts", .app, c.s.shortcutsPageTitle, c.s.shortcutsPageCaption,
              opens: .page, pages: [.shortcuts], settings: [
-                Setting("shortcuts.list", c.s.shortcutsPageTitle, .custom { ShortcutsSettings(embedded: true) },
+                Setting("shortcuts.list", c.s.shortcutsPageTitle, .custom { ShortcutsSettings() },
                         links: [FeatureSettingsDestination(.shortcuts, sectionAnchor: .keyboardBrightnessShortcuts)])
              ])
     }

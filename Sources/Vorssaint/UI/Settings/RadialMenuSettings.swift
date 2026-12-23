@@ -8,18 +8,10 @@ import UniformTypeIdentifiers
 /// Settings > Radial menu: profiles, colors, shortcuts, the master switch,
 /// opening behavior, placement and list of actions per profile.
 struct RadialMenuSettings: View {
-    let embedded: Bool
     @ObservedObject private var l10n = L10n.shared
-
-    init(embedded: Bool = false) {
-        self.embedded = embedded
-    }
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = RadialMenuService.shared
     @AppStorage(DefaultsKey.radialMenuEnabled) private var enabled = false
-    @AppStorage(DefaultsKey.radialMenuAtPointer) private var atPointer = true
-    @AppStorage(DefaultsKey.radialMenuActivationMode) private var activationModeRaw =
-        RadialMenuActivationMode.pressOrHold.rawValue
     @AppStorage(DefaultsKey.middleClickEnabled) private var middleClickEnabled = false
     @AppStorage(DefaultsKey.middleClickTapFingers) private var middleClickTapFingers = 0
 
@@ -67,98 +59,28 @@ struct RadialMenuSettings: View {
     }
 
     var body: some View {
-        Group {
-            if embedded {
-                VStack(alignment: .leading, spacing: DS.Space.medium) {
-                    if service.registrationFailed {
-                        Text(l10n.s.shortcutInvalid)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.orange)
-                    }
-                    profileManagementRow
-                    if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
-                        Text(text.profileNoTrigger)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    profileConfigurationRows
-                    Divider()
-                    wheelActionsContent
-                    if level.count >= RadialMenuSupport.maxItemsPerWheel {
-                        Text(text.limitCaption)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button(text.tryButton) {
-                        RadialMenuService.shared.presentPreview(for: selectedProfile)
-                    }
-                }
-            } else {
-                Form {
-                    Section {
-                        Toggle(text.enableLabel, isOn: $enabled)
-                        if service.registrationFailed {
-                            Text(l10n.s.shortcutInvalid)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                        Picker(text.activationModeLabel, selection: $activationModeRaw) {
-                            Text(text.activationModePressOrHold)
-                                .tag(RadialMenuActivationMode.pressOrHold.rawValue)
-                            Text(text.activationModePress)
-                                .tag(RadialMenuActivationMode.press.rawValue)
-                            Text(text.activationModeHold)
-                                .tag(RadialMenuActivationMode.hold.rawValue)
-                        }
-                        .disabled(!enabled)
-                        Picker(text.positionLabel, selection: $atPointer) {
-                            Text(text.positionPointer).tag(true)
-                            Text(text.positionCenter).tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        Button(text.tryButton) {
-                            RadialMenuService.shared.presentPreview(for: selectedProfile)
-                        }
-                    } header: {
-                        Text(text.pageTitle)
-                    }
-
-                    if RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility {
-                        Section {
-                            PermissionRow(kind: .accessibility)
-                            Text(RadialMenuSupport.usesWindowLayout(currentProfileItems)
-                                 ? FeatureStrings.windowLayout(l10n.language).missingPermission
-                                 : text.permissionCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Section {
-                        profileManagementRow
-                        if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
-                            Text(text.profileNoTrigger)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        profileConfigurationRows
-                    } header: {
-                        Text(text.profilesHeader)
-                    }
-
-                    Section {
-                        wheelActionsContent
-                    } header: {
-                        Text(text.actionsHeader)
-                    } footer: {
-                        if level.count >= RadialMenuSupport.maxItemsPerWheel {
-                            Text(text.limitCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .formStyle(.grouped)
+        VStack(alignment: .leading, spacing: DS.Space.medium) {
+            if service.registrationFailed {
+                Text(l10n.s.shortcutInvalid)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.orange)
+            }
+            profileManagementRow
+            if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
+                Text(text.profileNoTrigger)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.secondary)
+            }
+            profileConfigurationRows
+            Divider()
+            wheelActionsContent
+            if level.count >= RadialMenuSupport.maxItemsPerWheel {
+                Text(text.limitCaption)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button(text.tryButton) {
+                RadialMenuService.shared.presentPreview(for: selectedProfile)
             }
         }
         .onAppear {
@@ -181,11 +103,6 @@ struct RadialMenuSettings: View {
                                  }
                              },
                              delete: isNew ? nil : { remove(id: item.id) })
-        }
-        .onChange(of: enabled) { _, on in
-            guard !embedded else { return }
-            RadialMenuService.shared.syncWithPreferences()
-            requestAccessibilityIfNeeded(on)
         }
     }
 
@@ -317,22 +234,8 @@ struct RadialMenuSettings: View {
         let profile = selectedProfile
         let pIndex = selectedProfileIndex
 
-        if embedded {
-            LabeledContent(text.profileNameLabel) {
-                TextField("", text: Binding(
-                    get: { profile.name },
-                    set: { newName in
-                        guard profiles.indices.contains(pIndex) else { return }
-                        profiles[pIndex].name = newName
-                        persist()
-                    }
-                ), prompt: Text(text.presetGeneral))
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-            }
-            .disabled(!enabled)
-        } else {
-            TextField(text.profileNameLabel, text: Binding(
+        LabeledContent(text.profileNameLabel) {
+            TextField("", text: Binding(
                 get: { profile.name },
                 set: { newName in
                     guard profiles.indices.contains(pIndex) else { return }
@@ -340,8 +243,10 @@ struct RadialMenuSettings: View {
                     persist()
                 }
             ), prompt: Text(text.presetGeneral))
-            .disabled(!enabled)
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
         }
+        .disabled(!enabled)
 
         HStack {
             Text(text.profileColorLabel)
@@ -562,11 +467,6 @@ struct RadialMenuSettings: View {
         else { return nil }
         return CommandBarService.shared.entryTitle(forStableKey: row)
             ?? FeatureStrings.commandBar(l10n.language).namedTitle
-    }
-
-    private func requestAccessibilityIfNeeded(_ on: Bool) {
-        guard on, RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility else { return }
-        permissions.requestAccessibility()
     }
 
     private func mouseTriggerName(for button: Int64) -> String {

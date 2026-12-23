@@ -15,6 +15,11 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 20:59 — Retired Settings pages
+
+- Removed the sidebar window, directory, standalone tool pages and Island tabs. Catalog hosts the shared editors. Updates and permissions now live in `UpdatesView.swift` and `PermissionRows.swift`.
+- Kept release navigation IDs and search normalization. URL Cleaner’s rules editor includes manual paste and copy.
+
 ### 2026-12-23 20:55 — New Settings build, FIXLIST 1–15, and visual polish
 
 Done (`S/cool S/compile.sh`, `S/cool ./build.sh --dev` OK; verified with `--settings-snapshot` in dark, light, and German):
@@ -604,12 +609,7 @@ clips at radius 6, and the empty-state VStack's 10.
 
 ### Settings detail pages
 
-Done — shell plus every detail page migrated (`QuickToolsSettings`,
-`NotchSettings` + `NotchLayoutEditor`, `NotchContentEditor`,
-`NotchAgentsSettings`, `NotchSpringTuner`, `PanelLayoutEditor`,
-`FeatureHubSettings`, `ShortcutsSettings`, `AdvancedSettings`,
-`AutoQuitSettings`, `URLCleanerSettings`,
-`DisplayBrightnessShortcutControls`).
+Done — Settings window, Catalog tools and hosted editors migrated.
 
 ### Menu panel sections
 

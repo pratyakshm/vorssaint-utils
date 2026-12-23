@@ -39,16 +39,8 @@ struct ShortcutsSettings: View {
         }
     }
 
-    var embedded = false
-
     var body: some View {
-        Group {
-            if embedded {
-                VStack(alignment: .leading, spacing: DS.Space.large) { sections }
-            } else {
-                Form { sections }.formStyle(.grouped)
-            }
-        }
+        VStack(alignment: .leading, spacing: DS.Space.large) { sections }
         .onAppear { revealKeyboardBrightnessShortcuts() }
         .onChange(of: router.requestID) { _, _ in revealKeyboardBrightnessShortcuts() }
         .sheet(isPresented: $showsAppShortcuts) {
@@ -170,7 +162,7 @@ struct ShortcutsSettings: View {
             count: count,
             isExpanded: expansionBinding(for: feature, in: group))
         if feature == .brightness, roles.allSatisfy(\.isKeyboardBrightness) {
-            header.settingsSectionAnchor(.keyboardBrightnessShortcuts)
+            header.id(SettingsSectionAnchor.keyboardBrightnessShortcuts)
         } else {
             header
         }

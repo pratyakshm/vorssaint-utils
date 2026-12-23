@@ -252,7 +252,7 @@ extension Catalog {
                         changed: { FinderRenameService.shared.syncWithPreferences() }),
 
                 Setting("finder.newFileItems", newFile.customTitle,
-                        .editor { FinderNewFileSettings(embeddedListOnly: true) },
+                        .editor { FinderNewFileSettings() },
                         section: newFile.title,
                         keywords: [newFile.addItem, newFile.restoreToolbar, newFile.templateLabel],
                         feature: .finderNewFile),

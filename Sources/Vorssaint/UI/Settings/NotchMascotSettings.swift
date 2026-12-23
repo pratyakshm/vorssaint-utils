@@ -7,10 +7,8 @@ import SwiftUI
 /// bigger than life, and acts out what it does on request; below are how it
 /// looks, how it behaves and whether the Command Bar comes out with it.
 struct NotchMascotSettings: View {
-    /// Shown as a tab of the Dynamic Island page, which keeps its own margins.
-    var embedded = false
     enum Hosted { case picker, commandBar }
-    var hosted: Hosted? = nil
+    let hosted: Hosted
     @ObservedObject private var l10n = L10n.shared
     /// Redraws when the island or the Command Bar is installed or removed.
     @ObservedObject private var features = FeatureRuntime.shared
@@ -61,19 +59,6 @@ struct NotchMascotSettings: View {
         switch hosted {
         case .picker: picker
         case .commandBar: commandBarCard
-        case nil: legacyPage
-        }
-    }
-
-    private var legacyPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-                header
-                if !islandOn { islandNote }
-                picker
-                commandBarCard
-            }
-            .padding(embedded ? [.bottom] : .all, 22)
         }
     }
 
@@ -85,46 +70,6 @@ struct NotchMascotSettings: View {
             appearance
             behavior
         }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center) {
-            Text(text.title).font(.title2.bold())
-            Spacer(minLength: DS.Space.medium)
-            Toggle(text.title, isOn: $enabled).labelsHidden().toggleStyle(.switch)
-                .accessibilityLabel(text.title)
-        }
-    }
-
-    /// With the island off or uninstalled the companion has nowhere to live,
-    /// so the page says so and offers the way to bring the island back.
-    private var islandNote: some View {
-        let installed = features.isAvailable(.notch)
-        let notch = FeatureStrings.notch(l10n.language)
-        return HStack(spacing: DS.Space.medium) {
-            Image(systemName: AppFeature.notch.symbolName)
-                .font(DS.Font.rowIcon)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            VStack(alignment: .leading, spacing: DS.Space.micro) {
-                Text(text.livesInIsland)
-                if !installed {
-                    Text(AppFeature.notch.enableReason(l10n)).font(DS.Font.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: DS.Space.medium)
-            if installed {
-                Button(notch.enable) {
-                    islandEnabled = true
-                    NotchService.shared.syncWithPreferences()
-                }
-            } else {
-                Button(editor.openFeatures) { AppFeature.notch.showInFeatures() }
-            }
-        }
-        .padding(DS.Space.medium)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
     }
 
     // MARK: Appearance

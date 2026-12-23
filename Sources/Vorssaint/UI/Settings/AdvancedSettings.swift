@@ -24,23 +24,18 @@ struct AdvancedSettings: View {
         FeatureStrings.backup(l10n.language)
     }
 
-    enum Part { case all, transfer, maintenance }
-    var part: Part = .all
+    enum Part { case transfer, maintenance }
+    let part: Part
 
     var body: some View {
         Group {
             switch part {
             case .transfer:
-                VStack(alignment: .leading, spacing: DS.Space.small) { transferContent(plain: true) }
+                VStack(alignment: .leading, spacing: DS.Space.small) { transferContent() }
                     .padding(.vertical, DS.Space.xSmall)
             case .maintenance:
-                VStack(alignment: .leading, spacing: DS.Space.medium) { maintenanceContent(plain: true) }
+                VStack(alignment: .leading, spacing: DS.Space.medium) { maintenanceContent() }
                     .padding(.vertical, DS.Space.xSmall)
-            case .all:
-                Form {
-                    transfer
-                    maintenance
-                }.formStyle(.grouped)
             }
         }
         .alert(l10n.s.advancedClearConfirmTitle, isPresented: $showClearConfirm) {
@@ -106,114 +101,49 @@ struct AdvancedSettings: View {
         }
     }
 
-    private var transfer: some View {
-        Section(backup.title) {
-            transferContent(plain: false)
-        }
-    }
-
-    @ViewBuilder private func transferContent(plain: Bool) -> some View {
+    @ViewBuilder private func transferContent() -> some View {
         FlowLayoutLite(spacing: DS.Space.small) {
-            if plain {
-                Button(backup.exportButton) {
-                    importFailed = false
-                    exported = SettingsBackup.runExportPanel()
-                }
-                .buttonStyle(SettingsQuietStyle())
-                Button(backup.importButton) {
-                    exported = nil
-                    importFailed = false
-                    guard let url = SettingsBackup.runImportPanel() else { return }
-                    if let settings = SettingsBackup.readSettings(at: url) {
-                        pendingImport = settings
-                        showImportConfirm = true
-                    } else {
-                        importFailed = true
-                    }
-                }
-                .buttonStyle(SettingsQuietStyle())
-                Button(backup.configFileButton) {
-                    exported = nil
-                    importFailed = false
-                    showConfigFileConfirm = true
-                }
-                .buttonStyle(SettingsQuietStyle())
-            } else {
-                Button {
-                    importFailed = false
-                    exported = SettingsBackup.runExportPanel()
-                } label: {
-                    Label(backup.exportButton, systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    exported = nil
-                    importFailed = false
-                    guard let url = SettingsBackup.runImportPanel() else { return }
-                    if let settings = SettingsBackup.readSettings(at: url) {
-                        pendingImport = settings
-                        showImportConfirm = true
-                    } else {
-                        importFailed = true
-                    }
-                } label: {
-                    Label(backup.importButton, systemImage: "square.and.arrow.down")
-                }
-                Button {
-                    exported = nil
-                    importFailed = false
-                    showConfigFileConfirm = true
-                } label: {
-                    Label(backup.configFileButton, systemImage: "doc.badge.gearshape")
+            Button(backup.exportButton) {
+                importFailed = false
+                exported = SettingsBackup.runExportPanel()
+            }
+            .buttonStyle(SettingsQuietStyle())
+            Button(backup.importButton) {
+                exported = nil
+                importFailed = false
+                guard let url = SettingsBackup.runImportPanel() else { return }
+                if let settings = SettingsBackup.readSettings(at: url) {
+                    pendingImport = settings
+                    showImportConfirm = true
+                } else {
+                    importFailed = true
                 }
             }
+            .buttonStyle(SettingsQuietStyle())
+            Button(backup.configFileButton) {
+                exported = nil
+                importFailed = false
+                showConfigFileConfirm = true
+            }
+            .buttonStyle(SettingsQuietStyle())
         }
         if exported == true {
             Text(backup.exported)
-                .font(plain ? DS.Settings.caption : DS.Font.caption)
-                .foregroundStyle(plain ? DS.Settings.ink2 : Color.green)
+                .font(DS.Settings.caption)
+                .foregroundStyle(DS.Settings.ink2)
         } else if exported == false {
             Text(backup.exportFailed)
-                .font(plain ? DS.Settings.caption : DS.Font.caption)
-                .foregroundStyle(plain ? DS.Settings.warn : Color.orange)
+                .font(DS.Settings.caption)
+                .foregroundStyle(DS.Settings.warn)
         }
         if importFailed {
             Text(backup.invalidFile)
-                .font(plain ? DS.Settings.caption : DS.Font.caption)
-                .foregroundStyle(plain ? DS.Settings.warn : Color.orange)
+                .font(DS.Settings.caption)
+                .foregroundStyle(DS.Settings.warn)
         }
     }
 
-    @ViewBuilder private var maintenance: some View {
-        Section(l10n.s.advancedResetSection) {
-            Button(role: .destructive) {
-                showClearConfirm = true
-            } label: {
-                Label(l10n.s.advancedClearButton, systemImage: "lock.slash")
-            }
-            .disabled(working)
-            if cleared == true {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text(l10n.s.advancedCleared).font(DS.Font.caption).foregroundStyle(.green)
-                }
-            } else if cleared == false {
-                Text(l10n.s.advancedClearFailed)
-                    .font(DS.Font.caption)
-                    .foregroundStyle(.orange)
-            }
-        }
-
-        Section(l10n.s.advancedUninstallSection) {
-            Button(role: .destructive) {
-                showUninstallConfirm = true
-            } label: {
-                Label(l10n.s.advancedUninstallButton, systemImage: "trash")
-            }
-            .disabled(working)
-        }
-    }
-
-    @ViewBuilder private func maintenanceContent(plain: Bool) -> some View {
+    @ViewBuilder private func maintenanceContent() -> some View {
         VStack(alignment: .leading, spacing: DS.Space.small) {
             HStack(spacing: DS.Space.medium) {
                 Text(l10n.s.advancedResetSection)

@@ -101,7 +101,7 @@ extension Catalog {
                             Choice(RadialMenuActivationMode.hold.rawValue, rm.activationModeHold),
                         ])),
                 Setting("radialMenu.editor", rm.profilesHeader,
-                        .custom { RadialMenuSettings(embedded: true) },
+                        .custom { RadialMenuSettings() },
                         section: rm.profilesHeader,
                         keywords: [rm.actionsHeader, rm.addButton, rm.profileShortcutLabel,
                                    rm.profileMouseTriggerLabel, rm.trackpadTapLabel, rm.tryButton,
@@ -290,7 +290,7 @@ extension Catalog {
                        s.urlCleanerRulesAddSite, "utm", "tracking"],
             settings: [
                 Setting("urlCleaner.rules", s.urlCleanerRulesTitle,
-                        .editor { URLCleanerSettings(embeddedRulesOnly: true) },
+                        .editor { URLCleanerSettings() },
                         tier: .core,
                         keywords: [s.urlCleanerRulesAddSite, s.urlCleanerRulesAllSites, "utm"]),
                 Setting("urlCleaner.lastRemoved", s.urlCleanerActiveNow,

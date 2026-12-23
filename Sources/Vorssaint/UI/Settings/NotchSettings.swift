@@ -113,8 +113,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchSpringStiffness) private var springStiffness = NotchMotion.defaultSpringStiffness
     @AppStorage(DefaultsKey.notchSpringDamping) private var springDamping = NotchMotion.defaultSpringDamping
     @AppStorage(DefaultsKey.notchQuickAccessLayout) private var accessData = Data()
-    @State private var showingSpringTuner = false
-    @State private var tab = NotchSettingsTab.layout
     @State private var selectedModule = NotchModule.controls
     @State private var draggingModule: NotchModule?
     @State private var draggingControl: NotchControlItem?
@@ -159,45 +157,37 @@ struct NotchSettings: View {
         case layout, sections, resting, reopening, frost, options(NotchModule)
     }
 
-    private var hosted: Hosted?
+    private let hosted: Hosted
 
-    init(_ hosted: Hosted? = nil) {
+    init(_ hosted: Hosted) {
         self.hosted = hosted
     }
 
     var body: some View {
-        if let hosted {
-            VStack(alignment: .leading, spacing: DS.Space.large) {
-                switch hosted {
-                case .layout:
-                    canvas
-                    SettingsCard(title: text.size) { dimensions }
-                case .sections:
-                    HStack(alignment: .top, spacing: DS.Space.large) {
-                        sectionList.frame(width: 210, height: 460)
-                        preview(width: 280, limit: 300)
-                    }
-                case .resting: restingEditor
-                case .reopening: reopeningEditor
-                case .frost: glassSliders
-                case .options(let module): moduleOptions(module)
+        VStack(alignment: .leading, spacing: DS.Space.large) {
+            switch hosted {
+            case .layout:
+                canvas
+                SettingsCard(title: text.size) { dimensions }
+            case .sections:
+                HStack(alignment: .top, spacing: DS.Space.large) {
+                    sectionList.frame(width: 210, height: 460)
+                    preview(width: 280, limit: 300)
                 }
+            case .resting: restingEditor
+            case .reopening: reopeningEditor
+            case .frost: glassSliders
+            case .options(let module): moduleOptions(module)
             }
-            .onChange(of: configuration) { _, _ in sync() }
-            .onChange(of: accessData) { _, _ in NotchService.shared.syncWithPreferences() }
-            .onChange(of: browserCovers) { _, _ in NotchMusicService.shared.syncBrowserCovers() }
-        } else {
-            legacyPage
         }
+        .onChange(of: configuration) { _, _ in sync() }
+        .onChange(of: accessData) { _, _ in NotchService.shared.syncWithPreferences() }
+        .onChange(of: browserCovers) { _, _ in NotchMusicService.shared.syncBrowserCovers() }
     }
 
     @ViewBuilder private var canvas: some View {
         NotchLayoutEditor(configuration: access, size: $size, width: $customWidth, height: $customHeight) {
-            if hosted != nil {
-                router.request(FeatureSettingsDestination(notch: .module(.controls)))
-            } else {
-                selectedModule = .controls; tab = .content
-            }
+            router.request(FeatureSettingsDestination(notch: .module(.controls)))
         }
     }
 
@@ -282,192 +272,11 @@ struct NotchSettings: View {
         }
     }
 
-    private var legacyPage: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-            HStack(alignment: .center) {
-                Text(text.title).font(.title2.bold())
-                Spacer(minLength: DS.Space.medium)
-                Toggle(text.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
-                    .disabled(!AppFeature.notch.isAvailable).accessibilityLabel(text.enable)
-            }
-            if enabled, AppFeature.notch.isAvailable, !(hover && hideUntilHover && !hiddenShowsActivity), !notch.geometry.isNotched, !permissions.accessibility {
-                VStack(alignment: .leading, spacing: DS.Space.small) {
-                    Text(text.menuBarAccessHint)
-                        .font(DS.Font.panelBody).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    PermissionRow(kind: .accessibility)
-                }
-            }
-            NotchSettingsTabRow(tab: $tab, language: l10n.language, showsCompanion: features.isAvailable(.notchMascot),
-                                canOpen: enabled) { NotchService.shared.open() }
-            if tab == .content {
-                GeometryReader { proxy in contentEditor(in: proxy.size) }
-            } else if tab == .companion {
-                NotchMascotSettings(embedded: true)
-            } else {
-                pageScroll
-            }
-        }
-        .padding(.horizontal, 22).padding(.top, 22)
-        .onChange(of: configuration) { _, _ in sync() }
-        .onChange(of: accessData) { _, _ in NotchService.shared.syncWithPreferences() }
-        .onChange(of: browserCovers) { _, _ in NotchMusicService.shared.syncBrowserCovers() }
-        .onChange(of: tab) { _, _ in draggingModule = nil; draggingControl = nil }
-        .onAppear(perform: revealDestination)
-        .onChange(of: router.requestID) { _, _ in revealDestination() }
-        .onAppear(perform: consumeCompanionHint)
-        .onChange(of: router.notchCompanion) { _, _ in consumeCompanionHint() }
-        // Uninstalled while its tab shows, the companion leaves the page to the layout.
-        .onChange(of: features.isAvailable(.notchMascot)) { _, installed in
-            if !installed, tab == .companion { tab = .layout }
-        }
-    }
-
-    /// The companion's own settings were asked for; the hint is one-shot.
-    private func consumeCompanionHint() {
-        guard router.notchCompanion else { return }
-        router.notchCompanion = false
-        if features.isAvailable(.notchMascot) { tab = .companion }
-    }
-
-    private var pageScroll: some View {
-        ScrollView {
-            Group {
-                switch tab {
-                case .layout: layoutPage
-                case .content: EmptyView()
-                case .activity: activityPage
-                case .behavior: behaviorPage
-                case .companion: EmptyView()
-                }
-            }.padding(.bottom, 22)
-        }.id(tab)
-    }
-
-    private func revealDestination() {
-        guard let location = router.destination.notchLocation else { return }
-        if case .module(let module) = location { selectedModule = module }
-        tab = location.tab
-    }
-
     private func sync() {
         NotchService.shared.syncWithPreferences()
         if !NotchLyricsSupport.isEnabled() { NotchLyricsService.shared.stop() }
         NotchMusicService.shared.syncQueuePreference()
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
-    }
-
-    private var layoutPage: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-            canvas
-            SettingsCard(title: text.size) {
-                dimensions
-                // Liquid Glass takes the open island's background when it is
-                // on and is already see-through, so the switch reads on and
-                // changes nothing then.
-                switchRow("drop.halffull", text.translucentBackground,
-                          caption: liquidGlassIsOn ? text.translucentBackgroundGlassHint : text.translucentBackgroundHint,
-                          isOn: liquidGlassIsOn ? .constant(true) : $translucentBackground)
-                    .disabled(liquidGlassIsOn)
-                switchRow("square.on.square.intersection.dashed", text.restingGlass,
-                          caption: text.restingGlassHint, isOn: $restingGlass)
-                glassSliders
-            }
-            // Only a display without a camera can float the island.
-            if NotchSupport.hasDisplayWithoutNotch {
-                SettingsCard(title: text.withoutNotch) {
-                    HStack(spacing: DS.Space.rowIconGap) {
-                        silhouetteChoice(.capsule, title: text.capsuleShape)
-                        silhouetteChoice(.notch, title: text.notchShape)
-                    }
-                    // An island kept on a camera, or away with the lid closed,
-                    // shows neither shape, so the card says where to change that.
-                    if enabled, !NotchService.reachesDisplayWithoutNotch(NotchDisplay(rawValue: display) ?? .automatic) {
-                        Text(text.withoutNotchUnreached).font(DS.Font.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button(text.showOnAllDisplays) { display = NotchDisplay.all.rawValue }
-                    }
-                }
-                if NotchSilhouette(rawValue: silhouette) ?? .capsule == .capsule {
-                    SettingsCard(title: text.capsuleFit) {
-                        Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
-                            // Even widths keep the capsule centred on whole points.
-                            fitSlider(text.width, card: text.capsuleFit, value: $capsuleFitWidth,
-                                      range: NotchCapsuleFit.widthRange, step: 2)
-                            fitSlider(text.height, card: text.capsuleFit, value: $capsuleFitHeight,
-                                      range: NotchCapsuleFit.heightRange, step: 1)
-                            fitSlider(text.fromTop, card: text.capsuleFit, value: $capsuleFitDrop,
-                                      range: NotchCapsuleFit.dropRange, step: 1)
-                        }
-                    }
-                }
-            }
-            SettingsCard {
-                switchRow("capsule", text.showOutline, isOn: $outlineEnabled)
-            }
-            // Only a physical camera has an outline to match.
-            if NotchSupport.hasNotchedDisplay {
-                SettingsCard(title: text.cameraFit) {
-                    switchRow("rectangle.topthird.inset.filled", text.hideMenuBarGap,
-                              caption: text.hideMenuBarGapHint, isOn: $hideMenuBarGap)
-                    Grid(alignment: .leading, horizontalSpacing: DS.Space.medium, verticalSpacing: DS.Space.rowIconGap) {
-                        // Whole points keep the island centred on the camera's pixels.
-                        fitSlider(text.width, card: text.cameraFit, value: $cameraFitWidth,
-                                  range: NotchCameraFit.widthRange, step: 1)
-                        fitSlider(text.height, card: text.cameraFit, value: $cameraFitHeight,
-                                  range: NotchCameraFit.heightRange, step: 0.5)
-                    }
-                }
-            }
-        }
-    }
-
-    /// Whether the open island draws Liquid Glass, by the island's own rule.
-    /// Reduce Transparency keeps it black, so the switch then shows the saved
-    /// choice as it does with the glass off.
-    private var liquidGlassIsOn: Bool {
-#if compiler(>=6.2)
-        if #available(macOS 26, *) { return liquidGlass && !reduceTransparency }
-#endif
-        return false
-    }
-
-    /// The sections in a list of their own, the chosen one's options beside
-    /// it, and the island as it will look. A wide window keeps the preview
-    /// in a column that never scrolls away; a narrow one puts it above the
-    /// options, so they keep the height of the window either way.
-    private func contentEditor(in size: CGSize) -> some View {
-        let wide = size.width >= 940
-        let listWidth: CGFloat = wide ? 216 : 196
-        let previewWidth = wide ? min(560, ((size.width - listWidth - 32) * 0.5).rounded()) : 0
-        let detailWidth = max(0, size.width - listWidth - 16 - (wide ? previewWidth + 16 : 0))
-        return HStack(alignment: .top, spacing: DS.Space.large) {
-            sectionList
-                .frame(width: listWidth, height: size.height, alignment: .top)
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.large) {
-                    let module = selectedModule
-                    let available = module.isAvailable()
-                    NotchSectionHeader(module: module, shown: isShown(module),
-                                       reason: available ? nil : moduleFeature(module).map { $0.enableReason(l10n) } ?? text.disabled) {
-                        SettingsRouter.shared.request(FeatureSettingsDestination(.features), targetFeature: moduleFeature(module))
-                    }
-                    if !wide { preview(width: detailWidth, limit: 280) }
-                    if available, hasOptions(module) {
-                        SettingsCard { moduleOptions(module) }
-                    } else if available {
-                        Text(editor.noOptions).font(DS.Font.panelBody).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.bottom, 22)
-            }
-            .id(selectedModule)
-            .frame(width: detailWidth)
-            if wide {
-                preview(width: previewWidth, limit: size.height)
-                    .frame(width: previewWidth)
-            }
-        }
     }
 
     private func preview(width: CGFloat, limit: CGFloat) -> some View {
@@ -485,7 +294,7 @@ struct NotchSettings: View {
                     VStack(spacing: DS.Space.micro) {
                         ForEach(orderedModules) { module in
                             NotchSectionListRow(module: module, included: moduleBinding(module),
-                                                showsSwitch: hosted == nil, available: module.isAvailable(),
+                                                showsSwitch: false, available: module.isAvailable(),
                                                 selected: selectedModule == module,
                                                 order: Binding(get: { orderedModules },
                                                                set: { order = $0.map(\.rawValue).joined(separator: ",") }),
@@ -508,11 +317,6 @@ struct NotchSettings: View {
 
     private func isShown(_ module: NotchModule) -> Bool {
         module.isAvailable() && moduleBinding(module).wrappedValue
-    }
-
-    /// The mixer, the system page and the tools arrange themselves in the island.
-    private func hasOptions(_ module: NotchModule) -> Bool {
-        ![.mixer, .system, .tools].contains(module)
     }
 
     @ViewBuilder private func moduleOptions(_ module: NotchModule) -> some View {
@@ -561,19 +365,6 @@ struct NotchSettings: View {
             .task {
                 guard let choices = await NotchPreferredPlayer.loadInstalled(), !Task.isCancelled else { return }
                 preferredPlayers = choices
-            }
-            if hosted == nil {
-                SettingsFeatureSwitchRow(symbol: "text.quote", title: music.enableLyrics, isOn: $lyricsEnabled, feature: .notchLyrics)
-                if lyricsEnabled, AppFeature.notchLyrics.isAvailable {
-                    switchRow("globe", music.online, caption: music.onlineHint, isOn: $lyricsOnline)
-                        .padding(.leading, settingsRowTextInset)
-                }
-                switchRow("photo", music.browserCovers, caption: music.browserCoversHint, isOn: $browserCovers)
-                SettingsFeatureSwitchRow(symbol: "list.bullet", title: music.enableQueue, caption: music.queueDescription,
-                                         isOn: $queueEnabled, feature: .notchQueue)
-                SettingsFeatureSwitchRow(symbol: "waveform", title: music.liveEqualizer,
-                                         caption: NotchAudioLevelSupport.isSupported ? music.liveEqualizerHint : music.liveEqualizerUnavailable,
-                                         isOn: $liveEqualizer, feature: .notchLiveEqualizer, enabled: NotchAudioLevelSupport.isSupported)
             }
         case .notifications:
             let notifications = FeatureStrings.notchNotifications(l10n.language)
@@ -626,10 +417,8 @@ struct NotchSettings: View {
                 Button(l10n.s.permissionOpenSettings, action: permissions.openCameraSettings)
             }
         case .files:
-            if hosted == nil { destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable) }
             if shelfWindow { switchRow("hand.draw", text.dragReveal, isOn: $dragReveal) }
         case .clipboard:
-            if hosted == nil { destination(FeatureStrings.clipboard(l10n.language).title, symbol: "doc.on.clipboard", value: $clipboardWindow, available: AppFeature.clipboardHistory.isAvailable) }
             switchRow("doc.on.clipboard", text.clipboardActivity, caption: text.privacy, isOn: $clipboard)
             if clipboardWindow, AppFeature.clipboardHistory.isAvailable {
                 let size = FeatureStrings.notchClipboardSize(l10n.language)
@@ -658,174 +447,6 @@ struct NotchSettings: View {
                 .toggleStyle(TrailingSwitchToggleStyle())
         case .mixer, .system, .tools:
             EmptyView()
-        }
-    }
-
-    private var activityPage: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-            restingEditor
-            SettingsCard(title: editor.feedback) {
-                let volumeAvailable = AppFeature.mixer.isAvailable
-                let brightnessAvailable = AppFeature.brightness.isAvailable && brightnessControlEnabled
-                let keyboardLightAvailable = AppFeature.brightness.isAvailable && BrightnessService.keyboardLightIsSupported
-                let microphoneAvailable = AppFeature.micMute.isAvailable
-                // A Mac without a battery has no battery notices, so that card
-                // is left out rather than shown waiting for Power.
-                let hasBattery = PowerSampler.hasInternalBattery
-                let batteryAvailable = AppFeature.monitorPower.isAvailable
-                let accessoriesAvailable = AppFeature.notchAccessories.isAvailable && AppFeature.monitorPower.isAvailable
-                let clipboardAvailable = AppFeature.clipboardHistory.isAvailable && clipboardHistoryEnabled
-                    && NotchSupport.modules().contains(.clipboard)
-                let capturesAvailable = AppFeature.screenshot.isAvailable && NotchSupport.modules().contains(.captures)
-                let musicAvailable = NotchSupport.modules().contains(.music)
-                let reserves = ![volumeAvailable, brightnessAvailable, keyboardLightAvailable, microphoneAvailable,
-                                 batteryAvailable || !hasBattery, accessoriesAvailable, clipboardAvailable, capturesAvailable,
-                                 musicAvailable].allSatisfy { $0 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: DS.Space.rowIconGap)], spacing: DS.Space.rowIconGap) {
-                    toggleCard(text.volume, symbol: "speaker.wave.2", value: $volume, available: volumeAvailable,
-                               reason: AppFeature.mixer.enableReason(l10n), reservesReason: reserves,
-                               unavailableAction: { AppFeature.mixer.showInFeatures() })
-                    toggleCard(text.brightness, symbol: "sun.max", value: $brightness, available: brightnessAvailable,
-                               reason: AppFeature.brightness.isAvailable ? editor.enableSetting(FeatureStrings.brightness(l10n.language).enable) : AppFeature.brightness.enableReason(l10n),
-                               reservesReason: reserves,
-                               unavailableAction: {
-                                   if AppFeature.brightness.isAvailable {
-                                       router.request(AppFeature.brightness.settingsDestination)
-                                   } else {
-                                       AppFeature.brightness.showInFeatures()
-                                   }
-                               })
-                    toggleCard(FeatureStrings.brightness(l10n.language).keyboardLight, symbol: "light.max", value: $keyboardLight,
-                              available: keyboardLightAvailable,
-                              reason: !AppFeature.brightness.isAvailable ? AppFeature.brightness.enableReason(l10n) : editor.keyboardLightUnavailable,
-                              reservesReason: reserves,
-                              unavailableAction: !AppFeature.brightness.isAvailable ? { AppFeature.brightness.showInFeatures() } : nil)
-                    toggleCard(l10n.s.mixerInputTitle, symbol: "mic", value: $microphone, available: microphoneAvailable,
-                               reason: AppFeature.micMute.enableReason(l10n), reservesReason: reserves,
-                               unavailableAction: { AppFeature.micMute.showInFeatures() })
-                    if hasBattery {
-                        toggleCard(text.battery, symbol: "battery.75percent", value: $battery, available: batteryAvailable,
-                                   reason: AppFeature.monitorPower.enableReason(l10n), reservesReason: reserves,
-                                   unavailableAction: { AppFeature.monitorPower.showInFeatures() })
-                    }
-                    toggleCard(FeatureStrings.notchActivities(l10n.language).accessories, symbol: "headphones", value: $accessoriesEnabled,
-                              available: accessoriesAvailable,
-                              reason: (AppFeature.monitorPower.isAvailable ? AppFeature.notchAccessories : .monitorPower).enableReason(l10n),
-                              reservesReason: reserves,
-                              unavailableAction: {
-                                  (AppFeature.monitorPower.isAvailable ? AppFeature.notchAccessories : .monitorPower).showInFeatures()
-                              })
-                    toggleCard(FeatureStrings.clipboard(l10n.language).title, symbol: "doc.on.clipboard", value: $clipboard,
-                               available: clipboardAvailable, reason: clipboardFeedbackReason, reservesReason: reserves,
-                               unavailableAction: { openClipboardFeedbackSetup() })
-                    toggleCard(text.captures, symbol: "camera.viewfinder", value: $capture, available: capturesAvailable,
-                               reason: pageReason(.captures, feature: .screenshot), reservesReason: reserves,
-                               unavailableAction: pageAction(.captures, feature: .screenshot))
-                    toggleCard(text.newTrack, symbol: "music.note", value: $trackChange, available: musicAvailable,
-                               reason: pageReason(.music, feature: nil), reservesReason: reserves,
-                               unavailableAction: pageAction(.music, feature: nil))
-                    // A layout change is read straight from the system, so
-                    // this card never waits on another feature.
-                    toggleCard(text.inputSource, symbol: "keyboard", value: $inputSource,
-                               available: true, reservesReason: reserves)
-                }
-                if (volume && volumeAvailable) || (brightness && brightnessAvailable) || (keyboardLight && keyboardLightAvailable) {
-                    switchRow("arrow.down.to.line", text.levelBelow, caption: text.levelBelowHint, isOn: $levelBelow)
-                }
-                if enabled, (volume || brightness || keyboardLight), !permissions.accessibility { PermissionRow(kind: .accessibility) }
-            }
-            let locked = FeatureStrings.notchLockScreen(l10n.language)
-            SettingsCard(title: locked.title) {
-                switchRow("lock.display", locked.show, caption: locked.showHint, isOn: $lockScreen)
-                switchRow("speaker.wave.2", locked.sounds, caption: locked.soundsHint, isOn: $lockSounds)
-            }
-        }
-    }
-
-    /// The tuner's settling time at the saved values, e.g. "800 ms".
-    private var springDurationLabel: String {
-        let ms = Int((NotchMotion.referenceSettlingDuration(mass: springMass, stiffness: springStiffness,
-                                                            damping: springDamping) * 1000).rounded())
-        return "\(ms) ms"
-    }
-
-    private var behaviorPage: some View {
-        VStack(alignment: .leading, spacing: DS.Space.xLarge) {
-            SettingsCard(title: editor.opening) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: DS.Space.small) {
-                    choice(editor.clickOpen, symbol: "cursorarrow", selected: !hover) { hideUntilHover = false; hover = false }
-                    choice(editor.hoverPreview, symbol: "rectangle.topthird.inset.filled", selected: hover && !hoverExpand && !hideUntilHover) { hideUntilHover = false; hover = true; hoverExpand = false }
-                    choice(editor.hoverExpand, symbol: "arrow.up.left.and.arrow.down.right", selected: hover && hoverExpand && !hideUntilHover) { hideUntilHover = false; hover = true; hoverExpand = true }
-                    choice(editor.hiddenUntilHover, symbol: "eye.slash", selected: hover && hideUntilHover) { hover = true; hoverExpand = true; hideUntilHover = true }
-                }
-                if hover && hideUntilHover {
-                    switchRow("sparkles", editor.hiddenShowsActivity,
-                              caption: hiddenShowsActivity ? editor.hiddenShowsActivityHint : nil, isOn: $hiddenShowsActivity)
-                }
-                if hover || (hideInFullscreen && hoverInFullscreen) {
-                    hoverDelayControl
-                }
-                if !hover || ((hover || (hideInFullscreen && hoverInFullscreen)) && hoverExpand) {
-                    closeDelayControl
-                }
-                switchRow("keyboard", l10n.s.quickToolShortcutToggle, isOn: $shortcutEnabled)
-                if shortcutEnabled {
-                    ShortcutPreferenceRow(role: .notch) {
-                        NotchService.shared.syncWithPreferences()
-                    }
-                    .padding(.leading, settingsRowTextInset)
-                    if notch.shortcutRegistrationFailed {
-                        Text(l10n.s.shortcutUnavailable)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(.orange)
-                            .padding(.leading, settingsRowTextInset)
-                    }
-                }
-                SettingsFeatureSwitchRow(symbol: "hand.draw", title: FeatureStrings.notchGestures(l10n.language).title,
-                                         caption: gesturesEnabled ? FeatureStrings.notchGestures(l10n.language).hint : nil,
-                                         isOn: $gesturesEnabled, feature: .notchGestures)
-                switchRow("waveform.path", text.hapticFeedback, isOn: $hapticFeedback)
-                SettingsRow(symbol: "tuningfork", title: editor.openingAnimation,
-                            caption: "Gentle spring, about \(springDurationLabel). Tune mass, stiffness and damping with a live preview.") {
-                    Button("Tune…") { showingSpringTuner = true }
-                        .popover(isPresented: $showingSpringTuner) {
-                            NotchSpringTunerPopover()
-                        }
-                }
-                reopeningEditor
-                switchRow("livephoto", editor.openActivity, caption: editor.openActivityHint, isOn: $opensActivity)
-            }
-            SettingsCard(title: text.display) {
-                switchRow("arrow.up.left.and.arrow.down.right", text.hideInFullscreen, isOn: $hideInFullscreen)
-                if hideInFullscreen {
-                    switchRow("cursorarrow", text.hoverInFullscreen, isOn: $hoverInFullscreen)
-                        .padding(.leading, settingsRowTextInset)
-                }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: DS.Space.small) {
-                    // A mode this version no longer offers is treated as automatic, as the island does.
-                    choice(text.automatic, symbol: "display.2",
-                           selected: (NotchDisplay(rawValue: display) ?? .automatic) == .automatic) { display = NotchDisplay.automatic.rawValue }
-                    choice(text.builtIn, symbol: "laptopcomputer", selected: display == NotchDisplay.builtIn.rawValue) { display = NotchDisplay.builtIn.rawValue }
-                    choice(text.mainDisplay, symbol: "display", selected: display == NotchDisplay.main.rawValue) { display = NotchDisplay.main.rawValue }
-                    choice(text.followPointer, symbol: "cursorarrow.motionlines",
-                           selected: display == NotchDisplay.pointer.rawValue) { display = NotchDisplay.pointer.rawValue }
-                    choice(text.allDisplays, symbol: "rectangle.on.rectangle",
-                           selected: display == NotchDisplay.all.rawValue) { display = NotchDisplay.all.rawValue }
-                }
-            }
-            SettingsCard(title: editor.destinations) {
-                destination(text.panel, symbol: "bubble.middle.top", value: $appPanel)
-                switchRow("menubar.rectangle", editor.hideMenuBarIcon, caption: editor.hideMenuBarIconHint,
-                          isOn: $hidesMenuBarIcon)
-                destination(text.tools, symbol: NotchModule.tools.symbol, value: $quickPanel, available: AppFeature.quickLauncher.isAvailable)
-                destination(FeatureStrings.clipboard(l10n.language).title, symbol: "doc.on.clipboard", value: $clipboardWindow, available: AppFeature.clipboardHistory.isAvailable)
-                destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable)
-                destination(text.captures, symbol: "camera.viewfinder", value: $captureControls)
-                destination(FeatureStrings.scratchpad(l10n.language).pageTitle, symbol: "note.text", value: $scratchpad, available: AppFeature.scratchpad.isAvailable)
-            }
-            SettingsCard(title: editor.privacy) {
-                switchRow("camera.viewfinder", text.showInCaptures, isOn: $showInCaptures)
-            }
         }
     }
 
@@ -870,32 +491,6 @@ struct NotchSettings: View {
         }.padding(.leading, settingsRowTextInset)
     }
 
-    private var hoverDelayControl: some View {
-        delayControl(editor.activationTime, value: $hoverDelay,
-                     range: NotchSupport.hoverDelayRange, sanitize: NotchSupport.sanitizedHoverDelay)
-    }
-
-    private var closeDelayControl: some View {
-        delayControl(editor.closeTime, value: $closeDelay,
-                     range: NotchSupport.closeDelayRange, sanitize: NotchSupport.sanitizedCloseDelay)
-    }
-
-    private func delayControl(_ title: String, value stored: Binding<Double>,
-                              range: ClosedRange<Double>, sanitize: @escaping (Double) -> Double) -> some View {
-        let value = Binding(get: { sanitize(stored.wrappedValue) }, set: { stored.wrappedValue = sanitize($0) })
-        let formatted = String(format: editor.activationTimeFormat, locale: Locale(identifier: l10n.language.rawValue), value.wrappedValue)
-        return VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(formatted).monospacedDigit().foregroundStyle(.secondary)
-            }
-            Slider(value: value, in: range, step: 0.05) {
-                Text(title)
-            }.labelsHidden().accessibilityValue(formatted)
-        }
-    }
-
     private func choice(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: DS.Space.small) {
@@ -909,24 +504,6 @@ struct NotchSettings: View {
     }
 
     /// Each outline in a slice of menu bar, drawn as the island draws it.
-    private func silhouetteChoice(_ item: NotchSilhouette, title: String) -> some View {
-        let selected = (NotchSilhouette(rawValue: silhouette) ?? .capsule) == item
-        return Button { silhouette = item.rawValue } label: {
-            VStack(spacing: DS.Space.rowIconGap) {
-                NotchSilhouetteSample(silhouette: item)
-                Text(title).font(DS.Font.sectionHeader).lineLimit(2).multilineTextAlignment(.center)
-            }.frame(maxWidth: .infinity, minHeight: 68).padding(DS.Space.small)
-                .foregroundStyle(selected ? Color.accentColor : .primary)
-                .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1) }
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func showModule(_ module: NotchModule) {
-        selectedModule = module
-        tab = .content
-    }
-
     /// A control that opens a page is off while that page is hidden, or while
     /// the feature behind it is disabled; the others follow their feature.
     private func controlReason(_ item: NotchControlItem) -> String {
@@ -975,25 +552,12 @@ struct NotchSettings: View {
     }
 
     /// Where pageReason leads: Features while the feature is uninstalled,
-    /// otherwise the section on the Content tab.
+    /// otherwise its section in Settings.
     private func pageAction(_ module: NotchModule, feature: AppFeature?) -> () -> Void {
         {
             if let feature, !feature.isAvailable { feature.showInFeatures() }
-            else { showModule(module) }
+            else { router.request(FeatureSettingsDestination(notch: .module(module))) }
         }
-    }
-
-    private var clipboardFeedbackReason: String {
-        let title = FeatureStrings.clipboard(l10n.language).title
-        if !AppFeature.clipboardHistory.isAvailable { return AppFeature.clipboardHistory.enableReason(l10n) }
-        if !clipboardHistoryEnabled { return editor.enableSetting(FeatureStrings.clipboard(l10n.language).enable) }
-        return editor.showPage(title)
-    }
-
-    private func openClipboardFeedbackSetup() {
-        if !AppFeature.clipboardHistory.isAvailable { AppFeature.clipboardHistory.showInFeatures() }
-        else if !clipboardHistoryEnabled { router.request(AppFeature.clipboardHistory.settingsDestination) }
-        else { showModule(.clipboard) }
     }
 
     private func toggleCard(_ title: String, symbol: String, value: Binding<Bool>, available: Bool, reason: String? = nil,
@@ -1237,40 +801,5 @@ private struct NotchMediaExposureSettings: View {
             hiddenApps = UserDefaults.standard.stringArray(forKey: DefaultsKey.notchMediaHiddenApps) ?? []
         }
         .onChange(of: hiddenApps) { _, _ in music.refreshMediaExposure() }
-    }
-}
-
-/// A standard menu bar on a display without a camera, at half size, with
-/// the resting island in it.
-private struct NotchSilhouetteSample: View {
-    let silhouette: NotchSilhouette
-
-    var body: some View {
-        let geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0,
-                                     cameraWidth: 0, menuBarHeight: 24, silhouette: silhouette)
-        let island = geometry.restingSize(showsContent: false)
-        ZStack(alignment: .top) {
-            Rectangle().fill(.primary.opacity(0.08)).frame(height: geometry.menuBarHeight)
-            // Menus on the left and status items on the right, clear of the island.
-            HStack(spacing: 9) {
-                ForEach([26, 36, 30], id: \.self) { width in
-                    Capsule().fill(.primary.opacity(0.22)).frame(width: CGFloat(width), height: 8)
-                }
-                Spacer(minLength: 0)
-                ForEach(0..<3, id: \.self) { _ in
-                    Circle().fill(.primary.opacity(0.22)).frame(width: 12, height: 12)
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: geometry.menuBarHeight)
-            NotchShape.island(height: island.height, geometry: geometry).fill(.black)
-                .frame(width: island.width, height: island.height)
-        }
-        .frame(width: 400, height: 48, alignment: .top)
-        .background(.primary.opacity(0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .scaleEffect(0.5)
-        .frame(width: 200, height: 24)
-        .accessibilityHidden(true)
     }
 }

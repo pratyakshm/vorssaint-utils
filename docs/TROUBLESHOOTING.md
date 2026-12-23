@@ -83,8 +83,8 @@ build uses `vorssaint-dev/`. Git, Stow or Home Manager can own the file,
 including a symlink to a read-only target. Edits made during a session take
 effect the next time you launch the app.
 
-Create a starting file with **Save to settings file…** under Settings >
-Advanced > Backup, which shows the path and asks before writing, or export
+Create a starting file with **Save to settings file…** under
+**Settings → App settings → Backup**, which shows the path and asks before writing, or export
 from the command line. Backups include your text snippets, so review the
 contents before sharing one.
 
@@ -113,7 +113,7 @@ reopen Vorssaint.
 
 To wipe Vorssaint's granted permissions and let macOS ask again from scratch, pick one of these.
 
-- **From the app.** Settings under Advanced has a reset that clears every permission you granted, the login item and the closed lid rule, while leaving the app installed.
+- **From the app.** **Settings → App settings → Backup** has a reset that clears every permission you granted, the login item and the closed lid rule, while leaving the app installed.
 - **From Terminal.** Reset all of Vorssaint's privacy permissions at once.
 
   ```sh

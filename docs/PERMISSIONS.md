@@ -146,7 +146,7 @@ Download monitoring watches only the folder you choose in the system picker. Fol
 
 **If you say no.** Closed lid mode still works. macOS just asks for your administrator password each time you turn it on or off.
 
-**Optional.** Yes, and it is a one time choice. The rule is limited to `pmset disablesleep` and nothing else, and it goes away on its own when you uninstall Vorssaint or reset things from Settings under Advanced.
+**Optional.** Yes, and it is a one time choice. The rule is limited to `pmset disablesleep` and nothing else, and it goes away on its own when you uninstall Vorssaint or reset things from **Settings → App settings → Backup**.
 
 ## Automation
 
@@ -175,4 +175,4 @@ Download monitoring watches only the folder you choose in the system picker. Fol
 
 ## Resetting permissions
 
-To clear what you have granted and start over, follow the reset steps in the [troubleshooting guide](TROUBLESHOOTING.md#resetting-permissions), or use Settings under Advanced, which clears every permission, the login item and the closed lid rule while leaving the app in place.
+To clear what you have granted and start over, follow the reset steps in the [troubleshooting guide](TROUBLESHOOTING.md#resetting-permissions), or use **Settings → App settings → Backup**, which clears every permission, the login item and the closed lid rule while leaving the app in place.

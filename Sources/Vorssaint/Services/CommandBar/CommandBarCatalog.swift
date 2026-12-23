@@ -995,62 +995,6 @@ enum CommandBarCatalog {
         }
     }
 
-    #if false // Extracted by the legacy SettingsFeatureTests harness until cleanup.
-    /// Collect only visible labels, under the row that actually opens their control.
-    private static func settingsEntries(_ items: [SettingsSearchItem], language: AppLanguage,
-                                        settingsTitle: String, actions: inout [CommandBarEntry],
-                                        isAvailable: @escaping (AppFeature) -> Bool = { $0.isAvailable }) -> [CommandBarEntry] {
-        var rows = items.filter { item in
-            guard FeatureVisibilitySupport.isPageVisible(item.destination.page, isAvailable: isAvailable)
-            else { return false }
-            if case .page = item.id { return true }
-            return item.feature.map(isAvailable) ?? true
-        }
-        var labels: [SettingsSearchItem.ID: [String]] = [:]
-        for item in rows {
-            for group in item.terms where group.isVisible(isAvailable) && !group.titles.isEmpty {
-                let target = group.item(on: item)
-                if case .notch(let location) = target.id, labels[target.id] == nil {
-                    rows.append(SettingsSearchItem(id: target.id, destination: target.destination,
-                                                   title: location.title(language), icon: target.icon))
-                }
-                labels[target.id, default: []].append(contentsOf: group.titles)
-            }
-        }
-
-        // These actions only navigate. Checking for app updates also starts a scan,
-        // so its preferences get their own navigation row.
-        let navigationActions: [SettingsPage: String] = [
-            .general: "action.openSettings", .cleaner: "action.cleaner", .uninstaller: "action.uninstaller",
-        ]
-        return rows.compactMap { item in
-            let keywords = SettingsSearchSupport.commandKeywords([item.title] + (labels[item.id] ?? []))
-            let id: String
-            switch item.id {
-            case .page(let page):
-                if let actionID = navigationActions[page],
-                   let index = actions.firstIndex(where: { $0.id == actionID }) {
-                    actions[index].keywords += " " + keywords
-                    return nil
-                }
-                id = "settings.\(page)"
-            case .feature(let feature): id = "settings.feature.\(feature.rawValue)"
-            case .setting(let anchor): id = "settings.setting.\(anchor.rawValue)"
-            case .notch(let location): id = "settings.notch.\(location.id)"
-            }
-            return CommandBarEntry(
-                id: id, title: item.title,
-                subtitle: item.destination.notchLocation == nil ? settingsTitle : FeatureStrings.notch(language).title,
-                keywords: keywords, icon: .symbol(item.icon),
-                run: { _ in
-                    let routed = SettingsSearchSupport.route(for: item, isAvailable: isAvailable)
-                    openSettings(at: routed.destination, targetFeature: routed.targetFeature,
-                                 sidebarFeature: item.feature)
-                })
-        }
-    }
-
-    #endif
 
     // MARK: - Files
 

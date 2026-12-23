@@ -14,7 +14,7 @@ at the pointer. Use an app or document that supports a real trackpad pinch.
    the baseline test.
 2. Check the build output for stable signing and grant Developer Accessibility.
    It has separate settings and permissions from the official app.
-3. Install Zoom in the feature catalog, open its Mouse settings card, and enable
+3. Open **Settings → All tools → Zoom** and enable
    Pinch Zoom. Control is the default; Option and Command are also available.
    Shift is unavailable, and a saved Shift assignment shows None.
 4. Record the Mac model, macOS version, mouse model, app versions, display layout
@@ -63,7 +63,7 @@ at the pointer. Use an app or document that supports a real trackpad pinch.
 ## Settings and localization
 
 1. Search for Zoom and Pinch in English and other supported languages. Results
-   must reach the Zoom card, which offers only Pinch Zoom.
+   must reach Zoom, which offers only Pinch Zoom.
 2. Check longer labels and different scripts. Verify the aligned control row,
    translated modifier names, disabled picker state and screen-Zoom explanation.
 3. Disable both inversion axes while leaving Pinch or sideways scrolling enabled.
