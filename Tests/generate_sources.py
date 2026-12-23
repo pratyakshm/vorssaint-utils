@@ -1426,8 +1426,7 @@ def main():
                             if line.startswith("    func tool(for feature: AppFeature) -> Tool?"))
     feature_switch_file = "Sources/Vorssaint/UI/Settings/Catalog/FeatureSwitch.swift"
     settings_model_file = "Sources/Vorssaint/UI/Settings/Window/SettingsModel.swift"
-    place_ids = declaration("Sources/Vorssaint/UI/Settings/Catalog/ToolPlace.swift", "    enum ID: String,")
-    write("SettingsTabs.swift", "import Foundation\nenum ToolPlace {\n" + place_ids + "}\nenum SettingsModel {\n"
+    write("SettingsTabs.swift", "import Foundation\nenum SettingsModel {\n"
           + declaration(settings_model_file, "    enum Place: Equatable, Codable {")
           + declaration(settings_model_file, "    enum Item: Equatable {")
           + "}\n" + (ROOT / "Sources/Vorssaint/UI/Settings/Window/SettingsTabs.swift").read_text())

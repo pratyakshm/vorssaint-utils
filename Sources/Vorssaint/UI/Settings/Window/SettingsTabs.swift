@@ -3,6 +3,8 @@
 
 import Foundation
 
+extension ToolPlace.ID: Codable {}
+
 extension SettingsModel {
     /// One tab at rest: a few values, never a view.
     struct Tab: Identifiable, Equatable {
