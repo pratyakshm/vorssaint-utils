@@ -24,9 +24,59 @@ enum SettingsWindowLayout {
         window.minSize = window.frameRect(forContentRect: NSRect(origin: .zero, size: minSize)).size
         let gear = NSTitlebarAccessoryViewController()
         gear.layoutAttribute = .trailing
-        gear.view = NSHostingView(rootView: SettingsGear())
-        gear.view.setFrameSize(NSSize(width: 44, height: 52))
+        let gearView = TitlebarGearView()
+        gearView.setFrameSize(NSSize(width: 44, height: 52))
+        gear.view = gearView
         window.addTitlebarAccessoryViewController(gear)
+    }
+
+    /// Native AppKit button so clicks in the unified titlebar always land
+    /// instead of starting a window drag.
+    private final class TitlebarGearView: NSView {
+        private let button = NSButton()
+        private var languageObserver: NSObjectProtocol?
+
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            button.isBordered = false
+            button.bezelStyle = .inline
+            button.imagePosition = .imageOnly
+            button.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
+            button.contentTintColor = NSColor(DS.Settings.ink2)
+            button.target = self
+            button.action = #selector(openAppSettings)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(button)
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: 32),
+                button.heightAnchor.constraint(equalToConstant: 32),
+                button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+                button.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+            updateStrings()
+            languageObserver = NotificationCenter.default.addObserver(
+                forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.updateStrings() }
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        deinit {
+            if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
+        }
+
+        private func updateStrings() {
+            let title = FeatureStrings.settingsCatalog(L10n.shared.language).appSettings
+            button.toolTip = title
+            button.setAccessibilityLabel(title)
+        }
+
+        @objc private func openAppSettings() {
+            SettingsModel.shared.push(.app)
+        }
     }
 
     /// The size chosen last in this window; the older sidebar window's size,

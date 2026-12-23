@@ -38,6 +38,9 @@ struct Tool: Identifiable {
     let readout: () -> String?
     /// Something other than a permission that keeps the tool from working.
     let need: () -> ToolNeed?
+    /// Extra check for tools that include a preference-only behavior besides
+    /// their `features`.
+    let active: (() -> Bool)?
     let settings: [Setting]
 
     init(_ id: String, _ group: Group, _ title: String, _ line: String,
@@ -45,6 +48,7 @@ struct Tool: Identifiable {
          keywords: [String] = [], pages: [SettingsPage] = [],
          readout: @escaping () -> String? = { nil },
          need: @escaping () -> ToolNeed? = { nil },
+         active: (() -> Bool)? = nil,
          settings: [Setting] = []) {
         self.id = id
         self.group = group
@@ -57,6 +61,7 @@ struct Tool: Identifiable {
         self.pages = pages
         self.readout = readout
         self.need = need
+        self.active = active
         self.settings = settings
     }
 }

@@ -526,6 +526,12 @@ if (( TEST )); then
         Sources/Vorssaint/UI/Onboarding/WhatsNewSupport.swift
         Sources/Vorssaint/UI/Settings/SettingsWindow.swift
         Sources/Vorssaint/Core/SettingsNavigationStrings.swift
+        Sources/Vorssaint/Core/SettingsCatalogStrings.swift
+        Sources/Vorssaint/Core/CaptureCatalogStrings.swift
+        Sources/Vorssaint/Core/CatalogAppStrings.swift
+        Sources/Vorssaint/Core/IslandStrings.swift
+        Sources/Vorssaint/Core/LaunchSettingsStrings.swift
+        Sources/Vorssaint/Core/WindowsInputStrings.swift
         Sources/Vorssaint/App/MenuBarSpacingSupport.swift
         Sources/Vorssaint/App/MenuBarAllowanceSupport.swift
         Sources/Vorssaint/App/ReopenRequestSupport.swift

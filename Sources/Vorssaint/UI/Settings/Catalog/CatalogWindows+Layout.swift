@@ -199,7 +199,8 @@ extension Catalog {
                 // Refreshes macOS tiling state while the sheet is open so turning
                 // off native tiling in System Settings wakes edge snapping up.
                 Setting("windowLayout.systemTiling", wl.edgeSnapSystemConflict,
-                        .custom { WindowLayoutSystemTilingHost() }, tier: .core),
+                        .custom { WindowLayoutSystemTilingHost() }, tier: .core,
+                        visible: WindowEdgeSnapSupport.isSystemTilingEnabled),
 
                 Setting("windowLayout.screenGap", wl.screenGap,
                         .choice(int: DefaultsKey.windowLayoutScreenGap, gapChoices(wl)),

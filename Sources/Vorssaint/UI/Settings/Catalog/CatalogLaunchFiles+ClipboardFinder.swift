@@ -113,7 +113,10 @@ extension Catalog {
                         visible: defaults.bool(forKey: DefaultsKey.clipboardHistoryMenuBarPreview)),
 
                 Setting("clipboard.autoClearDelayEnabled", ls.afterCopy,
-                        .toggle(DefaultsKey.clipboardAutoClearOnDelay),
+                        .toggle(get: {
+                            AppFeature.clipboardHistory.isOn
+                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay)
+                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnDelay) }),
                         section: ls.emptying,
                         keywords: [clip.autoClearEnable],
                         changed: syncAutoClear),
@@ -131,13 +134,15 @@ extension Catalog {
                                                forKey: DefaultsKey.clipboardAutoClearDelay)
                               }),
                         section: ls.emptying,
-                        visible: defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay)),
+                        visible: AppFeature.clipboardHistory.isOn
+                            && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay)),
                 Setting("clipboard.steppingAway", ls.steppingAway,
                         .choice(options: { [
                             Choice("off", s.switcherWindowlessAppsOff),
                             Choice("lock", ls.lockOnly),
                             Choice("all", ls.lockOrSleep),
                         ] }, get: {
+                            guard AppFeature.clipboardHistory.isOn else { return "off" }
                             let sleep = defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnSleep)
                             let displaySleep = defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep)
                             let lock = defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnScreenLock)
@@ -158,13 +163,22 @@ extension Catalog {
                                    clip.autoClearOnScreenLock],
                         changed: syncAutoClear),
                 Setting("clipboard.clearOnSleep", clip.autoClearOnSleep,
-                        .toggle(DefaultsKey.clipboardAutoClearOnSleep),
+                        .toggle(get: {
+                            AppFeature.clipboardHistory.isOn
+                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnSleep)
+                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnSleep) }),
                         section: ls.emptying, changed: syncAutoClear),
                 Setting("clipboard.clearOnDisplaySleep", clip.autoClearOnDisplaySleep,
-                        .toggle(DefaultsKey.clipboardAutoClearOnDisplaySleep),
+                        .toggle(get: {
+                            AppFeature.clipboardHistory.isOn
+                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep)
+                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnDisplaySleep) }),
                         section: ls.emptying, changed: syncAutoClear),
                 Setting("clipboard.clearOnLock", clip.autoClearOnScreenLock,
-                        .toggle(DefaultsKey.clipboardAutoClearOnScreenLock),
+                        .toggle(get: {
+                            AppFeature.clipboardHistory.isOn
+                                && defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnScreenLock)
+                        }, set: { defaults.set($0, forKey: DefaultsKey.clipboardAutoClearOnScreenLock) }),
                         section: ls.emptying, changed: syncAutoClear),
             ])
     }
@@ -223,7 +237,7 @@ extension Catalog {
                 Setting("finder.newFileExtension", newFile.extensionWarning,
                         .custom { FinderNewFileExtensionBanner() },
                         tier: .core,
-                        visible: AppFeature.finderNewFile.isOn),
+                        visible: AppFeature.finderNewFile.isOn && FinderNewFileExtensionState.isMissing),
 
                 Setting("finder.cutPasteShowHUD", s.cutPasteShowHUD,
                         .toggle(DefaultsKey.finderCutPasteShowHUD),
@@ -418,12 +432,47 @@ private struct ClipboardClearRecentControl: View {
 
 // MARK: - Finder New File extension check
 
-/// Runs the off-main-thread PlugInKit check only while the Finder sheet is
-/// open, never when Settings opens.
+/// Caches the off-main-thread PlugInKit check so the row stays hidden until
+/// the Finder extension is actually missing.
+enum FinderNewFileExtensionState {
+    private(set) static var isMissing = false
+    private static var refreshID = UUID()
+
+    static func refresh(completion: @escaping () -> Void) {
+        let id = UUID()
+        refreshID = id
+        DispatchQueue.global(qos: .userInitiated).async {
+            let enabled = FinderNewFileService.extensionEnabled
+            DispatchQueue.main.async {
+                guard refreshID == id else { return }
+                let missing = !enabled
+                guard missing != isMissing else { return }
+                isMissing = missing
+                completion()
+            }
+        }
+    }
+}
+
+/// Shown only when the Finder New File extension is disabled in System Settings.
 private struct FinderNewFileExtensionBanner: View {
+    @ObservedObject private var l10n = L10n.shared
+
     var body: some View {
-        Color.clear
-            .frame(height: 0)
-            .modifier(FinderNewFileExtensionNotice())
+        HStack(spacing: DS.Space.small) {
+            Text(FeatureStrings.finderNewFile(l10n.language).extensionWarning)
+                .font(DS.Settings.caption)
+                .foregroundStyle(DS.Settings.warn)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(FeatureStrings.hub(l10n.language).openSystemSettings) {
+                FinderNewFileService.openExtensionSettings()
+            }
+            .buttonStyle(SettingsQuietStyle())
+        }
+        .padding(.vertical, DS.Space.xSmall)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            FinderNewFileExtensionState.refresh { SettingsModel.shared.touch() }
+        }
     }
 }

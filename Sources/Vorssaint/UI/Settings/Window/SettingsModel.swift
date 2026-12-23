@@ -134,6 +134,7 @@ final class SettingsModel: ObservableObject {
             minute = timer
             Permissions.shared.objectWillChange.sink { [weak self] _ in self?.touch() }.store(in: &live)
             FeatureRuntime.shared.objectWillChange.sink { [weak self] _ in self?.touch() }.store(in: &live)
+            SecureInputMonitor.shared.objectWillChange.sink { [weak self] _ in self?.touch() }.store(in: &live)
             touch()
         } else {
             if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
@@ -305,7 +306,7 @@ final class SettingsModel: ObservableObject {
 
     // MARK: - Moving around
 
-    private func goHome() {
+    func goHome() {
         query = ""
         stack = [.home]
         fold = Fold()
@@ -371,6 +372,7 @@ final class SettingsModel: ObservableObject {
         let serial = foldSerial
         showsMore = false
         ToolUsage.record(tool.id)
+        refreshNotices(for: tool)
         guard animated, movesRows else {
             fold = Fold(open: tool.id)
             scroll(to: Item.tool(tool.id).id, animated: false)
@@ -409,6 +411,21 @@ final class SettingsModel: ObservableObject {
                 self.fold = Fold()
                 self.showsMore = false
             }
+        }
+    }
+
+    /// Notices that read external state refresh only when their tool opens,
+    /// never on window launch, and stay hidden unless something needs attention.
+    private func refreshNotices(for tool: Tool) {
+        switch tool.id {
+        case "mouseButtons" where AppFeature.middleClick.isOn:
+            MiddleClickService.shared.refreshDragGestureConflict()
+        case "screenRecorder" where AppFeature.screenRecorder.isAvailable:
+            ScreenRecorderService.shared.refreshRecoverableAudio()
+        case "finder" where AppFeature.finderNewFile.isOn:
+            FinderNewFileExtensionState.refresh { [weak self] in self?.touch() }
+        default:
+            break
         }
     }
 

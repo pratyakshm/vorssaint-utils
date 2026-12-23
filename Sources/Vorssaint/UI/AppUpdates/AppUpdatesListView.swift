@@ -18,6 +18,7 @@ struct AppUpdatesListView: View {
     private var includeAppStore = true
     var compact = false
     var rulesOnly = false
+    var showsRules = true
 
     private var text: AppUpdateStrings { FeatureStrings.appUpdates(l10n.language) }
     /// The row menu holds both rule actions, so it is named for neither.
@@ -62,7 +63,7 @@ struct AppUpdatesListView: View {
                 list
                 if updates.selectableCount > 0 { updateButton }
             }
-            rulesSection
+            if showsRules { rulesSection }
             if coverageIncomplete {
                 incompleteCheck
             }

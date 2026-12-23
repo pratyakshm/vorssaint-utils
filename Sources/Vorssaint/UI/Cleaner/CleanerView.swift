@@ -307,13 +307,11 @@ struct CleanerView: View {
             Button(l10n.s.cleanerScan) { cleaner.scan(attended: true, host: scanHost) }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
-            scheduleCard
-            screenshotsCard
-            if !compact, !whatsAppEnabled { whatsAppOptInCard }
-            // The Settings page has its own full tool for these downloads;
-            // the panel gets this one-line home so the feature is findable
-            // without opening Settings.
-            if compact, whatsAppEnabled { whatsAppCard }
+            if compact {
+                scheduleCard
+                screenshotsCard
+                if whatsAppEnabled { whatsAppCard }
+            }
             if !permissions.fullDiskAccess {
                 FullDiskAccessNote(compact: compact).frame(maxWidth: 380)
             }

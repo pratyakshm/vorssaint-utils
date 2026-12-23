@@ -60,7 +60,8 @@ extension Catalog {
                         visible: defaults.bool(forKey: DefaultsKey.commandBarShortcutEnabled),
                         changed: sync),
                 Setting("commandBar.secureInput", s.secureInputTitle,
-                        .custom { CommandBarSecureInputNotice() }),
+                        .custom { CommandBarSecureInputNotice() },
+                        visible: SecureInputMonitor.shared.holder != .off),
 
                 Setting("commandBar.openingStyle", cb.openingStyleTitle,
                         .tiles(DefaultsKey.commandBarOpeningStyle, [

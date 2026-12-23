@@ -280,7 +280,10 @@ extension Catalog {
                         changed: { MiddleClickService.shared.syncWithPreferences() }),
                 Setting("mouseButtons.middleClickNotices", s.middleClickSection,
                         .custom { MiddleClickNoticesHost() },
-                        section: s.middleClickSection, feature: .middleClick),
+                        section: s.middleClickSection, feature: .middleClick,
+                        visible: AppFeature.middleClick.isOn
+                            && (MiddleClickService.shared.systemDragGestureConflict
+                                || MiddleClickService.shared.touchDeviceMissing)),
                 Setting("mouseButtons.middleClickExceptions", ex.listTitle,
                         .apps(MouseExceptionScope.middleClick.defaultsKey,
                               reachesEveryApp: true, acceptsExecutables: true),
@@ -316,31 +319,28 @@ extension Catalog {
         let w = FeatureStrings.windowsInput(c.language)
         let pd = PointerDisplayStrings.localized(c.language)
         let ex = FeatureStrings.mouseExceptions(c.language)
-        let pointerDisplayOn = {
-            AppFeature.windowLayout.isAvailable
-                && defaults.bool(forKey: DefaultsKey.pointerDisplayEnabled)
-        }
+        let pointerDisplayOn = { defaults.bool(forKey: DefaultsKey.pointerDisplayEnabled) }
 
         return Tool(
             "pointer", .input, w.pointerTitle, w.pointerLine,
             features: [.mouseAcceleration, .focusFollowsMouse],
             keywords: [s.tabMouse, s.mouseAccelerationName, s.focusFollowsMouseName,
                        pd.title, "cursor", "hover", "raise", "display"],
+            readout: {
+                let count = [AppFeature.mouseAcceleration.isOn, AppFeature.focusFollowsMouse.isOn, pointerDisplayOn()]
+                    .filter { $0 }.count
+                return String(format: c.t.onCountFormat, count)
+            },
+            active: pointerDisplayOn,
             settings: [
                 Setting("pointer.acceleration", s.mouseAccelerationName,
                         .feature(.mouseAcceleration), tier: .core, note: s.mouseAccelerationCaption),
                 Setting("pointer.focusFollowsMouse", s.focusFollowsMouseName,
                         .feature(.focusFollowsMouse), tier: .core),
                 Setting("pointer.nextDisplay", pd.title,
-                        .toggle(get: pointerDisplayOn, set: { on in
-                            // PointerDisplayService gates on windowLayout availability.
-                            if on, !AppFeature.windowLayout.isAvailable {
-                                FeatureRuntime.shared.setAvailable([.windowLayout], true, enablingFirstInstalls: false)
-                            }
-                            defaults.set(on, forKey: DefaultsKey.pointerDisplayEnabled)
-                        }),
+                        .toggle(DefaultsKey.pointerDisplayEnabled),
                         tier: .core, note: pd.caption,
-                        changed: { WindowLayoutService.shared.syncWithPreferences() }),
+                        changed: { PointerDisplayService.shared.syncWithPreferences() }),
                 Setting("pointer.nextDisplayShortcut", s.shelfHotkeyLabel,
                         .shortcut(.pointerNextDisplay), tier: .core,
                         warning: pointerDisplayOn() && PointerDisplayService.shared.shortcutRegistrationFailed
@@ -516,7 +516,7 @@ extension Catalog {
                         changed: { SnippetLibraryService.shared.syncWithPreferences() }),
                 Setting("textSnippets.secureInput", s.secureInputTitle,
                         .custom { TextSnippetsSecureInputNotice() }, tier: .core,
-                        visible: typingOn() || libraryOn()),
+                        visible: (typingOn() || libraryOn()) && SecureInputMonitor.shared.holder != .off),
 
                 Setting("textSnippets.sound", sn.soundPickerLabel,
                         .choice(options: {

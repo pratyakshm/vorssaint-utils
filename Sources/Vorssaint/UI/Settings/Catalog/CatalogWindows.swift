@@ -66,7 +66,8 @@ extension Catalog {
                 // Secure input hides every key from the switcher's tap; without
                 // a word here macOS's own switcher looks like ours stopped.
                 Setting("switcher.secureInput", s.secureInputTitle, .custom { SwitcherSecureInputNotice() },
-                        tier: .core, visible: takesOver() && Permissions.shared.accessibility),
+                        tier: .core, visible: takesOver() && Permissions.shared.accessibility
+                            && SecureInputMonitor.shared.holder != .off && !AppSwitcher.shared.coversSecureInput),
 
                 Setting("switcher.windowShortcut", s.switcherShortcutHintWindows, .shortcut(.switcherWindow),
                         section: s.shortcutsPageTitle, changed: sync),

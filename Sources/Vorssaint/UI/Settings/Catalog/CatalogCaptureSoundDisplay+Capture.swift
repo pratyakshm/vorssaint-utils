@@ -19,7 +19,6 @@ extension Catalog {
 
         let shortcutOn = { defaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled) }
         let scrollingShortcutOn = { defaults.bool(forKey: DefaultsKey.screenshotScrollingShortcutEnabled) }
-        let qrShortcutOn = { defaults.bool(forKey: DefaultsKey.screenQRShortcutEnabled) }
         let fullScreenShortcutOn = { defaults.bool(forKey: DefaultsKey.screenshotFullScreenShortcutEnabled) }
         let lastCaptureShortcutOn = { defaults.bool(forKey: DefaultsKey.screenshotLastCaptureShortcutEnabled) }
         let clipboardShortcutOn = { defaults.bool(forKey: DefaultsKey.screenshotClipboardShortcutEnabled) }
@@ -298,25 +297,6 @@ extension Catalog {
                         section: ss.scrollingCaptureTitle,
                         visible: scrollingShortcutOn()),
 
-                // More — QR code
-                Setting("screenshot.qrShortcutEnabled", s.qrScanName,
-                        .toggle(DefaultsKey.screenQRShortcutEnabled),
-                        section: s.qrScanName,
-                        warning: (AppFeature.screenOCR.isOn && qrShortcutOn()
-                                  && ScreenCaptureService.shared.toolShortcutRegistrationFailures.contains(.qr))
-                            ? s.shortcutUnavailable : nil,
-                        links: [FeatureSettingsDestination(.screenshot, sectionAnchor: .screenQR)],
-                        visible: AppFeature.screenOCR.isAvailable,
-                        changed: syncCapture),
-                Setting("screenshot.qrShortcut", s.shelfHotkeyLabel, .shortcut(.screenQR),
-                        section: s.qrScanName,
-                        visible: AppFeature.screenOCR.isAvailable && qrShortcutOn(),
-                        changed: syncCapture),
-                Setting("screenshot.qrCaptureMenu", ss.showCaptureMenuOnShortcut,
-                        .toggle(DefaultsKey.screenQRShowCaptureMenuOnShortcut),
-                        section: s.qrScanName,
-                        visible: AppFeature.screenOCR.isAvailable && qrShortcutOn()),
-
                 // More — Extra shortcuts
                 Setting("screenshot.fullScreenShortcutEnabled", ss.fullScreenShortcutTitle,
                         .toggle(DefaultsKey.screenshotFullScreenShortcutEnabled),
@@ -424,7 +404,9 @@ extension Catalog {
                 // Core (5 + conditional recovered-audio custom notice)
                 Setting("screenRecorder.unsavedAudio", rec.unsavedAudioTitle,
                         .custom { RecorderUnsavedAudioNotice() },
-                        tier: .core),
+                        tier: .core,
+                        visible: AppFeature.screenRecorder.isAvailable
+                            && !ScreenRecorderService.shared.recoverableAudio.isEmpty),
                 Setting("screenRecorder.systemAudio", rec.systemAudioToggle,
                         .toggle(DefaultsKey.recorderSystemAudio),
                         tier: .core),
@@ -526,13 +508,14 @@ extension Catalog {
         let ss = FeatureStrings.screenshot(c.language)
         let syncCapture = { ScreenCaptureService.shared.syncWithPreferences() }
         let shortcutOn = { defaults.bool(forKey: DefaultsKey.screenOCRShortcutEnabled) }
+        let qrShortcutOn = { defaults.bool(forKey: DefaultsKey.screenQRShortcutEnabled) }
 
         return Tool(
             "screenOCR", .capture, c.title(.screenOCR), c.line(.screenOCR),
             features: [.screenOCR],
             keywords: [
                 s.ocrRemoveLineBreaksToggle, s.ocrShowCopyConfirmationToggle, s.ocrQRToggle,
-                "ocr", "text", "qr",
+                s.qrScanName, "ocr", "text", "qr",
             ],
             readout: {
                 shortcutOn() ? GlobalShortcutRole.screenOCR.savedShortcut.displayString : nil
@@ -562,6 +545,23 @@ extension Catalog {
                         .toggle(DefaultsKey.screenOCRShowCaptureMenuOnShortcut),
                         section: s.shortcutsPageTitle,
                         enabled: shortcutOn()),
+
+                Setting("screenOCR.qrShortcutEnabled", s.qrScanName,
+                        .toggle(DefaultsKey.screenQRShortcutEnabled),
+                        section: s.qrScanName,
+                        warning: (AppFeature.screenOCR.isOn && qrShortcutOn()
+                                  && ScreenCaptureService.shared.toolShortcutRegistrationFailures.contains(.qr))
+                            ? s.shortcutUnavailable : nil,
+                        links: [FeatureSettingsDestination(.screenshot, sectionAnchor: .screenQR)],
+                        changed: syncCapture),
+                Setting("screenOCR.qrShortcut", s.shelfHotkeyLabel, .shortcut(.screenQR),
+                        section: s.qrScanName,
+                        visible: qrShortcutOn(),
+                        changed: syncCapture),
+                Setting("screenOCR.qrCaptureMenu", ss.showCaptureMenuOnShortcut,
+                        .toggle(DefaultsKey.screenQRShowCaptureMenuOnShortcut),
+                        section: s.qrScanName,
+                        visible: qrShortcutOn()),
             ])
     }
 

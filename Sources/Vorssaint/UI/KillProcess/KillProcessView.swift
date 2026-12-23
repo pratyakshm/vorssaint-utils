@@ -10,9 +10,8 @@ import SwiftUI
 struct KillProcessView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = KillProcessService.shared
-    @AppStorage(DefaultsKey.killProcessCommandBarEnabled) private var commandBarEnabled = true
     @Environment(\.controlActiveState) private var controlActiveState
-    @State private var refreshTimer: Timer?
+    @StateObject private var poller = KillProcessPoller()
     @State private var pendingAction: PendingAction?
 
     private var strings: KillProcessFeatureStrings { FeatureStrings.killProcess(l10n.language) }
@@ -32,13 +31,18 @@ struct KillProcessView: View {
             list
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            WindowVisibilityReader(includeOccluded: true) { visible in
+                poller.setWindowVisible(visible)
+            }
+        }
         .onAppear {
             service.refresh(force: true)
-            updateTimer(for: controlActiveState)
+            poller.setControlActive(controlActiveState != .inactive)
         }
-        .onDisappear { stopTimer() }
+        .onDisappear { poller.stop() }
         .onChange(of: controlActiveState) { _, newValue in
-            updateTimer(for: newValue)
+            poller.setControlActive(newValue != .inactive)
         }
         .alert(alertTitle,
                isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
@@ -57,22 +61,10 @@ struct KillProcessView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
-            Form {
-                Section {
-                    Toggle(strings.groupToggle, isOn: groupBinding)
-                    Text(strings.groupCaption)
-                        .font(DS.Font.caption).foregroundStyle(.secondary)
-                }
-                Section {
-                    Toggle(strings.commandBarToggle, isOn: $commandBarEnabled)
-                    Text(strings.commandBarCaption)
-                        .font(DS.Font.caption).foregroundStyle(.secondary)
-                }
-            }
-            .formStyle(.grouped)
-            .fixedSize(horizontal: false, vertical: true)
-
             HStack(spacing: DS.Space.large) {
+                Toggle(strings.groupToggle, isOn: groupBinding)
+                    .toggleStyle(.checkbox)
+                    .help(strings.groupCaption)
                 Spacer()
                 Text(String(format: strings.processCountFormat, service.filteredEntries.count))
                     .font(DS.Font.caption)
@@ -282,27 +274,41 @@ struct KillProcessView: View {
         NSPasteboard.general.declareVorssaintSource()
         NSPasteboard.general.setString(value, forType: .string)
     }
+}
 
-    /// Ticks only while this page is open AND its window is key, so the
-    /// CPU/memory columns read live without polling `ps` in the background -
-    /// neither while some other Settings page is showing, nor while this one
-    /// is open but not the focused window.
-    /// The interval matches the service's own freshness cache exactly, so
-    /// every tick does real work instead of a third of them being no-ops.
-    private func updateTimer(for state: ControlActiveState) {
-        guard state != .inactive else {
-            stopTimer()
-            return
-        }
-        guard refreshTimer == nil else { return }
-        service.refresh()
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
-            service.refresh()
-        }
+/// Owns the 3-second refresh timer so closing the window or deallocating the
+/// view always invalidates it, even if SwiftUI skips `onDisappear`.
+private final class KillProcessPoller: ObservableObject {
+    private var timer: Timer?
+    private var windowVisible = true
+    private var controlActive = false
+
+    deinit { stop() }
+
+    func setWindowVisible(_ visible: Bool) {
+        windowVisible = visible
+        sync()
     }
 
-    private func stopTimer() {
-        refreshTimer?.invalidate()
-        refreshTimer = nil
+    func setControlActive(_ active: Bool) {
+        controlActive = active
+        sync()
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func sync() {
+        guard windowVisible, controlActive else {
+            stop()
+            return
+        }
+        guard timer == nil else { return }
+        KillProcessService.shared.refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+            KillProcessService.shared.refresh()
+        }
     }
 }

@@ -41,7 +41,17 @@ extension Catalog {
             Setting("monitor.alerts", alerts.section, .toggle(get: {
                 keys().contains { d.bool(forKey: $0) }
             }, set: { on in
-                for key in keys() { d.set(on, forKey: key) }
+                let available = keys()
+                if on {
+                    let saved = (d.stringArray(forKey: DefaultsKey.monitorAlertSavedKeys) ?? [])
+                        .filter { available.contains($0) }
+                    let targets = saved.isEmpty ? available : saved
+                    for key in targets { d.set(true, forKey: key) }
+                } else {
+                    let active = available.filter { d.bool(forKey: $0) }
+                    if !active.isEmpty { d.set(active, forKey: DefaultsKey.monitorAlertSavedKeys) }
+                    for key in available { d.set(false, forKey: key) }
+                }
             }), tier: .core, note: keys().contains { d.bool(forKey: $0) } && keys().contains { !d.bool(forKey: $0) }
                         ? c.t.custom : nil,
                     links: [FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts)],
@@ -138,6 +148,9 @@ extension Catalog {
             Setting("appUpdates.notify", t.notifyToggle, .toggle(DefaultsKey.appUpdatesNotify),
                     tier: .core, enabled: scheduled(), changed: notify),
             Setting("appUpdates.rules", t.rulesTitle, .custom { AppUpdatesListView(rulesOnly: true) }, tier: .core)
-        ] + sourceRows)
+        ] + sourceRows + [
+            Setting("appUpdates.showInPanel", t.showInPanel, .toggle(DefaultsKey.panelUtilityAppUpdates),
+                    section: CatalogAppStrings.localized(c.language).popover)
+        ])
     }
 }

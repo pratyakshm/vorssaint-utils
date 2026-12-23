@@ -194,6 +194,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // One binding per feature: only available features are touched, so a
         // feature switched off in the hub never even instantiates here.
         FeatureRuntime.shared.syncAtLaunch()
+        if UserDefaults.standard.bool(forKey: DefaultsKey.pointerDisplayEnabled) {
+            PointerDisplayService.shared.syncWithPreferences()
+        }
         if !AppFeature.finderNewFile.isAvailable { FinderNewFileService.suspend() }
         if AppFeature.monitorPower.isAvailable, PowerSampler.hasInternalBattery {
             MaxCapacityProbe.shared.refreshIfStale()
@@ -392,6 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         FocusFollowsMouseService.shared.stop()
         WindowMaximizer.shared.stop()
         WindowLayoutService.shared.suspend()
+        PointerDisplayService.shared.suspend()
         KeyboardDebounceService.shared.suspend()
         MouseClickDebounceService.shared.suspend()
         TextSnippetService.shared.suspend()
@@ -1882,6 +1886,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     @objc private func menuOpenSettings() {
+        _ = SettingsRouter.shared.takeAsk()
+        SettingsModel.shared.goHome()
         openSettingsWindow()
     }
 
@@ -2012,7 +2018,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Windows
 
     func openSettingsWindow() {
-        if SettingsRouter.shared.isAsked, ToolWindows.show(page: SettingsRouter.shared.page) { return }
+        if SettingsRouter.shared.isAsked, ToolWindows.show(page: SettingsRouter.shared.page) {
+            _ = SettingsRouter.shared.takeAsk()
+            return
+        }
         // Intentionally does NOT close the panel: the panel uses applicationDefined
         // dismissal, so it stays open beside Settings for a live preview.
         // Capture the destination before activation changes the key window.

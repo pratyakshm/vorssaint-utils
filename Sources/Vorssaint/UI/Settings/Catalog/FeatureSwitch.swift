@@ -55,7 +55,10 @@ extension AppFeature {
 extension Tool {
     var isOffered: Bool { features.isEmpty || features.contains(where: \.isOffered) }
     /// App settings and other rows without a feature count as neither.
-    var isOn: Bool { main.map(\.isOn) ?? features.contains(where: \.isOn) }
+    var isOn: Bool {
+        if let active, active() { return true }
+        return main.map(\.isOn) ?? features.contains(where: \.isOn)
+    }
     var featuresOn: Int { features.filter(\.isOn).count }
 
     func shows(_ setting: Setting) -> Bool {

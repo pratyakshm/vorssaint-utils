@@ -164,7 +164,8 @@ extension Catalog {
             settings: [
                 Setting("micMute.status", s.micMuteName,
                         .custom { MicMuteWarningNotice() },
-                        tier: .core),
+                        tier: .core,
+                        visible: AppFeature.micMute.isOn && MicMuteService.shared.warning != nil),
                 Setting("micMute.shortcutEnabled", s.quickToolShortcutToggle,
                         .toggle(DefaultsKey.micMuteShortcutEnabled),
                         tier: .core,

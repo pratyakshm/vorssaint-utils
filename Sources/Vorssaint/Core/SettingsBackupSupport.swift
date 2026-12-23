@@ -183,6 +183,7 @@ enum SettingsBackupSupport {
         DefaultsKey.commandBarUsage,
         DefaultsKey.toolUsage,
         DefaultsKey.settingsSwitchedOff,
+        DefaultsKey.monitorAlertSavedKeys,
         DefaultsKey.commandBarQueryHabits,
         DefaultsKey.commandBarQueryHabitKey,
         // A chosen folder is authority on one Mac, not portable configuration.
