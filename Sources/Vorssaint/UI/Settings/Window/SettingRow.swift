@@ -147,6 +147,7 @@ struct SettingRow: View, Equatable {
                 guard isInteractiveNavigation else { return }
                 withAnimation(.linear(duration: 0.08)) { isHovered = inside }
             }
+            .opensInTab(state.isEnabled ? model.page(of: .setting(tool: tool.id, id: setting.id)) : nil, model)
             .id(setting.id)
     }
 

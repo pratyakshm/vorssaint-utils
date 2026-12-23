@@ -183,6 +183,7 @@ enum SettingsBackupSupport {
         DefaultsKey.commandBarUsage,
         DefaultsKey.toolUsage,
         DefaultsKey.settingsSwitchedOff,
+        DefaultsKey.settingsTabs,
         DefaultsKey.monitorAlertSavedKeys,
         DefaultsKey.commandBarQueryHabits,
         DefaultsKey.commandBarQueryHabitKey,

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import SwiftUI
 
@@ -16,7 +17,7 @@ final class SettingsModel: ObservableObject {
         return model
     }
 
-    enum Place: Equatable {
+    enum Place: Equatable, Codable {
         /// Places with something on, most used first.
         case home
         /// One place: its tools that are on, then what can be added.
@@ -54,11 +55,16 @@ final class SettingsModel: ObservableObject {
     }
 
     private func restoreScroll() {
-        let depth = stack.count
-        guard let offset = scrollOffsets.removeValue(forKey: depth), offset > 0 else { return }
-        let destination = place
+        guard let offset = scrollOffsets.removeValue(forKey: stack.count) else { return }
+        scroll(to: offset)
+    }
+
+    private func scroll(to offset: CGFloat) {
+        guard offset > 0 else { return }
+        let destination = place, tab = tabs.frontID, searched = query
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.place == destination, !self.isSearching, let window = self.window else { return }
+            guard let self, self.place == destination, self.tabs.frontID == tab, self.query == searched,
+                  let window = self.window else { return }
             window.contentView?.layoutSubtreeIfNeeded()
             guard let scroll = window.settingsScroller else { return }
             let clip = scroll.contentView
@@ -78,7 +84,7 @@ final class SettingsModel: ObservableObject {
     }
     @Published var query = "" {
         didSet {
-            guard query != oldValue else { return }
+            guard query != oldValue, !isSwapping else { return }
             let wasSearching = !oldValue.trimmingCharacters(in: .whitespaces).isEmpty
             if !wasSearching && isSearching { rememberScroll() }
             if wasSearching && !isSearching { restoreScroll() }
@@ -91,6 +97,9 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var selection: Item?
     /// The control a link landed on, for a moment.
     @Published private(set) var highlight: String?
+    /// The tabs of the window. The front one lives in the values above; the
+    /// others are only what `stash` wrote down.
+    @Published private(set) var tabs = Tabs()
     /// Bumped when anything a row shows may have changed.
     @Published private(set) var tick = 0
     /// Bumped to put the caret in the question.
@@ -115,6 +124,16 @@ final class SettingsModel: ObservableObject {
     /// Screens that also show what is off.
     @Published private var opened: Set<String> = []
     private var isVisible = false
+    private var hasOpened = false
+    private var isSwapping = false
+    private var asksFromInside = false
+    /// What a middle click would open or close, told by whatever is under the
+    /// pointer.
+    var hoveredPlace: Place?
+    var hoveredTab: Int?
+    /// Tabs slide for the pointer only.
+    private(set) var tabsMove = false
+    private var strip: SettingsTabBar?
     private var tickPending = false
     private var scrollSerial = 0
     private var highlightSerial = 0
@@ -127,6 +146,7 @@ final class SettingsModel: ObservableObject {
 
     private init() {
         SettingsRouter.shared.objectWillChange.sink { [weak self] _ in
+            if let window = self?.window { self?.asksFromInside = NSApp.currentEvent?.window === window }
             DispatchQueue.main.async { self?.answerRouter() }
         }.store(in: &watching)
         SettingsWindowVisibility.shared.$isVisible.sink { [weak self] visible in
@@ -134,6 +154,9 @@ final class SettingsModel: ObservableObject {
         }.store(in: &watching)
         L10n.shared.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.languageChanged() }
+        }.store(in: &watching)
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in
+            if self?.window != nil { self?.saveTabs() }
         }.store(in: &watching)
     }
 
@@ -143,6 +166,8 @@ final class SettingsModel: ObservableObject {
         self.window = window
         window.onClosed = { [weak self] in
             guard let self else { return }
+            self.saveTabs()
+            self.strip = nil
             self.window = nil
             self.setVisible(false)
             self.watching.removeAll()
@@ -154,10 +179,14 @@ final class SettingsModel: ObservableObject {
         window.handleKey = { [weak self] in self?.handle($0) ?? false }
         window.goesBack = { [weak self] in self?.canGoBack ?? false }
         window.back = { [weak self] in self?.back() }
+        window.handleCommand = { [weak self] in self?.command($0) ?? false }
+        window.middleClick = { [weak self] in self?.middleClick() ?? false }
+        strip = SettingsTabBar(model: self, window: window)
     }
 
-    /// Before the window comes forward. A fresh opening starts at Home; one
-    /// that was only behind other windows stays where it was.
+    /// Before the window comes forward. A fresh opening starts at Home, or
+    /// with the tabs it was closed with; one that was only behind other
+    /// windows stays where it was.
     func willOpen(wasVisible: Bool) {
         if !wasVisible {
             let used = ToolUsage.order(ToolPlace.all.map { place in
@@ -165,7 +194,8 @@ final class SettingsModel: ObservableObject {
             }).compactMap(ToolPlace.ID.init(rawValue:))
             let needing = Set(offeredTools.filter { need(of: $0) != nil }.compactMap { ToolPlace.of($0)?.id })
             order = used.filter(needing.contains) + used.filter { !needing.contains($0) }
-            goHome()
+            if hasOpened { openHome() } else { restoreTabs() }
+            hasOpened = true
         }
         answerRouter()
     }
@@ -433,7 +463,18 @@ final class SettingsModel: ObservableObject {
         focusRequest += 1
     }
 
-    func push(_ place: Place) {
+    /// "Open Settings", with nothing named. Several tabs stay as they are.
+    func openHome() {
+        if tabs.all.count == 1 { goHome() } else { focusRequest += 1 }
+    }
+
+    /// Opens a place from the one on screen. Every row and link comes through
+    /// here or `show`, so a Command-click opens a tab behind this one instead.
+    func push(_ place: Place, newTab: Bool? = nil) {
+        if newTab ?? isCommandClick {
+            openTab(place)
+            return
+        }
         query = ""
         selection = nil
         guard self.place != place else { return }
@@ -465,13 +506,18 @@ final class SettingsModel: ObservableObject {
 
     /// A click or Return on a tool's row.
     func activate(_ tool: Tool) {
-        if case .window = tool.opens, tool.settings.isEmpty {
+        if !opensPage(tool) {
             openWindow(of: tool)
         } else if isSearching {
-            show(tool, setting: nil)
+            show(tool, setting: nil, newTab: isCommandClick)
         } else {
             push(.page(tool: tool.id, setting: nil))
         }
+    }
+
+    private var isCommandClick: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp else { return false }
+        return event.modifierFlags.contains(.command)
     }
 
     /// Notices that read external state refresh only when their tool opens,
@@ -497,25 +543,20 @@ final class SettingsModel: ObservableObject {
     /// Brings a tool on screen from anywhere, with one of its controls in view.
     /// Never bypasses a disabled or hidden parent page: lands on the first
     /// blocked ancestor so the user can enable it first.
-    func show(_ tool: Tool, setting: Catalog.Found?) {
+    func show(_ tool: Tool, setting: Catalog.Found?, newTab: Bool = false) {
+        let (path, target) = way(to: tool, setting: setting)
+        if newTab {
+            openTab(path, selection: target.map { .setting(tool: tool.id, id: $0.id) })
+            ToolUsage.record(tool.id)
+            return
+        }
         query = ""
         selection = nil
-        var landedSetting = setting?.setting
-        var landedOuter = setting?.path.last
-        if let setting, let blockedIndex = setting.path.firstIndex(where: { !tool.shows($0) || !tool.allows($0) }) {
-            landedSetting = setting.path[blockedIndex]
-            landedOuter = blockedIndex > 0 ? setting.path[blockedIndex - 1] : nil
-        }
         scrollOffsets.removeAll()
-        stack = path(to: tool) + [.page(tool: tool.id, setting: nil)]
-        for ancestor in setting?.path ?? [] {
-            guard landedOuter != nil else { break }
-            stack.append(.page(tool: tool.id, setting: ancestor.id))
-            if ancestor.id == landedOuter?.id { break }
-        }
+        stack = path
         refreshNotices(for: tool)
         ToolUsage.record(tool.id)
-        guard let target = landedSetting, tool.shows(target) else {
+        guard let target else {
             focusRequest += 1
             return
         }
@@ -532,6 +573,24 @@ final class SettingsModel: ObservableObject {
             guard let self, self.highlightSerial == serial else { return }
             withAnimation(.easeOut(duration: 0.3)) { self.highlight = nil }
         }
+    }
+
+    /// The places from Home to a tool, or to the page one of its controls is
+    /// on, and the control to land on there.
+    private func way(to tool: Tool, setting: Catalog.Found?) -> (stack: [Place], target: Setting?) {
+        var landedSetting = setting?.setting
+        var landedOuter = setting?.path.last
+        if let setting, let blockedIndex = setting.path.firstIndex(where: { !tool.shows($0) || !tool.allows($0) }) {
+            landedSetting = setting.path[blockedIndex]
+            landedOuter = blockedIndex > 0 ? setting.path[blockedIndex - 1] : nil
+        }
+        var stack = path(to: tool) + [.page(tool: tool.id, setting: nil)]
+        for ancestor in setting?.path ?? [] {
+            guard landedOuter != nil else { break }
+            stack.append(.page(tool: tool.id, setting: ancestor.id))
+            if ancestor.id == landedOuter?.id { break }
+        }
+        return (stack, landedSetting.flatMap { tool.shows($0) ? $0 : nil })
     }
 
     /// The way back from a tool: Home, then its place unless it is alone there.
@@ -554,17 +613,208 @@ final class SettingsModel: ObservableObject {
         if router.notchCompanion { router.notchCompanion = false }
         // "Open Settings", with nothing named, sets this page without a request.
         if destination.page == .general, destination.sectionAnchor == nil, !isRequest {
-            goHome()
+            openHome()
             return
         }
+        // A link on a page of this window stays in its tab.
+        let isInside = asksFromInside && window?.isKeyWindow == true
+        asksFromInside = false
         if let target = catalog.target(of: destination, feature: feature) {
-            show(target.tool, setting: target.setting)
+            let id = target.tool.id
+            func isTool(_ place: Place) -> Bool {
+                if case .page(id, _) = place { return true }
+                return false
+            }
+            let itsPlace = ToolPlace.of(target.tool).map { Place.place($0.id) }
+            if !isInside { changeTabs { $0.goToTab(showing: [isTool, { $0 == itsPlace }]) } }
+            if target.setting != nil || !isTool(place) { show(target.tool, setting: target.setting) }
         } else if destination.page == .features {
+            if !isInside { changeTabs { $0.goToTab(showing: [{ $0 == .home }]) } }
             goHome()
             showMore()
         } else if FeatureVisibilitySupport.features(for: destination.page).isEmpty {
-            stack = [.home, .app]
+            if !isInside { changeTabs { $0.goToTab(showing: [{ $0 == .app }]) } }
+            if place != .app { stack = [.home, .app] }
         }
+    }
+
+    // MARK: - Tabs
+
+    struct PlaceLabel: Equatable {
+        enum Icon: Equatable {
+            case symbol(String)
+            case place(ToolPlace.ID)
+        }
+
+        let title: String
+        let icon: Icon
+        let tint: Color
+
+        init(_ title: String, _ icon: Icon, _ tint: Color) {
+            self.title = title
+            self.icon = icon
+            self.tint = tint
+        }
+    }
+
+    /// What a tab, or the title of its page, says a place is.
+    func label(of place: Place) -> PlaceLabel {
+        let t = catalog.context.t
+        switch place {
+        case .home: return PlaceLabel(t.newTab, .symbol("magnifyingglass"), DS.Settings.ink2)
+        case .place(let id):
+            let place = ToolPlace.with(id)
+            return PlaceLabel(place.title(catalog.context), .place(id), place.tint)
+        case .app: return PlaceLabel(t.appSettings, .symbol("gearshape"), DS.Settings.tint(for: .app))
+        case .page(let id, let setting):
+            guard let tool = catalog.tool(id) else { return PlaceLabel("", .symbol("questionmark"), DS.Settings.ink2) }
+            let title = setting.flatMap { id in catalog.settings.first { $0.setting.id == id }?.setting.title }
+            return PlaceLabel(title ?? tool.title, .symbol(tool.icon), DS.Settings.tint(for: tool.group))
+        }
+    }
+
+    /// A tab that is searching goes by what it searches for.
+    func label(of tab: Tab) -> PlaceLabel {
+        let isFront = tab.id == tabs.frontID
+        let searched = (isFront ? query : tab.query).trimmingCharacters(in: .whitespaces)
+        let label = label(of: isFront ? place : tab.place)
+        return searched.isEmpty ? label : PlaceLabel(searched, .symbol("magnifyingglass"), DS.Settings.ink2)
+    }
+
+    func newTab() { changeTabs { $0.open([.home], inFront: true) } }
+    func selectTab(_ id: Int) { changeTabs { $0.select(id) } }
+    func moveTab(_ id: Int, to index: Int) { changeTabs { $0.move(id, to: index) } }
+    func closeTab(_ id: Int) { changeTabs { $0.close(id) } }
+
+    /// Opens a place in a tab behind this one.
+    func openTab(_ place: Place) {
+        if case .page(let id, let setting) = place {
+            guard let tool = catalog.tool(id) else { return }
+            show(tool, setting: catalog.settings.first { $0.setting.id == setting && $0.tool.id == id }, newTab: true)
+        } else {
+            openTab([.home, place])
+        }
+    }
+
+    private func openTab(_ stack: [Place], selection: Item? = nil) {
+        changeTabs { $0.open(stack, selection: selection, inFront: false) }
+    }
+
+    /// The page a row leads to, for a new tab. Nil for a control that is used
+    /// where it stands and for a tool that is only a window.
+    func page(of item: Item) -> Place? {
+        switch item {
+        case .more: return nil
+        case .place(let id):
+            let tools = tools(in: .with(id))
+            return tools.count == 1 ? page(of: .tool(tools[0].id)) : .place(id)
+        case .tool(let id):
+            guard let tool = catalog.tool(id), opensPage(tool) else { return nil }
+            let page = Place.page(tool: id, setting: nil)
+            return isSearching || place != page ? page : nil
+        case .setting(let tool, let id):
+            guard let (owner, found) = control(at: item) else { return nil }
+            let page = Place.page(tool: tool, setting: id)
+            if isSearching { return page }
+            guard owner.allows(found) else { return nil }
+            switch found.setting.control {
+            case .page, .editorView: return page
+            case .togglePage(_, _, let canOpen, _): return canOpen() ? page : nil
+            default: return nil
+            }
+        }
+    }
+
+    private func opensPage(_ tool: Tool) -> Bool {
+        if case .window = tool.opens { return !tool.settings.isEmpty }
+        return true
+    }
+
+    private func changeTabs(_ change: (inout Tabs) -> Void) {
+        stash()
+        var next = tabs
+        change(&next)
+        guard next != tabs else { return }
+        let switches = next.frontID != tabs.frontID
+        switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseDragged, .leftMouseUp, .otherMouseDown: tabsMove = true
+        default: tabsMove = false
+        }
+        tabs = next
+        strip?.fit()
+        if switches { unstash() }
+    }
+
+    private func stash() {
+        var tab = tabs.front
+        tab.stack = stack
+        tab.query = query
+        tab.selection = selection
+        tab.offsets = scrollOffsets
+        tab.opened = opened
+        tab.offset = window?.settingsScroller?.contentView.bounds.minY ?? 0
+        if tab != tabs.front { tabs.front = tab }
+    }
+
+    private func unstash() {
+        let tab = tabs.front
+        isSwapping = true
+        query = tab.query
+        isSwapping = false
+        found = places(named: query) + search(query)
+        opened = tab.opened
+        stack = tab.stack
+        pointerNavigation = false
+        selection = tab.selection
+        scrollOffsets = tab.offsets
+        highlight = nil
+        highlightSerial += 1
+        hoveredPlace = nil
+        if case .page(let id, nil) = place, let tool = catalog.tool(id) { refreshNotices(for: tool) }
+        focusRequest += 1
+        watchPermissions()
+        if tab.offset > 0 {
+            scroll(to: tab.offset)
+        } else if let selection {
+            DispatchQueue.main.async { [weak self] in
+                if self?.selection == selection { self?.scroll(to: selection.id, animated: false) }
+            }
+        }
+    }
+
+    private func restoreTabs() {
+        let saved = UserDefaults.standard.data(forKey: DefaultsKey.settingsTabs)
+        guard let saved, let restored = Tabs(saved: saved, exists: { [catalog] place in
+            guard case .page(let id, let setting) = place else { return true }
+            return catalog.tool(id)?.isOffered == true
+                && (setting == nil || catalog.settings.contains { $0.setting.id == setting && $0.tool.id == id })
+        }) else {
+            goHome()
+            return
+        }
+        tabs = restored
+        strip?.fit()
+        unstash()
+    }
+
+    private func saveTabs() {
+        stash()
+        if let saved = tabs.saved {
+            UserDefaults.standard.set(saved, forKey: DefaultsKey.settingsTabs)
+        } else {
+            UserDefaults.standard.removeObject(forKey: DefaultsKey.settingsTabs)
+        }
+    }
+
+    private func middleClick() -> Bool {
+        if let hoveredTab {
+            if tabs.all.count > 1 { closeTab(hoveredTab) }
+        } else if let hoveredPlace {
+            openTab(hoveredPlace)
+        } else {
+            return false
+        }
+        return true
     }
 
     // MARK: - Search
@@ -619,9 +869,54 @@ final class SettingsModel: ObservableObject {
 
     // MARK: - Keys
 
+    /// The keys of a browser. Asked before the menus, which would close the
+    /// window on Command-W.
+    private func command(_ event: NSEvent) -> Bool {
+        guard let window, window.isKeyWindow, window.attachedSheet == nil, NSApp.modalWindow == nil,
+              (window.firstResponder as? RecorderButton)?.isRecording != true else { return false }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let key = Int(event.keyCode)
+        if key == kVK_Tab, flags.subtracting(.shift) == .control {
+            changeTabs { $0.step(flags.contains(.shift) ? -1 : 1) }
+            return true
+        }
+        guard flags.subtracting(.shift) == .command else { return false }
+        // As the menus read a key on a keyboard without Latin letters.
+        let letter = event.characters(byApplyingModifiers: .command)?.lowercased()
+        if flags.contains(.shift) {
+            switch (letter, key) {
+            case ("t", _): changeTabs { $0.reopen() }
+            case ("[", _), (_, kVK_ANSI_LeftBracket): changeTabs { $0.step(-1) }
+            case ("]", _), (_, kVK_ANSI_RightBracket): changeTabs { $0.step(1) }
+            default: return false
+            }
+            return true
+        }
+        switch (letter, key) {
+        case ("t", _):
+            if !event.isARepeat { newTab() }
+        case ("w", _):
+            // A held key stops at one tab instead of taking the window too.
+            if event.isARepeat { return true }
+            guard tabs.all.count > 1 else { return false }
+            closeTab(tabs.frontID)
+        case (_, kVK_Return), (_, kVK_ANSI_KeypadEnter):
+            guard searchIsFocused || !(window.firstResponder is NSTextView),
+                  let item = selection ?? (isSearching ? found.first : nil), let page = page(of: item) else { return false }
+            openTab(page)
+        default:
+            // By key, since some keyboards type their digits with Shift.
+            guard let digit = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6,
+                               kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9].firstIndex(of: key) else { return false }
+            changeTabs { $0.select(number: digit + 1) }
+        }
+        return true
+    }
+
     /// Arrows, Space, Return and Esc, and typing from anywhere. Whatever is
     /// being edited or recorded keeps its keys.
     private func handle(_ event: NSEvent) -> Bool {
+        if command(event) { return true }
         guard let window, window.isKeyWindow, NSApp.modalWindow == nil else { return false }
         let responder = window.firstResponder
         if (responder as? RecorderButton)?.isRecording == true { return false }

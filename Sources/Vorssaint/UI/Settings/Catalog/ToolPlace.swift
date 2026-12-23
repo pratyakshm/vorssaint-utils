@@ -6,7 +6,7 @@ import SwiftUI
 /// A part of the Mac, holding the tools that belong together. Home lists
 /// these; the catalog still owns every tool and setting.
 struct ToolPlace: Identifiable {
-    enum ID: String, CaseIterable {
+    enum ID: String, CaseIterable, Codable {
         case mac, write, launch, island, sleep, sound, capture, windows, input, apps
     }
 

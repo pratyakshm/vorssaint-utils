@@ -14,7 +14,8 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// `--settings-snapshot <dir>`, with any of
 /// - `--page <name>`: only screens whose name starts with this: `home`, `all`
 ///   (Home with More open), `app`, `search`, `place-<place id>`, `page-<tool id>` for
-///   a tool with a page, `sub-<setting id>` for a page inside a tool (default:
+///   a tool with a page, `sub-<setting id>` for a page inside a tool, `tabs`
+///   for a window with three tabs and `tabs-many` for more than fit (default:
 ///   every one); `tool` or `tool-homebrew` takes the work tools' own windows,
 ///   drawn as inactive ones
 /// - `--query <text>`: what `search` types (default `dock`)
@@ -149,10 +150,11 @@ enum SettingsSnapshotProbe {
     /// The volatile argument domain outranks saved preferences for this
     /// process and is never written to disk.
     private static func overrideFeatures(_ choice: String) {
-        guard choice != "saved" else { return }
         let defaults = UserDefaults.standard
         var overrides = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-        for feature in AppFeature.allCases {
+        // Every run starts with one tab, whatever was left open here.
+        overrides[DefaultsKey.settingsTabs] = ""
+        for feature in AppFeature.allCases where choice != "saved" {
             overrides[feature.availabilityKey] = choice == "all" || feature.installedByDefault
         }
         defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
@@ -185,6 +187,15 @@ enum SettingsSnapshotProbe {
                 })
             default: break
             }
+        }
+        // Last: the tabs stay for the rest of the run.
+        for (name, count) in [("tabs", 2), ("tabs-many", 9)] {
+            result.append(Target(name: name) { model in
+                model.openTab(.place(.sound))
+                let tools = model.offeredTools.filter { $0.isOn && model.page(of: .tool($0.id)) != nil }
+                for tool in tools.prefix(count - 1) { model.openTab(.page(tool: tool.id, setting: nil)) }
+                model.selectTab(model.tabs.all[1].id)
+            })
         }
         return result
     }

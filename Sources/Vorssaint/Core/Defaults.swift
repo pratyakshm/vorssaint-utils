@@ -680,6 +680,7 @@ enum DefaultsKey {
     static let commandBarUsage = "commandBarUsage"           // per-command run counts, never queries
     static let settingsColumnWidth = "settingsColumnWidth"   // content size of the one-column Settings window
     static let settingsColumnHeight = "settingsColumnHeight"
+    static let settingsTabs = "settingsTabs"                 // Data, places of two or more Settings tabs left open
     static let settingsSwitchedOff = "settingsSwitchedOff"   // [tool id: Date], kept a day so Home still lists them
     static let monitorAlertSavedKeys = "monitorAlertSavedKeys" // [String], remembered when master monitor alerts switch turns off
     static let toolUsage = "toolUsage"                       // per-tool use counts that order Settings

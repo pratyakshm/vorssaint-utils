@@ -92,6 +92,26 @@ enum SettingsWindowTests {
         mouseEvent(.otherMouseUp, button: 4)
         expect(window.router.page == .mouse, "a raw Forward side button restores the next page")
 
+        // A middle click opens or closes a tab, whole gesture included, and
+        // the keys of tabs come before the menus.
+        var middleClicks = 0
+        window.middleClick = { middleClicks += 1; return true }
+        for type in [CGEventType.otherMouseDown, .otherMouseDragged, .otherMouseUp] { mouseEvent(type, button: 2) }
+        expect(middleClicks == 1 && window.router.page == .mouse, "one middle click counts once and does not navigate")
+        window.isMouseButtonCaptureActive = { true }
+        mouseEvent(.otherMouseDown, button: 2)
+        expect(middleClicks == 1, "a middle click being recorded opens no tab")
+        window.isMouseButtonCaptureActive = { false }
+        window.middleClick = nil
+        let closeKey = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                        windowNumber: window.windowNumber, context: nil, characters: "w",
+                                        charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13)!
+        window.handleCommand = { $0.keyCode == 13 }
+        expect(window.performKeyEquivalent(with: closeKey), "Command-W reaches the tabs before the Close command")
+        window.handleCommand = { _ in false }
+        expect(!window.performKeyEquivalent(with: closeKey), "with one tab Command-W is left to the Close command")
+        window.handleCommand = nil
+
         window.isMouseButtonCaptureActive = { true }
         expect(!window.validateMenuItem(back), "shortcut capture disables Settings history commands")
         window.goBack(nil)

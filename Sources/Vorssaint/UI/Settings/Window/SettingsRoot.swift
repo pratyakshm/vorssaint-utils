@@ -97,16 +97,7 @@ struct SettingsRoot: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var title: String {
-        switch model.place {
-        case .home: return t.ask
-        case .place(let id): return ToolPlace.with(id).title(model.catalog.context)
-        case .app: return t.appSettings
-        case .page(let tool, let setting):
-            if let setting { return model.catalog.settings.first { $0.setting.id == setting }?.setting.title ?? "" }
-            return model.catalog.tool(tool)?.title ?? ""
-        }
-    }
+    private var title: String { model.label(of: model.place).title }
 
     private func focusSearch() {
         guard asks else { return }
@@ -172,7 +163,7 @@ struct SettingsRoot: View {
         }
     }
 
-    private var scrollIdentity: String { model.isSearching ? "search" : "\(model.place)" }
+    private var scrollIdentity: String { "\(model.tabs.frontID) " + (model.isSearching ? "search" : "\(model.place)") }
 
     // MARK: - Page
 

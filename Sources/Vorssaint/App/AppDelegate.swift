@@ -1888,7 +1888,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     @objc private func menuOpenSettings() {
         _ = SettingsRouter.shared.takeAsk()
-        SettingsModel.shared.goHome()
+        SettingsModel.shared.openHome()
         openSettingsWindow()
     }
 

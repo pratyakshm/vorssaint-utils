@@ -188,6 +188,7 @@ struct ToolRow: View, Equatable {
             }
         }
         .onHover { inside in isHovered = inside }
+        .opensInTab(model.page(of: .tool(tool.id)), model)
     }
 
     private var label: some View {
@@ -259,5 +260,6 @@ struct PlaceRow: View {
         .modifier(GroupRowChrome(position: groupPosition, hasSeparator: !groupPosition.isLast,
                                  inset: DS.Settings.bigInset + 28 + DS.Settings.bigGap))
         .onHover { isHovered = $0 }
+        .opensInTab(model.page(of: .place(place.id)), model)
     }
 }

@@ -92,6 +92,9 @@ enum SettingsTimingProbe {
                 : destinations()
             for visit in ["first", "again"] {
                 for page in pages {
+                    // A link from a page that is not Home opens a tab.
+                    SettingsModel.current?.goHome()
+                    SettingsSnapshotProbe.advance(restSeconds)
                     log("\(name(of: page)), \(visit)", measure(pageSeconds) {
                         SettingsRouter.shared.request(page)
                     })
@@ -118,6 +121,12 @@ enum SettingsTimingProbe {
                     log("back \(id)", measure(pageSeconds) { model.back() })
                     if model.place != .home { failures.append("wrong return from \(id)") }
                 }
+            }
+            if let model = SettingsModel.current { timeTabs(window, model: model, failures: &failures, log: log) }
+            logMemory("with tabs")
+            if let model = SettingsModel.current {
+                while model.tabs.all.count > 1 { model.closeTab(model.tabs.frontID) }
+                model.goHome()
             }
             SettingsSnapshotProbe.advance(1)
             for visit in ["first", "again"] {
@@ -209,6 +218,93 @@ enum SettingsTimingProbe {
         model.push(.app)
         SettingsSnapshotProbe.advance(0.35)
         click(-22, expecting: .home)
+    }
+
+    /// Opens tabs by key and by click and goes round them, with events given
+    /// only to this process's clear window.
+    private static func timeTabs(_ window: NSWindow, model: SettingsModel, failures: inout [String],
+                                 log: (String, Timing) -> Void) {
+        func check(_ isRight: Bool, _ what: String) {
+            if !isRight { failures.append("tabs: \(what); \(model.tabs.all.map(\.place)), front \(model.tabs.frontID)") }
+        }
+        func send(_ event: NSEvent?) {
+            guard let event else { return }
+            NSApp.postEvent(event, atStart: false)
+            while let next = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(next)
+            }
+        }
+        func press(_ character: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = .command) {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: character,
+                charactersIgnoringModifiers: character, isARepeat: false, keyCode: code) else { return }
+            // As NSApplication does for the key window, which this one is not.
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        }
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat = 26, _ flags: NSEvent.ModifierFlags = []) {
+            send(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: flags,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        func click(_ x: CGFloat, _ y: CGFloat = 26, _ flags: NSEvent.ModifierFlags = []) {
+            mouse(.leftMouseDown, x, y, flags)
+            mouse(.leftMouseUp, x, y, flags)
+        }
+        model.goHome()
+        SettingsSnapshotProbe.advance(0.5)
+        click(window.frame.width - 24)
+        SettingsSnapshotProbe.advance(0.3)
+        check(model.tabs.all.count == 2, "plus opens a tab")
+        press("w", 13)
+        check(model.tabs.all.count == 1, "Command-W closes one")
+        SettingsSnapshotProbe.advance(0.3)
+        // The first row of Home, by its name.
+        let row = (window.frame.width - DS.Settings.column) / 2 + 100
+        click(row, 160, .command)
+        SettingsSnapshotProbe.advance(0.3)
+        check(model.tabs.all.count == 2 && model.place == .home, "Command-click opens behind")
+        press("", 125, [])
+        press("\r", 36)
+        SettingsSnapshotProbe.advance(0.3)
+        check(model.tabs.all.count == 3 && model.place == .home, "Command-Return opens behind")
+        for (name, key) in [("2", UInt16(19)), ("3", 20), ("1", 18)] {
+            log("tab \(name)", measure(pageSeconds) { press(name, key) })
+        }
+        for (name, key) in [("2", UInt16(19)), ("3", 20), ("1", 18)] {
+            log("tab \(name), again", measure(pageSeconds) { press(name, key) })
+        }
+        check(model.tabs.frontID == model.tabs.all[0].id, "Command-1 goes to the first")
+        log("tab next", measure(pageSeconds) { press("\t", 48, .control) })
+        check(model.tabs.frontID == model.tabs.all[1].id, "Control-Tab goes to the next")
+        log("tab 1 by click", measure(pageSeconds) { click(120) })
+        check(model.tabs.frontID == model.tabs.all[0].id, "a click goes to a tab")
+        let ids = model.tabs.all.map(\.id)
+        mouse(.leftMouseDown, 120)
+        for x in stride(from: CGFloat(130), through: 330, by: 20) {
+            mouse(.leftMouseDragged, x)
+            SettingsSnapshotProbe.advance(0.02)
+        }
+        mouse(.leftMouseUp, 330)
+        SettingsSnapshotProbe.advance(0.3)
+        check(model.tabs.all.map(\.id) == [ids[1], ids[0], ids[2]], "a drag moves a tab")
+        press("w", 13)
+        press("t", 17, [.command, .shift])
+        SettingsSnapshotProbe.advance(0.3)
+        check(model.tabs.all.map(\.id) == [ids[1], ids[0], ids[2]], "Shift-Command-T brings it back")
+        // One list keeps its own scroll position.
+        press("t", 17)
+        model.push(.app)
+        SettingsSnapshotProbe.advance(0.4)
+        if let list = SettingsSnapshotProbe.scroller(in: window) {
+            list.contentView.scroll(to: NSPoint(x: 0, y: 60))
+            list.reflectScrolledClipView(list.contentView)
+        }
+        SettingsSnapshotProbe.advance(0.2)
+        press("1", 18)
+        SettingsSnapshotProbe.advance(0.3)
+        log("tab at a scrolled list", measure(pageSeconds) { press("9", 25) })
+        let offset = SettingsSnapshotProbe.scroller(in: window)?.contentView.bounds.minY ?? -1
+        check(abs(offset - 60) < 1, "scrolled to \(offset) instead of 60")
     }
 
     private static func destinations() -> [FeatureSettingsDestination] {

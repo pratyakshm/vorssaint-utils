@@ -24,6 +24,8 @@ struct SettingsCatalogStrings {
     /// Which tool a found setting belongs to.
     let inToolFormat: String
     let open: String
+    let newTab: String
+    let openInNewTab: String
     let groupLaunch: String
     let groupCapture: String
     let groupSystem: String
@@ -69,6 +71,8 @@ extension SettingsCatalogStrings {
         keysHint: "Arrows move. Space switches. Return opens. Esc clears.",
         inToolFormat: "In %@",
         open: "Open",
+        newTab: "New tab",
+        openInNewTab: "Open in new tab",
         groupLaunch: "Launch",
         groupCapture: "Capture",
         groupSystem: "System"
@@ -88,6 +92,8 @@ extension SettingsCatalogStrings {
         keysHint: "Pijlen verplaatsen. Spatie schakelt. Return opent. Esc wist.",
         inToolFormat: "In %@",
         open: "Open",
+        newTab: "Nieuw tabblad",
+        openInNewTab: "Open in nieuw tabblad",
         groupLaunch: "Starten",
         groupCapture: "Vastleggen",
         groupSystem: "Systeem"
@@ -107,6 +113,8 @@ extension SettingsCatalogStrings {
         keysHint: "Setas movem. Espaço alterna. Return abre. Esc limpa.",
         inToolFormat: "Em %@",
         open: "Abrir",
+        newTab: "Nova aba",
+        openInNewTab: "Abrir em nova aba",
         groupLaunch: "Iniciar",
         groupCapture: "Captura",
         groupSystem: "Sistema"
@@ -126,6 +134,8 @@ extension SettingsCatalogStrings {
         keysHint: "Oklar gezinir. Boşluk değiştirir. Return açar. Esc temizler.",
         inToolFormat: "%@ içinde",
         open: "Aç",
+        newTab: "Yeni sekme",
+        openInNewTab: "Yeni sekmede aç",
         groupLaunch: "Başlatma",
         groupCapture: "Yakalama",
         groupSystem: "Sistem"
@@ -145,6 +155,8 @@ extension SettingsCatalogStrings {
         keysHint: "Стрелки: выбор. Пробел: переключить. Return: открыть. Esc: очистить.",
         inToolFormat: "В «%@»",
         open: "Открыть",
+        newTab: "Новая вкладка",
+        openInNewTab: "Открыть в новой вкладке",
         groupLaunch: "Запуск",
         groupCapture: "Захват",
         groupSystem: "Система"
@@ -164,6 +176,8 @@ extension SettingsCatalogStrings {
         keysHint: "Flechas: mover. Espacio: cambiar. Return: abrir. Esc: borrar.",
         inToolFormat: "En %@",
         open: "Abrir",
+        newTab: "Nueva pestaña",
+        openInNewTab: "Abrir en una pestaña nueva",
         groupLaunch: "Lanzar",
         groupCapture: "Captura",
         groupSystem: "Sistema"
@@ -183,6 +197,8 @@ extension SettingsCatalogStrings {
         keysHint: "Fletxes: moure. Espai: canviar. Retorn: obrir. Esc: esborrar.",
         inToolFormat: "A %@",
         open: "Obre",
+        newTab: "Pestanya nova",
+        openInNewTab: "Obre en una pestanya nova",
         groupLaunch: "Llançar",
         groupCapture: "Captura",
         groupSystem: "Sistema"
@@ -202,6 +218,8 @@ extension SettingsCatalogStrings {
         keysHint: "Šípky: pohyb. Medzerník: prepnúť. Return: otvoriť. Esc: vymazať.",
         inToolFormat: "V časti %@",
         open: "Otvoriť",
+        newTab: "Nový panel",
+        openInNewTab: "Otvoriť v novom paneli",
         groupLaunch: "Spúšťanie",
         groupCapture: "Snímanie",
         groupSystem: "Systém"
@@ -221,6 +239,8 @@ extension SettingsCatalogStrings {
         keysHint: "Šipky: pohyb. Mezerník: přepnout. Return: otevřít. Esc: vymazat.",
         inToolFormat: "V části %@",
         open: "Otevřít",
+        newTab: "Nový panel",
+        openInNewTab: "Otevřít v novém panelu",
         groupLaunch: "Spouštění",
         groupCapture: "Snímání",
         groupSystem: "Systém"
@@ -240,6 +260,8 @@ extension SettingsCatalogStrings {
         keysHint: "Pfeile bewegen. Leertaste schaltet. Return öffnet. Esc leert.",
         inToolFormat: "In %@",
         open: "Öffnen",
+        newTab: "Neuer Tab",
+        openInNewTab: "In neuem Tab öffnen",
         groupLaunch: "Starten",
         groupCapture: "Aufnahme",
         groupSystem: "System"
@@ -259,6 +281,8 @@ extension SettingsCatalogStrings {
         keysHint: "Flèches : bouger. Espace : basculer. Retour : ouvrir. Échap : effacer.",
         inToolFormat: "Dans %@",
         open: "Ouvrir",
+        newTab: "Nouvel onglet",
+        openInNewTab: "Ouvrir dans un nouvel onglet",
         groupLaunch: "Lancement",
         groupCapture: "Capture",
         groupSystem: "Système"
@@ -278,6 +302,8 @@ extension SettingsCatalogStrings {
         keysHint: "Frecce: sposta. Spazio: attiva. Invio: apre. Esc: cancella.",
         inToolFormat: "In %@",
         open: "Apri",
+        newTab: "Nuovo pannello",
+        openInNewTab: "Apri in un nuovo pannello",
         groupLaunch: "Avvio",
         groupCapture: "Acquisizione",
         groupSystem: "Sistema"
@@ -297,6 +323,8 @@ extension SettingsCatalogStrings {
         keysHint: "矢印で移動、スペースで切り替え、Returnで開く、Escで消去。",
         inToolFormat: "%@内",
         open: "開く",
+        newTab: "新規タブ",
+        openInNewTab: "新規タブで開く",
         groupLaunch: "起動",
         groupCapture: "キャプチャ",
         groupSystem: "システム"
@@ -316,6 +344,8 @@ extension SettingsCatalogStrings {
         keysHint: "화살표로 이동, 스페이스로 전환, Return으로 열기, Esc로 지우기.",
         inToolFormat: "%@에서",
         open: "열기",
+        newTab: "새로운 탭",
+        openInNewTab: "새로운 탭에서 열기",
         groupLaunch: "실행",
         groupCapture: "캡처",
         groupSystem: "시스템"
@@ -335,6 +365,8 @@ extension SettingsCatalogStrings {
         keysHint: "方向键移动，空格切换，回车打开，Esc 清除。",
         inToolFormat: "位于“%@”",
         open: "打开",
+        newTab: "新建标签页",
+        openInNewTab: "在新标签页中打开",
         groupLaunch: "启动",
         groupCapture: "捕捉",
         groupSystem: "系统"
@@ -354,6 +386,8 @@ extension SettingsCatalogStrings {
         keysHint: "方向鍵移動，空白鍵切換，Return 打開，Esc 清除。",
         inToolFormat: "位於「%@」",
         open: "打開",
+        newTab: "新增標籤頁",
+        openInNewTab: "在新標籤頁中打開",
         groupLaunch: "啟動",
         groupCapture: "擷取",
         groupSystem: "系統"
@@ -373,6 +407,8 @@ extension SettingsCatalogStrings {
         keysHint: "方向鍵移動，空白鍵切換，Return 開啟，Esc 清除。",
         inToolFormat: "位於「%@」",
         open: "開啟",
+        newTab: "新增分頁",
+        openInNewTab: "在新分頁中開啟",
         groupLaunch: "啟動",
         groupCapture: "擷取",
         groupSystem: "系統"
@@ -392,6 +428,8 @@ extension SettingsCatalogStrings {
         keysHint: "Стрілки: вибір. Пробіл: перемкнути. Return: відкрити. Esc: очистити.",
         inToolFormat: "У «%@»",
         open: "Відкрити",
+        newTab: "Нова вкладка",
+        openInNewTab: "Відкрити в новій вкладці",
         groupLaunch: "Запуск",
         groupCapture: "Захоплення",
         groupSystem: "Система"

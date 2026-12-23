@@ -26,6 +26,7 @@ class SettingsWindow: NSWindow {
         // Let AppKit finish editing and notify the delegate before detaching SwiftUI.
         onClosed?()
         onClosed = nil
+        while !titlebarAccessoryViewControllers.isEmpty { removeTitlebarAccessoryViewController(at: 0) }
         contentViewController = nil
         contentView = nil
     }
@@ -37,6 +38,10 @@ class SettingsWindow: NSWindow {
     /// Back inside the window. Without them the router's history answers.
     var goesBack: (() -> Bool)?
     var back: (() -> Void)?
+    /// Keys with Command, offered here before the menus.
+    var handleCommand: ((NSEvent) -> Bool)?
+    /// A middle click anywhere in the window. Answers whether it used it.
+    var middleClick: (() -> Bool)?
     private var navigationButtons: Set<Int> = []
 
     static func navigationMenu(language: AppLanguage) -> NSMenu {
@@ -92,16 +97,23 @@ class SettingsWindow: NSWindow {
         router.goForward(isPageVisible: isPageVisible)
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        handleCommand?(event) == true || super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .keyDown where attachedSheet == nil && handleKey?(event) == true:
             return
         case .otherMouseDown:
             let button = Int64(event.buttonNumber)
-            guard canNavigate,
-                  let direction = MouseNavigationSupport.direction(forButtonNumber: button),
-                  !RadialMenuSupport.claimsMouseButton(button),
-                  !MouseButtonShortcutSupport.claimsButton(button) else {
+            let isFree = canNavigate && !RadialMenuSupport.claimsMouseButton(button)
+                && !MouseButtonShortcutSupport.claimsButton(button)
+            if isFree, button == 2, middleClick?() == true {
+                navigationButtons.insert(event.buttonNumber)
+                return
+            }
+            guard isFree, let direction = MouseNavigationSupport.direction(forButtonNumber: button) else {
                 super.sendEvent(event)
                 return
             }

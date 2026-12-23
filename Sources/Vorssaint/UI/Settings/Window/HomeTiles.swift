@@ -46,6 +46,7 @@ struct HomeTiles: View {
             model.activate(place)
         }
         .equatable()
+        .opensInTab(model.page(of: item), model)
         .id(item.id)
     }
 }
