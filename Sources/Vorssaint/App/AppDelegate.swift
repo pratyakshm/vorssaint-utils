@@ -2571,8 +2571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             newFeatures: WhatsNewInfo.newFeatures(
                 known: defaults.string(forKey: DefaultsKey.whatsNewKnownFeatures),
                 isSupported: { $0.isHardwareSupported }),
-            sidebarItems: SettingsDirectory.sidebarItems(strings, language: language,
-                                                         isAvailable: { $0.isAvailable }),
+            sidebarItems: Catalog.shared.releaseItems(isAvailable: \.isAvailable),
             isAvailable: { $0.isAvailable },
             title: { $0.hubTitle(strings, hub: hub) },
             generalTitle: strings.tabGeneral)
@@ -2589,8 +2588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 let hub = FeatureStrings.hub(language)
                 return WhatsNewSupport.titles(
                     of: rows,
-                    sidebarItems: SettingsDirectory.sidebarItems(strings, language: language,
-                                                                 isAvailable: { _ in true }),
+                    sidebarItems: Catalog.shared.releaseItems(isAvailable: { _ in true }),
                     title: { $0.hubTitle(strings, hub: hub) },
                     generalTitle: strings.tabGeneral)
             },

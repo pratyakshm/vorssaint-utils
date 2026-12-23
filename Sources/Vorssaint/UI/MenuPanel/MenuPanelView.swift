@@ -1620,46 +1620,24 @@ struct QuickControlsSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    @ObservedObject private var inverter = ScrollInverter.shared
-    @ObservedObject private var switcher = AppSwitcher.shared
     @ObservedObject private var dockPreview = DockPreviewService.shared
-    @ObservedObject private var cutPaste = FinderCutPaste.shared
-    @ObservedObject private var autoQuit = AutoQuitService.shared
-    @ObservedObject private var windowMaximizer = WindowMaximizer.shared
-    @ObservedObject private var keyDebounce = KeyboardDebounceService.shared
     @ObservedObject private var middleClick = MiddleClickService.shared
     @ObservedObject private var shelf = ShelfService.shared
-    @AppStorage(DefaultsKey.scrollInverterEnabled) private var invertVertical = false
-    @AppStorage(DefaultsKey.scrollInverterHorizontalEnabled) private var invertHorizontal = false
-    @AppStorage(DefaultsKey.focusFollowsMouseEnabled) private var focusFollowsMouseEnabled = false
-    @AppStorage(DefaultsKey.mouseNavigationEnabled) private var mouseNavigationEnabled = false
-    @AppStorage(DefaultsKey.switcherEnabled) private var switcherEnabled = true
     @AppStorage(DefaultsKey.switcherShortcut) private var switcherShortcutStorage = GlobalShortcut.switcherDefault.storageValue
     @AppStorage(DefaultsKey.switcherIconRowMode) private var switcherIconRowMode = false
     @AppStorage(DefaultsKey.switcherSimpleMode) private var switcherSimpleMode = false
-    @AppStorage(DefaultsKey.dockPreviewEnabled) private var dockPreviewEnabled = false
     @AppStorage(DefaultsKey.finderCutPasteEnabled) private var cutPasteEnabled = false
-    @AppStorage(DefaultsKey.autoQuitEnabled) private var autoQuitEnabled = false
-    @AppStorage(DefaultsKey.shelfEnabled) private var shelfEnabled = false
-    @AppStorage(DefaultsKey.windowMaximizeEnabled) private var windowMaximizeEnabled = false
-    @AppStorage(DefaultsKey.keyboardDebounceEnabled) private var keyDebounceEnabled = false
+    @AppStorage(DefaultsKey.scrollInverterEnabled) private var invertVertical = false
+    @AppStorage(DefaultsKey.scrollInverterHorizontalEnabled) private var invertHorizontal = false
+    @AppStorage(DefaultsKey.textSnippetsEnabled) private var textSnippetsEnabled = false
+    @AppStorage(DefaultsKey.snippetLibraryEnabled) private var snippetLibraryEnabled = false
+    @AppStorage(DefaultsKey.mouseButtonShortcutsEnabled) private var mouseButtonShortcutsEnabled = false
+    @AppStorage(DefaultsKey.mouseSpacesGestureEnabled) private var spacesGestureEnabled = false
     @AppStorage(DefaultsKey.keyboardDebounceWindowMs) private var keyDebounceWindow = Defaults.defaultKeyboardDebounceWindowMs
     @AppStorage(DefaultsKey.dockClickMinimize) private var dockClickEnabled = false
     @AppStorage(DefaultsKey.dockClickHide) private var dockClickHideEnabled = false
     @AppStorage(DefaultsKey.dockClickCycleWindows) private var dockClickCycleEnabled = false
-    @AppStorage(DefaultsKey.spacesOrderEnabled) private var spacesOrderEnabled = false
-    @AppStorage(DefaultsKey.middleClickEnabled) private var middleClickEnabled = false
-    @AppStorage(DefaultsKey.textSnippetsEnabled) private var textSnippetsEnabled = false
-    @AppStorage(DefaultsKey.notchEnabled) private var notchEnabled = false
     @AppStorage(DefaultsKey.panelControlNotch) private var showNotch = true
-    @AppStorage(DefaultsKey.radialMenuEnabled) private var radialMenuEnabled = false
-    @AppStorage(DefaultsKey.mouseButtonShortcutsEnabled) private var mouseButtonShortcutsEnabled = false
-    @AppStorage(DefaultsKey.mouseSpacesGestureEnabled) private var spacesEnabled = false
-    @AppStorage(DefaultsKey.superKeyEnabled) private var superKeyEnabled = false
-    @AppStorage(DefaultsKey.mouseAccelerationDisabled) private var mouseAccelerationDisabled = false
-    @AppStorage(DefaultsKey.linearScrollEnabled) private var linearScrollEnabled = false
-    @AppStorage(DefaultsKey.smoothScrollEnabled) private var smoothScrollEnabled = false
-    @AppStorage(DefaultsKey.mouseClickDebounceEnabled) private var mouseClickDebounceEnabled = false
     @AppStorage(DefaultsKey.superKeyModifiers) private var superKeyModifierStorage =
         SuperKeySupport.defaultModifierStorageValue
     @AppStorage(DefaultsKey.superKeySource) private var superKeySourceRaw =
@@ -1787,44 +1765,35 @@ struct QuickControlsSection: View {
 
     private func isEnabled(_ item: ControlPanelItem) -> Bool {
         switch item {
-        case .mouseScroll: return scrollDirectionEnabled
-        case .smoothScroll: return smoothScrollEnabled
-        case .linearScroll: return linearScrollEnabled
-        case .focusFollowsMouse: return focusFollowsMouseEnabled
-        case .mouseAcceleration: return mouseAccelerationDisabled
-        case .mouseNavigation: return mouseNavigationEnabled
-        case .switcher: return switcherEnabled
-        case .cutPaste: return cutPasteEnabled
-        case .autoQuit: return autoQuitEnabled
-        case .shelf: return shelfEnabled
-        case .windowMaximize: return windowMaximizeEnabled
-        case .dockPreview: return dockPreviewEnabled
-        case .keyDebounce: return keyDebounceEnabled
-        case .dockClick: return dockClickEnabled
-        case .dockClickHide: return dockClickHideEnabled
-        case .dockClickCycle: return dockClickCycleEnabled
-        case .spacesOrder: return spacesOrderEnabled
-        case .middleClick: return middleClickEnabled
-        case .textSnippets: return textSnippetsEnabled
-        case .notch: return notchEnabled
-        case .radialMenu: return radialMenuEnabled
-        case .mouseButtonShortcuts: return mouseButtonShortcutsEnabled || spacesEnabled
-        case .superKey: return superKeyEnabled
-        case .mouseClickDebounce: return mouseClickDebounceEnabled
+        case .cutPaste: return item.feature.isAvailable && cutPasteEnabled
+        case .mouseScroll: return item.feature.isAvailable && (invertVertical || invertHorizontal)
+        case .textSnippets: return item.feature.isAvailable && (textSnippetsEnabled || snippetLibraryEnabled)
+        case .mouseButtonShortcuts: return item.feature.isAvailable && (mouseButtonShortcutsEnabled || spacesGestureEnabled)
+        case .dockClick: return item.feature.isAvailable && dockClickEnabled
+        case .dockClickHide: return item.feature.isAvailable && dockClickHideEnabled
+        case .dockClickCycle: return item.feature.isAvailable && dockClickCycleEnabled
+        default: return item.feature.isOn
         }
+    }
+
+    private func featureBinding(_ feature: AppFeature, enabled: (() -> Void)? = nil) -> Binding<Bool> {
+        Binding(get: { feature.isOn }, set: { on in
+            feature.turn(on: on)
+            if on, feature.isOn { enabled?() }
+        })
     }
 
     /// The simple layout never captures the screen, so the panel must not
     /// nag for Screen Recording while it is active (the Settings page
     /// already follows the same rule).
     private var switcherNeedsScreenRecording: Bool {
-        SwitcherSupport.needsScreenRecording(switcherEnabled: switcherEnabled,
+        SwitcherSupport.needsScreenRecording(switcherEnabled: AppFeature.switcher.isOn,
                                              simpleMode: switcherSimpleMode,
                                              dockPreviewEnabled: false)
     }
 
     private var switcherCaption: String {
-        guard switcherEnabled else { return l10n.s.switcherEnableCaption }
+        guard AppFeature.switcher.isOn else { return l10n.s.switcherEnableCaption }
         if !permissions.accessibility { return missingPermission(l10n.s.permissionAccessibility) }
         if switcherNeedsScreenRecording, !permissions.screenRecording {
             return missingPermission(l10n.s.permissionScreenRecording)
@@ -1833,7 +1802,7 @@ struct QuickControlsSection: View {
     }
 
     private var dockPreviewCaption: String {
-        guard dockPreviewEnabled else { return l10n.s.dockPreviewEnableCaption }
+        guard AppFeature.dockPreview.isOn else { return l10n.s.dockPreviewEnableCaption }
         if !permissions.accessibility { return missingPermission(l10n.s.permissionAccessibility) }
         if !permissions.screenRecording { return missingPermission(l10n.s.permissionScreenRecording) }
         switch dockPreview.blockedReason {
@@ -1863,7 +1832,14 @@ struct QuickControlsSection: View {
     }
 
     private func items(editing: Bool) -> [ControlPanelItem] {
-        orderedItems.filter { $0.feature.isAvailable && (editing || isVisible($0)) }
+        let defaults = UserDefaults.standard
+        return orderedItems.filter { item in
+            let feature = item.feature
+            // Dock click and cut/paste expose independent controls here.
+            let canRestore = feature != .dockClick && feature != .finderCutPaste
+                && feature.enabledKeys.contains { defaults.bool(forKey: $0) }
+            return (feature.isAvailable || canRestore) && (editing || isVisible(item))
+        }
     }
 
     private func isVisible(_ item: ControlPanelItem) -> Bool {
@@ -1901,106 +1877,83 @@ struct QuickControlsSection: View {
         case .mouseScroll:
             PanelToggleRow(title: l10n.s.invertMouseScroll,
                            caption: caption(l10n.s.invertMouseScrollCaption,
-                                            needsAccessibility: scrollDirectionEnabled),
+                                            needsAccessibility: AppFeature.scrollInverter.isOn),
                            systemImage: "computermouse",
-                           isOn: scrollDirectionBinding,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showScroll,
-                           needsAttention: scrollDirectionEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.scrollInverter.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(scrollDirectionEnabled))
-                .onChange(of: scrollDirectionEnabled) { _, enabled in
-                    ScrollInverter.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.scrollInverter.isOn))
         case .smoothScroll:
             PanelToggleRow(title: l10n.s.smoothScrollName,
                            caption: caption(l10n.s.smoothScrollCaption,
-                                            needsAccessibility: smoothScrollEnabled),
+                                            needsAccessibility: AppFeature.smoothScroll.isOn),
                            systemImage: AppFeature.smoothScroll.symbolName,
-                           isOn: $smoothScrollEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showSmoothScroll,
-                           needsAttention: smoothScrollEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.smoothScroll.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(smoothScrollEnabled))
-                .onChange(of: smoothScrollEnabled) { _, enabled in
-                    SmoothScrollService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.smoothScroll.isOn))
         case .linearScroll:
             PanelToggleRow(title: l10n.s.linearScrollName,
                            caption: caption(l10n.s.linearScrollCaption,
-                                            needsAccessibility: linearScrollEnabled),
+                                            needsAccessibility: AppFeature.linearScroll.isOn),
                            systemImage: "arrow.up.and.down.text.horizontal",
-                           isOn: $linearScrollEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showLinearScroll,
-                           needsAttention: linearScrollEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.linearScroll.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(linearScrollEnabled))
-                .onChange(of: linearScrollEnabled) { _, enabled in
-                    ScrollInverter.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.linearScroll.isOn))
         case .focusFollowsMouse:
             PanelToggleRow(title: l10n.s.focusFollowsMouseName,
                            caption: caption(l10n.s.focusFollowsMouseCaption,
-                                            needsAccessibility: focusFollowsMouseEnabled),
+                                            needsAccessibility: AppFeature.focusFollowsMouse.isOn),
                            systemImage: "cursorarrow.and.square.on.square.dashed",
-                           isOn: $focusFollowsMouseEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showFocusFollowsMouse,
-                           needsAttention: focusFollowsMouseEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.focusFollowsMouse.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(focusFollowsMouseEnabled))
-                .onChange(of: focusFollowsMouseEnabled) { _, enabled in
-                    FocusFollowsMouseService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.focusFollowsMouse.isOn))
         case .mouseNavigation:
             PanelToggleRow(title: l10n.s.mouseNavigationEnable,
                            caption: caption(l10n.s.mouseNavigationCaption,
-                                            needsAccessibility: mouseNavigationEnabled),
+                                            needsAccessibility: AppFeature.mouseNavigation.isOn),
                            systemImage: "arrow.left.arrow.right",
-                           isOn: $mouseNavigationEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseNavigation,
-                           needsAttention: mouseNavigationEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.mouseNavigation.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(mouseNavigationEnabled))
-                .onChange(of: mouseNavigationEnabled) { _, enabled in
-                    MouseNavigationService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.mouseNavigation.isOn))
         case .switcher:
             VStack(alignment: .leading, spacing: 0) {
                 PanelToggleRow(title: l10n.s.switcherSection,
                                caption: switcherCaption,
                                systemImage: "rectangle.on.rectangle",
-                               isOn: $switcherEnabled,
+                               isOn: featureBinding(item.feature) {
+                                   if !permissions.accessibility {
+                                       grantAccessibility()
+                                   } else if switcherNeedsScreenRecording, !permissions.screenRecording {
+                                       grantScreenRecording()
+                                   }
+                               },
                                isEditing: editing,
                                showsDragHandle: true,
                                visibility: $showSwitcher,
-                               needsAttention: switcherEnabled && (!permissions.accessibility
+                               needsAttention: AppFeature.switcher.isOn && (!permissions.accessibility
                                    || (switcherNeedsScreenRecording && !permissions.screenRecording)),
                                permissionButtonTitle: l10n.s.permissionRequest,
                                permissionAction: switcherPermissionAction)
-                    .onChange(of: switcherEnabled) { _, enabled in
-                        AppSwitcher.shared.syncWithPreferences()
-                        guard enabled else { return }
-                        if !permissions.accessibility {
-                            grantAccessibility()
-                        } else if switcherNeedsScreenRecording, !permissions.screenRecording {
-                            grantScreenRecording()
-                        }
-                    }
-                if switcherEnabled && !editing {
+                if AppFeature.switcher.isOn && !editing {
                     switcherIconRowOption
                 }
             }
@@ -2009,18 +1962,14 @@ struct QuickControlsSection: View {
                 PanelToggleRow(title: l10n.s.keyDebounceName,
                                caption: keyDebounceCaption,
                                systemImage: "keyboard",
-                               isOn: $keyDebounceEnabled,
+                               isOn: featureBinding(item.feature),
                                isEditing: editing,
                                showsDragHandle: true,
                                visibility: $showKeyDebounce,
-                               needsAttention: keyDebounceEnabled && !permissions.accessibility,
+                               needsAttention: AppFeature.keyboardDebounce.isOn && !permissions.accessibility,
                                permissionButtonTitle: l10n.s.permissionRequest,
-                               permissionAction: accessibilityPermissionAction(keyDebounceEnabled))
-                    .onChange(of: keyDebounceEnabled) { _, enabled in
-                        KeyboardDebounceService.shared.syncWithPreferences()
-                        requestAccessibilityIfNeeded(enabled)
-                    }
-                if keyDebounceEnabled && !editing {
+                               permissionAction: accessibilityPermissionAction(AppFeature.keyboardDebounce.isOn))
+                if AppFeature.keyboardDebounce.isOn && !editing {
                     keyDebounceWindowControl
                 }
             }
@@ -2041,71 +1990,57 @@ struct QuickControlsSection: View {
                 }
         case .autoQuit:
             PanelToggleRow(title: l10n.s.autoQuitName,
-                           caption: caption(l10n.s.autoQuitEnableCaption, needsAccessibility: autoQuitEnabled),
+                           caption: caption(l10n.s.autoQuitEnableCaption, needsAccessibility: AppFeature.autoQuit.isOn),
                            systemImage: "xmark.rectangle",
-                           isOn: $autoQuitEnabled,
+                           isOn: featureBinding(item.feature) { requestAccessibilityIfNeeded(true) },
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showAutoQuit,
-                           needsAttention: autoQuitEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.autoQuit.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(autoQuitEnabled))
-                .onChange(of: autoQuitEnabled) { _, enabled in
-                    AutoQuitService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.autoQuit.isOn))
         case .shelf:
             PanelToggleRow(title: l10n.s.shelfName,
                            caption: l10n.s.shelfEnableCaption,
                            systemImage: "tray.full",
-                           isOn: $shelfEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showShelf,
-                           accessoryTitle: shelfEnabled && shelf.itemCount > 0
+                           accessoryTitle: AppFeature.shelf.isOn && shelf.itemCount > 0
                                ? "\(l10n.s.shelfMenuItem) (\(shelf.itemCount))" : nil,
                            accessoryAction: {
                                appDelegate()?.closePopover()
                                ShelfService.shared.expandDocked()
                            })
-                .onChange(of: shelfEnabled) { _, _ in
-                    ShelfService.shared.syncWithPreferences()
-                }
         case .windowMaximize:
             PanelToggleRow(title: l10n.s.windowMaximizeName,
-                           caption: caption(l10n.s.windowMaximizeCaption, needsAccessibility: windowMaximizeEnabled),
+                           caption: caption(l10n.s.windowMaximizeCaption, needsAccessibility: AppFeature.windowMaximizer.isOn),
                            systemImage: "arrow.up.left.and.arrow.down.right",
-                           isOn: $windowMaximizeEnabled,
+                           isOn: featureBinding(item.feature) { requestAccessibilityIfNeeded(true) },
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showWindowMaximize,
-                           needsAttention: windowMaximizeEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.windowMaximizer.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(windowMaximizeEnabled))
-                .onChange(of: windowMaximizeEnabled) { _, enabled in
-                    WindowMaximizer.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.windowMaximizer.isOn))
         case .dockPreview:
             PanelToggleRow(title: l10n.s.dockPreviewName,
                            caption: dockPreviewCaption,
                            systemImage: "dock.rectangle",
-                           isOn: $dockPreviewEnabled,
+                           isOn: featureBinding(item.feature) {
+                               if !permissions.accessibility {
+                                   grantAccessibility()
+                               } else if !permissions.screenRecording {
+                                   grantScreenRecording()
+                               }
+                           },
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showDockPreview,
-                           needsAttention: dockPreviewEnabled && dockPreviewNeedsAttention,
+                           needsAttention: AppFeature.dockPreview.isOn && dockPreviewNeedsAttention,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: dockPreviewPermissionAction)
-                .onChange(of: dockPreviewEnabled) { _, enabled in
-                    DockPreviewService.shared.syncWithPreferences()
-                    guard enabled else { return }
-                    if !permissions.accessibility {
-                        grantAccessibility()
-                    } else if !permissions.screenRecording {
-                        grantScreenRecording()
-                    }
-                }
         case .dockClick:
             PanelToggleRow(title: l10n.s.dockClickMinimize,
                            caption: caption(l10n.s.dockClickMinimizeCaption, needsAccessibility: dockClickEnabled),
@@ -2157,45 +2092,37 @@ struct QuickControlsSection: View {
             PanelToggleRow(title: l10n.s.middleClickEnable,
                            caption: middleClickCaption,
                            systemImage: "cursorarrow.click.2",
-                           isOn: $middleClickEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMiddleClick,
-                           needsAttention: middleClickEnabled
+                           needsAttention: AppFeature.middleClick.isOn
                                && (!permissions.accessibility || middleClick.touchDeviceMissing),
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(middleClickEnabled))
-                .onChange(of: middleClickEnabled) { _, enabled in
-                    MiddleClickService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.middleClick.isOn))
         case .textSnippets:
             let snippetStrings = FeatureStrings.snippets(l10n.language)
             PanelToggleRow(title: snippetStrings.pageTitle,
-                           caption: caption(snippetStrings.enableCaption, needsAccessibility: textSnippetsEnabled),
+                           caption: caption(snippetStrings.enableCaption, needsAccessibility: AppFeature.textSnippets.isOn),
                            systemImage: "text.append",
-                           isOn: $textSnippetsEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showTextSnippets,
-                           needsAttention: textSnippetsEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.textSnippets.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(textSnippetsEnabled),
-                           accessoryTitle: textSnippetsEnabled ? snippetStrings.manageButton : nil,
+                           permissionAction: accessibilityPermissionAction(AppFeature.textSnippets.isOn),
+                           accessoryTitle: AppFeature.textSnippets.isOn ? snippetStrings.manageButton : nil,
                            accessoryAction: {
                                SettingsRouter.shared.page = .textSnippets
                                appDelegate()?.openSettingsWindow()
                            })
-                .onChange(of: textSnippetsEnabled) { _, enabled in
-                    TextSnippetService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
         case .notch:
             let text = FeatureStrings.notch(l10n.language)
             PanelToggleRow(title: text.title,
                            caption: text.description,
                            systemImage: "macbook",
-                           isOn: $notchEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showNotch,
@@ -2204,9 +2131,6 @@ struct QuickControlsSection: View {
                                SettingsRouter.shared.page = .notch
                                appDelegate()?.openSettingsWindow()
                            })
-                .onChange(of: notchEnabled) { _, _ in
-                    NotchService.shared.syncWithPreferences()
-                }
         case .radialMenu:
             let radialStrings = FeatureStrings.radialMenu(l10n.language)
             // Only wheels that press keys for the user (shortcut or media
@@ -2214,43 +2138,37 @@ struct QuickControlsSection: View {
             let needsAccessibility = RadialMenuSupport.needsAccessibility(
                 RadialMenuSupport.decodeProfiles(UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles)))
             PanelToggleRow(title: radialStrings.pageTitle,
-                           caption: radialMenuEnabled && needsAccessibility && !permissions.accessibility
+                           caption: AppFeature.radialMenu.isOn && needsAccessibility && !permissions.accessibility
                                ? missingPermission(l10n.s.permissionAccessibility)
                                : radialStrings.panelCaption,
                            systemImage: "circle.grid.cross",
-                           isOn: $radialMenuEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showRadialMenu,
-                           needsAttention: radialMenuEnabled && needsAccessibility
+                           needsAttention: AppFeature.radialMenu.isOn && needsAccessibility
                                && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: needsAccessibility
-                               ? accessibilityPermissionAction(radialMenuEnabled)
+                               ? accessibilityPermissionAction(AppFeature.radialMenu.isOn)
                                : nil,
-                           accessoryTitle: radialMenuEnabled ? radialStrings.manageButton : nil,
+                           accessoryTitle: AppFeature.radialMenu.isOn ? radialStrings.manageButton : nil,
                            accessoryAction: {
                                SettingsRouter.shared.page = .radialMenu
                                appDelegate()?.openSettingsWindow()
                            })
-                .onChange(of: radialMenuEnabled) { _, enabled in
-                    RadialMenuService.shared.syncWithPreferences()
-                    if needsAccessibility {
-                        requestAccessibilityIfNeeded(enabled)
-                    }
-                }
         case .mouseButtonShortcuts:
             let buttonStrings = FeatureStrings.mouseButtons(l10n.language)
             // Either switch drives the same tap and needs the same grant
             // (issue #1012), so every surface on this row reads them
             // together. Widening one and not the rest is what leaves the
             // row asking for a permission its own button cannot grant.
-            let buttonsEngaged = mouseButtonShortcutsEnabled || spacesEnabled
+            let buttonsEngaged = item.feature.isOn
             PanelToggleRow(title: buttonStrings.pageTitle,
                            caption: caption(buttonStrings.panelCaption,
                                             needsAccessibility: buttonsEngaged),
                            systemImage: "button.programmable",
-                           isOn: $mouseButtonShortcutsEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseButtonShortcuts,
@@ -2262,10 +2180,6 @@ struct QuickControlsSection: View {
                                SettingsRouter.shared.page = .mouse
                                appDelegate()?.openSettingsWindow()
                            })
-                .onChange(of: mouseButtonShortcutsEnabled) { _, enabled in
-                    MouseButtonShortcutService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
         case .superKey:
             let superKeyStrings = FeatureStrings.superKey(l10n.language)
             let superKeySource = SuperKeySource.sanitized(superKeySourceRaw)
@@ -2285,67 +2199,55 @@ struct QuickControlsSection: View {
             let mappingLabel = "\(superKeyStrings.sourceLabel(superKeySource)) \(keyCaps)"
             PanelToggleRow(title: superKeyStrings.pageTitle,
                            caption: caption(modifierCaption,
-                                            needsAccessibility: superKeyEnabled),
+                                            needsAccessibility: AppFeature.superKey.isOn),
                            systemImage: superKeySource.systemImage,
-                           isOn: $superKeyEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showSuperKey,
-                           needsAttention: superKeyEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.superKey.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(superKeyEnabled),
-                           accessoryTitle: superKeyEnabled
+                           permissionAction: accessibilityPermissionAction(AppFeature.superKey.isOn),
+                           accessoryTitle: AppFeature.superKey.isOn
                                ? (permissions.accessibility ? mappingLabel : superKeyStrings.manageButton)
                                : nil,
                            accessoryAction: {
                                SettingsRouter.shared.page = .superKey
                                appDelegate()?.openSettingsWindow()
                            })
-                .onChange(of: superKeyEnabled) { _, enabled in
-                    SuperKeyService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
         case .mouseAcceleration:
             PanelToggleRow(title: l10n.s.mouseAccelerationName,
                            caption: l10n.s.mouseAccelerationCaption,
                            systemImage: "cursorarrow.rays",
-                           isOn: $mouseAccelerationDisabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseAcceleration)
-                .onChange(of: mouseAccelerationDisabled) { _, _ in
-                    MouseAccelerationService.shared.syncWithPreferences()
-                }
         case .spacesOrder:
             PanelToggleRow(title: l10n.s.spacesOrderName,
                            caption: l10n.s.spacesOrderCaption,
                            systemImage: "rectangle.split.3x1",
-                           isOn: $spacesOrderEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showSpacesOrder)
-                .onChange(of: spacesOrderEnabled) { _, _ in
-                    SpacesOrderHold.shared.syncWithPreferences()
-                }
         case .mouseClickDebounce:
             let debounceStrings = FeatureStrings.mouseClickDebounce(l10n.language)
             PanelToggleRow(title: debounceStrings.title,
                            caption: caption(debounceStrings.caption,
-                                            needsAccessibility: mouseClickDebounceEnabled),
+                                            needsAccessibility: AppFeature.mouseClickDebounce.isOn),
                            systemImage: "cursorarrow.click",
-                           isOn: $mouseClickDebounceEnabled,
+                           isOn: featureBinding(item.feature),
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseClickDebounce,
-                           needsAttention: mouseClickDebounceEnabled && !permissions.accessibility,
+                           needsAttention: AppFeature.mouseClickDebounce.isOn && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(mouseClickDebounceEnabled))
-                .onChange(of: mouseClickDebounceEnabled) { _, enabled in
-                    MouseClickDebounceService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
-                }
+                           permissionAction: accessibilityPermissionAction(AppFeature.mouseClickDebounce.isOn))
         }
     }
+
+    private var middleClickEnabled: Bool { AppFeature.middleClick.isOn }
 
     private var middleClickCaption: String {
         guard middleClickEnabled else { return l10n.s.middleClickEnableCaption }
@@ -2403,7 +2305,7 @@ struct QuickControlsSection: View {
     }
 
     private var keyDebounceCaption: String {
-        guard keyDebounceEnabled else { return l10n.s.keyDebounceCaption }
+        guard AppFeature.keyboardDebounce.isOn else { return l10n.s.keyDebounceCaption }
         guard permissions.accessibility else { return missingPermission(l10n.s.permissionAccessibility) }
         let window = Defaults.sanitizedKeyboardDebounceWindow(keyDebounceWindow)
         return "\(l10n.s.keyDebounceGlobalWindow): \(window) ms"
@@ -2434,19 +2336,6 @@ struct QuickControlsSection: View {
         } set: { value in
             keyDebounceWindow = Defaults.sanitizedKeyboardDebounceWindow(value)
             KeyboardDebounceService.shared.syncWithPreferences()
-        }
-    }
-
-    private var scrollDirectionEnabled: Bool {
-        invertVertical || invertHorizontal
-    }
-
-    private var scrollDirectionBinding: Binding<Bool> {
-        Binding {
-            scrollDirectionEnabled
-        } set: { enabled in
-            invertVertical = enabled
-            invertHorizontal = enabled
         }
     }
 
@@ -2483,7 +2372,7 @@ struct QuickControlsSection: View {
     }
 
     private var switcherPermissionAction: (() -> Void)? {
-        guard switcherEnabled else { return nil }
+        guard AppFeature.switcher.isOn else { return nil }
         if !permissions.accessibility {
             return { grantAccessibility() }
         }
@@ -2494,7 +2383,7 @@ struct QuickControlsSection: View {
     }
 
     private var dockPreviewPermissionAction: (() -> Void)? {
-        guard dockPreviewEnabled else { return nil }
+        guard AppFeature.dockPreview.isOn else { return nil }
         if !permissions.accessibility {
             return { grantAccessibility() }
         }

@@ -31,6 +31,12 @@ struct CommandBarEntry: Identifiable {
     /// else keeps its bundle id, while its path changes and would silently
     /// throw the person's name for it away.
     let stableKey: String
+    var alternateKeys: [String] = []
+    var preferenceKeys: [String] { [stableKey] + alternateKeys }
+
+    func isHidden(in hidden: Set<String>) -> Bool {
+        hidden.contains(stableKey) || alternateKeys.contains(where: hidden.contains)
+    }
     let title: String
     var englishTitle: String?
     let subtitle: String
@@ -111,7 +117,7 @@ struct CommandBarEntry: Identifiable {
                         matchTitle: matchTitle, keepsBarOpen: keepsBarOpen,
                         takesArgument: takesArgument, revealPath: revealPath,
                         revealIsFolder: revealIsFolder,
-                        uninstallAppURL: uninstallAppURL, run: run)
+                        uninstallAppURL: uninstallAppURL, alternateKeys: alternateKeys, run: run)
     }
 
     /// System answers require a name, not a short prefix or a broad keyword.
@@ -159,9 +165,11 @@ struct CommandBarEntry: Identifiable {
          revealPath: String? = nil,
          revealIsFolder: Bool = false,
          uninstallAppURL: URL? = nil,
+         alternateKeys: [String] = [],
          run: @escaping (Int?) -> Void) {
         self.id = id
         self.stableKey = stableKey ?? id
+        self.alternateKeys = alternateKeys
         self.title = title
         self.englishTitle = englishTitle
         self.subtitle = subtitle
@@ -224,8 +232,8 @@ enum CommandBarCatalog {
                                        bar: CommandBarFeatureStrings,
                                        automationDenied: Bool) -> [CommandBarEntry] {
         var actions = actionEntries(s, language: language, bar: bar, automationDenied: automationDenied)
-        let settings = settingsEntries(SettingsDirectory.searchItems(s, language: language),
-                                      language: language, settingsTitle: s.settingsTitle, actions: &actions)
+        let catalog = language == L10n.shared.language ? Catalog.shared : Catalog(language)
+        let settings = catalogSettingsEntries(catalog, settingsTitle: s.settingsTitle, actions: &actions)
         return actions + toggleEntries(s, language: language, bar: bar)
             + systemAnswerEntries(s, bar: bar) + settings
     }
@@ -259,73 +267,54 @@ enum CommandBarCatalog {
         }
     }
 
-    /// Every feature that is a plain on-or-off preference becomes a row that
-    /// flips it, generated from the catalog itself. This is what makes the bar
-    /// enough on its own: the app has twenty switches that until now needed
-    /// somebody to find the right page in Settings first, and a feature added
-    /// tomorrow gets its row for free.
+    /// Keep previously enabled features reachable after Settings uninstalls them.
     static func toggleEntries(_ s: Strings,
                               language: AppLanguage,
                               bar: CommandBarFeatureStrings) -> [CommandBarEntry] {
         let hub = FeatureStrings.hub(language)
-        func entry(for feature: AppFeature,
-                   key: String,
-                   name: String,
-                   id: String) -> CommandBarEntry {
-            let isOn = UserDefaults.standard.bool(forKey: key)
-            let needsAccessibility = feature.permissions.contains(.accessibility)
-                && !Permissions.shared.accessibility
+        let defaults = UserDefaults.standard
+        let saved = Bundle.main.bundleIdentifier.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
+        let neverUsed = Set(AppFeature.neverSwitchedOn(
+            isAvailable: \.isAvailable, boolFor: defaults.bool(forKey:), isSaved: { saved[$0] != nil }))
+
+        return AppFeature.allCases.compactMap { feature in
+            guard feature.isOffered, !neverUsed.contains(feature) else { return nil }
+            let isOn = feature.isOn
+            let priorChoice = feature.wasSwitchedOn(saved: saved)
+            let hasLegacyToggle = feature.enabledKeys.count == 1
+                || feature == .scrollInverter || feature == .mouseButtonShortcuts
+            let hasSavedMode = feature.enabledKeys.contains { saved[$0] != nil }
+            guard (feature.isAvailable && hasLegacyToggle && hasSavedMode)
+                || (priorChoice && (hasLegacyToggle || saved[feature.availabilityKey] != nil)) else { return nil }
+
+            let name = feature.hubTitle(s, hub: hub, language: language)
+            let id: String
+            let oldKeys: [String]
+            var keywords = name
+            switch feature {
+            case .scrollInverter:
+                id = "toggle.scrollInverter.vertical"
+                oldKeys = ["toggle.scrollInverter.horizontal"]
+                keywords += " " + s.invertVerticalScroll + " " + s.invertHorizontalScroll
+            case .mouseButtonShortcuts:
+                id = "toggle.mouseButtonShortcuts"
+                oldKeys = ["toggle.mouseButtonShortcuts.spacesGesture"]
+                keywords += " " + FeatureStrings.mouseButtons(language).spacesEnableLabel
+            default:
+                id = "toggle.\(feature.rawValue)"
+                oldKeys = []
+            }
             return CommandBarEntry(
-                id: id,
-                title: String(format: isOn ? bar.turnOffFormat : bar.turnOnFormat, name),
-                subtitle: groupTitle(feature.group, hub: hub),
-                keywords: name,
-                icon: .symbol(feature.symbolName),
-                isActive: isOn,
-                trouble: needsAccessibility ? .needsPermission : nil,
+                id: id, title: String(format: isOn ? bar.turnOffFormat : bar.turnOnFormat, name),
+                subtitle: groupTitle(feature.group, hub: hub), keywords: keywords,
+                icon: .symbol(feature.symbolName), isActive: isOn,
+                trouble: feature.permissions.contains(.accessibility) && !Permissions.shared.accessibility
+                    ? .needsPermission : nil,
+                alternateKeys: oldKeys,
                 run: { _ in
-                    UserDefaults.standard.set(!isOn, forKey: key)
-                    FeatureRuntime.shared.sync([feature])
+                    feature.turn(on: !feature.isOn)
                     QuickToolHUD.show(icon: feature.symbolName, message: name)
                 })
-        }
-
-        return AppFeature.allCases.flatMap { feature -> [CommandBarEntry] in
-            guard feature.isAvailable else { return [] }
-            if feature == .scrollInverter {
-                return [
-                    entry(for: feature,
-                          key: DefaultsKey.scrollInverterEnabled,
-                          name: s.invertVerticalScroll,
-                          id: "toggle.scrollInverter.vertical"),
-                    entry(for: feature,
-                          key: DefaultsKey.scrollInverterHorizontalEnabled,
-                          name: s.invertHorizontalScroll,
-                          id: "toggle.scrollInverter.horizontal"),
-                ]
-            }
-            if feature == .mouseButtonShortcuts {
-                let buttons = FeatureStrings.mouseButtons(language)
-                return [
-                    entry(for: feature,
-                          key: DefaultsKey.mouseButtonShortcutsEnabled,
-                          name: feature.hubTitle(s, hub: hub, language: language),
-                          id: "toggle.mouseButtonShortcuts"),
-                    entry(for: feature,
-                          key: DefaultsKey.mouseSpacesGestureEnabled,
-                          name: buttons.spacesEnableLabel,
-                          id: "toggle.mouseButtonShortcuts.spacesGesture"),
-                ]
-            }
-            // Two keys means two different switches; which one a single row
-            // would flip is a guess, and a guess here changes the person's Mac.
-            guard feature.enabledKeys.count == 1,
-                  let key = feature.enabledKeys.first else { return [] }
-            let name = feature.hubTitle(s, hub: hub, language: language)
-            return [entry(for: feature,
-                          key: key,
-                          name: name,
-                          id: "toggle.\(feature.rawValue)")]
         }
     }
 
@@ -929,6 +918,84 @@ enum CommandBarCatalog {
 
     // MARK: - Settings pages
 
+    private static func catalogSettingsEntries(_ catalog: Catalog, settingsTitle: String,
+                                               actions: inout [CommandBarEntry]) -> [CommandBarEntry] {
+        var idsByTarget: [String: [String]] = [:]
+        func remember(_ id: String, _ destination: FeatureSettingsDestination, feature: AppFeature? = nil) {
+            guard let target = catalog.target(of: destination, feature: feature) else { return }
+            let key = target.setting?.setting.id ?? target.tool.id
+            idsByTarget[key, default: []].append(id)
+        }
+        for page in SettingsPage.allCases {
+            remember("settings.\(page)", FeatureSettingsDestination(page))
+        }
+        for feature in AppFeature.allCases {
+            remember("settings.feature.\(feature.rawValue)", feature.settingsDestination, feature: feature)
+        }
+        for anchor in SettingsSectionAnchor.allCases {
+            remember("settings.setting.\(anchor.rawValue)", FeatureSettingsDestination(anchor.page, sectionAnchor: anchor))
+        }
+        let locations: [NotchSettingsLocation] = [.layout, .activity, .behavior]
+            + NotchModule.allCases.map(NotchSettingsLocation.module)
+        for location in locations {
+            remember("settings.notch.\(location.id)", FeatureSettingsDestination(notch: location))
+        }
+
+        func words(_ setting: Setting) -> [String] {
+            [setting.title] + setting.keywords + setting.optionTitles
+        }
+        let controlsByTool = Dictionary(grouping: catalog.settings, by: { $0.tool.id })
+        var rows: [CommandBarEntry] = []
+        for tool in catalog.tools where tool.isOffered {
+            let controls = controlsByTool[tool.id] ?? []
+            let visible = controls.filter { tool.shows($0.setting) && $0.path.allSatisfy(tool.shows) }
+            let keywords = SettingsSearchSupport.commandKeywords([tool.title, tool.line] + tool.keywords
+                + visible.flatMap { words($0.setting) })
+            let icon = tool.main?.symbolName ?? tool.features.first?.symbolName ?? "gearshape"
+            var ids = idsByTarget[tool.id] ?? []
+            // A hidden setting still has its old shortcut. It opens the tool
+            // until the saved configuration makes that setting visible again.
+            for found in controls where !tool.shows(found.setting) || !found.path.allSatisfy(tool.shows) {
+                ids += idsByTarget[found.setting.id] ?? []
+            }
+            var destination = FeatureSettingsDestination(toolID: tool.id)
+            if case .window(let page) = tool.opens {
+                destination = FeatureSettingsDestination(page)
+                let navigationAction = "action.\(tool.id)"
+                if let index = actions.firstIndex(where: { $0.id == navigationAction }) {
+                    actions[index].keywords += " " + keywords
+                    actions[index].alternateKeys += ids
+                    // The existing action opens the same work window.
+                    for found in visible {
+                        appendSettingsRow(found, icon: icon)
+                    }
+                    continue
+                }
+            }
+            let id = idsByTarget[tool.id]?.first ?? "settings.tool.\(tool.id)"
+            let route = destination
+            rows.append(CommandBarEntry(
+                id: id, title: tool.title, subtitle: settingsTitle, keywords: keywords, icon: .symbol(icon),
+                alternateKeys: ids.filter { $0 != id }, run: { _ in openSettings(at: route) }))
+            for found in visible { appendSettingsRow(found, icon: icon) }
+        }
+        rows.append(CommandBarEntry(
+            id: "settings.features", title: catalog.context.hub.tabFeatures, subtitle: settingsTitle, icon: .symbol("gearshape"),
+            run: { _ in openSettings(at: .features) }))
+        return rows
+
+        func appendSettingsRow(_ found: Catalog.Found, icon: String) {
+            let setting = found.setting
+            guard let ids = idsByTarget[setting.id], let id = ids.first else { return }
+            let route = FeatureSettingsDestination(toolID: found.tool.id, settingID: setting.id)
+            rows.append(CommandBarEntry(
+                id: id, title: setting.title, subtitle: found.tool.title,
+                keywords: SettingsSearchSupport.commandKeywords(words(setting) + [found.tool.title]), icon: .symbol(icon),
+                alternateKeys: Array(ids.dropFirst()), run: { _ in openSettings(at: route) }))
+        }
+    }
+
+    #if false // Extracted by the legacy SettingsFeatureTests harness until cleanup.
     /// Collect only visible labels, under the row that actually opens their control.
     private static func settingsEntries(_ items: [SettingsSearchItem], language: AppLanguage,
                                         settingsTitle: String, actions: inout [CommandBarEntry],
@@ -982,6 +1049,8 @@ enum CommandBarCatalog {
                 })
         }
     }
+
+    #endif
 
     // MARK: - Files
 

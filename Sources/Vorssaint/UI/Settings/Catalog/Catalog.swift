@@ -77,6 +77,10 @@ final class Catalog {
     /// Where an old Settings destination leads now: the setting that claims
     /// it, else a tool whose feature lived there, else a tool on that page.
     func target(of destination: FeatureSettingsDestination, feature: AppFeature? = nil) -> (tool: Tool, setting: Found?)? {
+        if let id = destination.catalogToolID, let tool = tool(id) {
+            let setting = settings.first { $0.tool.id == id && $0.setting.id == destination.catalogSettingID }
+            return (tool, setting)
+        }
         if let feature, let found = settings.first(where: {
             guard case .feature(let switched) = $0.setting.control else { return false }
             return switched == feature
@@ -100,6 +104,31 @@ final class Catalog {
         let samePage = tools.first { $0.pages.contains(destination.page) }
             ?? tools.first { $0.features.contains { $0.settingsDestination.page == destination.page } }
         return samePage.map { ($0, nil) }
+    }
+
+    /// The update digest still groups the Island and its extensions under one row.
+    func releaseItems(isAvailable: (AppFeature) -> Bool) -> [SettingsSidebarItem] {
+        tools.flatMap { tool -> [SettingsSidebarItem] in
+            if tool.main == .notch {
+                guard isAvailable(.notch) else { return [] }
+                return [SettingsSidebarItem(id: .page(.notch), destination: .init(.notch),
+                                            title: tool.title, icon: AppFeature.notch.symbolName)]
+            }
+            return tool.features.filter(isAvailable).map { feature in
+                let legacy = feature.settingsDestination
+                let found = target(of: legacy, feature: feature)?.setting
+                let destination: FeatureSettingsDestination
+                if case .window = tool.opens {
+                    destination = legacy
+                } else {
+                    destination = .init(toolID: tool.id, settingID: found?.setting.id)
+                }
+                let title = tool.features.count == 1 || feature == tool.main
+                    ? tool.title : found?.setting.title ?? context.title(feature)
+                return SettingsSidebarItem(id: .feature(feature), destination: destination,
+                                           title: title, icon: feature.symbolName)
+            }
+        }
     }
 
     #if DEBUG || VORSSAINT_DEVELOPMENT

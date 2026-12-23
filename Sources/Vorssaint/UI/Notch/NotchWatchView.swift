@@ -5,6 +5,7 @@ import AppKit
 import SwiftUI
 
 struct NotchWatchSettingsControls: View {
+    @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
@@ -13,14 +14,12 @@ struct NotchWatchSettingsControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.rowIconGap) {
-            Toggle(text.title, isOn: $enabled)
-                .disabled(!AppFeature.notchWatch.isAvailable)
+            Toggle(text.title, isOn: Binding(get: { AppFeature.notchWatch.isOn }, set: { AppFeature.notchWatch.turn(on: $0) }))
             if enabled {
                 Toggle(text.sound, isOn: $sound)
                 PermissionRow(kind: .screenRecording)
             }
         }
-        .onChange(of: enabled) { NotchService.shared.syncWithPreferences() }
     }
 }
 
@@ -265,6 +264,7 @@ private struct NotchWatchRuleRow: View {
 /// Before anything is watched: what the page does, and the one step that
 /// starts it, in the same voice as the island's other empty pages.
 private struct NotchWatchSetupView: View {
+    @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
@@ -318,9 +318,8 @@ private struct NotchWatchSetupView: View {
     @ViewBuilder private var actions: some View {
         if !enabled {
             if AppFeature.notchWatch.isAvailable {
-                Toggle(text.title, isOn: $enabled)
+                Toggle(text.title, isOn: Binding(get: { AppFeature.notchWatch.isOn }, set: { AppFeature.notchWatch.turn(on: $0) }))
                     .toggleStyle(.switch)
-                    .onChange(of: enabled) { NotchService.shared.syncWithPreferences() }
             }
         } else if !permissions.screenRecording {
             NotchPillButton(title: text.allowAccess, prominent: true) {

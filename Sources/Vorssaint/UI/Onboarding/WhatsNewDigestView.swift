@@ -285,7 +285,7 @@ private struct WhatsNewFeaturePage: View {
 
     @ViewBuilder
     private var action: some View {
-        if let feature = row.feature, !feature.isAvailable {
+        if let feature = row.feature, !feature.isOn {
             installButton(feature)
         } else if let destination = row.destination {
             Button(FeatureStrings.commandBar(l10n.language).actionOpenSettings) {
@@ -320,7 +320,7 @@ private struct WhatsNewFeaturePage: View {
 
     private func install(_ feature: AppFeature) {
         withAnimation(.easeOut(duration: 0.22)) {
-            FeatureRuntime.shared.setAvailable([feature], true)
+            feature.turn(on: true)
         }
     }
 }

@@ -23,12 +23,17 @@ extension AppFeature {
         guard isAvailable else { return }
         if !isOn, let key = enabledKeys.first {
             UserDefaults.standard.set(true, forKey: key)
-            FeatureRuntime.shared.sync([self])
+            FeatureRuntime.shared.syncSwitch(self)
         }
         switch self {
-        case .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed,
-             .mouseNavigation, .middleClick, .mouseClickDebounce, .radialMenu:
+        case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed,
+             .mouseNavigation, .mouseButtonShortcuts, .middleClick, .mouseClickDebounce, .textSnippets:
             if !Permissions.shared.accessibility { Permissions.shared.requestAccessibility() }
+        case .radialMenu:
+            let profiles = RadialMenuSupport.decodeProfiles(UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles))
+            if RadialMenuSupport.needsAccessibility(profiles), !Permissions.shared.accessibility {
+                Permissions.shared.requestAccessibility()
+            }
         case .keyboardDebounce, .superKey:
             if !Permissions.shared.accessibility {
                 Permissions.shared.requestAccessibility()
@@ -45,6 +50,13 @@ extension AppFeature {
         default:
             break
         }
+    }
+
+    /// An unavailable switch can be offered again once it has saved behavior.
+    func wasSwitchedOn(saved: [String: Any]) -> Bool {
+        if isOn { return true }
+        if enabledKeys.isEmpty { return saved[availabilityKey] != nil }
+        return enabledKeys.contains { UserDefaults.standard.bool(forKey: $0) }
     }
 
     /// Whether Settings may mention it: a Mac without the hardware never

@@ -6,7 +6,7 @@ import Foundation
 
 /// The Settings pages. Lives here (without SwiftUI) so the visibility rules
 /// below and the unit tests can reason about pages without pulling UI in.
-enum SettingsPage: Hashable {
+enum SettingsPage: Hashable, CaseIterable {
     case general, features, energy, monitor
     case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot
     case shortcuts, advanced, about, releaseNotes, support
@@ -128,17 +128,31 @@ struct FeatureSettingsDestination: Hashable {
     let page: SettingsPage
     let sectionAnchor: SettingsSectionAnchor?
     let notchLocation: NotchSettingsLocation?
+    let catalogToolID: String?
+    let catalogSettingID: String?
 
     init(_ page: SettingsPage, sectionAnchor: SettingsSectionAnchor? = nil) {
         self.page = page
         self.sectionAnchor = sectionAnchor
-        self.notchLocation = nil
+        notchLocation = nil
+        catalogToolID = nil
+        catalogSettingID = nil
+    }
+
+    init(toolID: String, settingID: String? = nil) {
+        page = .general
+        sectionAnchor = nil
+        notchLocation = nil
+        catalogToolID = toolID
+        catalogSettingID = settingID
     }
 
     init(notch location: NotchSettingsLocation) {
         page = .notch
         sectionAnchor = nil
         notchLocation = location
+        catalogToolID = nil
+        catalogSettingID = nil
     }
 
     var hasValidSectionAnchor: Bool {

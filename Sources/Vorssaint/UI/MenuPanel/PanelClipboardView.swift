@@ -6,7 +6,8 @@ import SwiftUI
 struct PanelClipboardView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var history = ClipboardHistoryService.shared
-    @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
+    @ObservedObject private var features = FeatureRuntime.shared
+    private var enabled: Bool { AppFeature.clipboardHistory.isOn }
     @AppStorage(DefaultsKey.clipboardHistoryShortcutEnabled) private var shortcutEnabled = true
     @State private var query = ""
     @State private var searchSurface = ClipboardHistorySearchSurface.view(UUID())
@@ -80,12 +81,9 @@ struct PanelClipboardView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: DS.Space.rowTitleGap) {
-            Toggle(text.enable, isOn: $enabled)
+            Toggle(text.enable, isOn: Binding(get: { enabled }, set: { AppFeature.clipboardHistory.turn(on: $0) }))
                 .toggleStyle(.checkbox)
                 .font(DS.Font.footnote)
-                .onChange(of: enabled) { _, _ in
-                    ClipboardHistoryService.shared.syncWithPreferences()
-                }
             if enabled, shortcutEnabled {
                 Text("\(text.shortcut): \(shortcut.displayString)")
                     .font(DS.Font.panelFloorEmphasis)

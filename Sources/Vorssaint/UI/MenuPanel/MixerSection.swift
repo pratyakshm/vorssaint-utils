@@ -767,23 +767,16 @@ struct SoundOutputSwitcherControls: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var outputSwitcher = SoundOutputSwitcher.shared
-    @AppStorage(DefaultsKey.soundOutputSwitcherEnabled)
-    private var enabled = false
+    @ObservedObject private var features = FeatureRuntime.shared
+    private var enabled: Bool { AppFeature.soundOutputSwitcher.isOn }
     @State private var selectedUIDs: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xSmall) {
-            Toggle(l10n.s.soundOutputSwitcherEnable, isOn: $enabled)
+            Toggle(l10n.s.soundOutputSwitcherEnable,
+                   isOn: Binding(get: { enabled }, set: { AppFeature.soundOutputSwitcher.turn(on: $0) }))
                 .toggleStyle(.checkbox)
                 .font(DS.Font.footnote)
-                .onChange(of: enabled) { _, isEnabled in
-                    if isEnabled, selectedUIDs.isEmpty,
-                       let current = mixer.currentOutputDeviceUID,
-                       universalOutputDevices.contains(where: { $0.uid == current }) {
-                        setSelectedUIDs([current])
-                    }
-                    outputSwitcher.syncWithPreferences()
-                }
 
             if enabled {
                 ShortcutPreferenceRow(role: .soundOutputSwitcher,

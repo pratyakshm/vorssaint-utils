@@ -50,7 +50,8 @@ struct BrightnessSection: View {
                             service.syncWithPreferences()
                         }
                 }
-                if AppFeature.extraBrightness.isAvailable {
+                if AppFeature.extraBrightness.isAvailable
+                    || UserDefaults.standard.bool(forKey: DefaultsKey.extraBrightnessEnabled) {
                     Divider()
                     ExtraBrightnessPanelToggle()
                 }
@@ -337,16 +338,16 @@ private struct SpeakerRowVisibility: NSViewRepresentable {
 private struct ExtraBrightnessPanelToggle: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ExtraBrightnessService.shared
-    @AppStorage(DefaultsKey.extraBrightnessEnabled) private var enabled = false
+    @ObservedObject private var features = FeatureRuntime.shared
 
     var body: some View {
-        Toggle(l10n.s.extraBrightnessName, isOn: $enabled)
+        let feature = AppFeature.extraBrightness
+        Toggle(l10n.s.extraBrightnessName, isOn: Binding(get: { feature.isOn }, set: { feature.turn(on: $0) }))
             .font(DS.Font.panelFloorEmphasis)
             .toggleStyle(.switch)
             .controlSize(.mini)
-            .disabled(!service.supported && !enabled)
+            .disabled(!service.supported && !feature.isOn)
             .help(service.supported ? l10n.s.extraBrightnessCaption : l10n.s.extraBrightnessUnsupported)
-            .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
             .onAppear { service.syncWithPreferences() }
     }
 }

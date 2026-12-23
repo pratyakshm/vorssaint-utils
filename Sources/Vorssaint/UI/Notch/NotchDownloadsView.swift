@@ -5,6 +5,7 @@ import AppKit
 import SwiftUI
 
 struct NotchDownloadsSettingsControls: View {
+    @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
@@ -12,8 +13,7 @@ struct NotchDownloadsSettingsControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.medium) {
-            Toggle(text.downloadsTitle, isOn: $enabled)
-                .disabled(!AppFeature.notchDownloads.isAvailable)
+            Toggle(text.downloadsTitle, isOn: Binding(get: { AppFeature.notchDownloads.isOn }, set: { AppFeature.notchDownloads.turn(on: $0) }))
             if downloads.folderUnavailable {
                 Text(text.folderUnavailable).font(DS.Font.caption).foregroundStyle(.orange)
             } else if let name = downloads.folderName {
@@ -26,13 +26,13 @@ struct NotchDownloadsSettingsControls: View {
                 }
             }.controlSize(.small)
         }
-        .onChange(of: enabled) { NotchService.shared.syncWithPreferences() }
     }
 }
 
 /// Before a folder is chosen the page says what it will do and offers the one
 /// step that starts it, in the same voice as the island's other empty pages.
 private struct NotchDownloadsSetupView: View {
+    @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
@@ -84,9 +84,8 @@ private struct NotchDownloadsSetupView: View {
         if offersSwitchOnly {
             EmptyView()
         } else if !enabled {
-            Toggle(text.downloadsTitle, isOn: $enabled)
+            Toggle(text.downloadsTitle, isOn: Binding(get: { AppFeature.notchDownloads.isOn }, set: { AppFeature.notchDownloads.turn(on: $0) }))
                 .toggleStyle(.switch)
-                .onChange(of: enabled) { NotchService.shared.syncWithPreferences() }
         } else {
             chooseActions
         }

@@ -242,6 +242,12 @@ final class FeatureRuntime: ObservableObject {
         }
     }
 
+    /// An already installed switch can become active without an availability flip.
+    func syncSwitch(_ feature: AppFeature) {
+        sync([feature])
+        finishAvailabilityChange()
+    }
+
     /// One bump for Settings, and the Command Bar drops rows of features that
     /// just left the hub so a pin cannot linger as a bare id. A Command Bar
     /// that is not installed has already dropped all of them in its own sync,

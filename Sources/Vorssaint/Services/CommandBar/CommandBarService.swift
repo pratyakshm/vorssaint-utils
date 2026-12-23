@@ -1141,7 +1141,12 @@ final class CommandBarService: ObservableObject {
     }
 
     func rowShortcut(for entry: CommandBarEntry) -> GlobalShortcut? {
-        shortcutCache[entry.stableKey]
+        shortcutCache[entry.stableKey] ?? entry.alternateKeys.lazy.compactMap { self.shortcutCache[$0] }.first
+    }
+
+    private func shortcutKey(for entry: CommandBarEntry) -> String {
+        let saved = rowShortcuts
+        return entry.preferenceKeys.first { saved[$0] != nil } ?? entry.stableKey
     }
 
     /// Binds (or with nil clears) one row's own combination and registers it
@@ -1151,10 +1156,10 @@ final class CommandBarService: ObservableObject {
     @discardableResult
     func setRowShortcut(_ shortcut: GlobalShortcut?, for entry: CommandBarEntry) -> String? {
         guard AppFeature.commandBar.isAvailable else { return nil }
-        let takeOverKey = CommandBarRowShortcuts.takeOverKey(for: entry.stableKey)
+        let takeOverKey = CommandBarRowShortcuts.takeOverKey(for: shortcutKey(for: entry))
         guard let shortcut else {
             SystemShortcutTakeover.setTakeOver(takeOverKey, false)
-            storeRowShortcut(nil, forKey: entry.stableKey)
+            storeRowShortcut(nil, forKey: shortcutKey(for: entry))
             return nil
         }
         if let message = rowShortcutIssue(shortcut, for: entry) { return message }
@@ -1164,7 +1169,7 @@ final class CommandBarService: ObservableObject {
         case .save(let clearTakeOver):
             if clearTakeOver { SystemShortcutTakeover.setTakeOver(takeOverKey, false) }
         }
-        storeRowShortcut(shortcut, forKey: entry.stableKey)
+        storeRowShortcut(shortcut, forKey: shortcutKey(for: entry))
         return nil
     }
 
@@ -1182,15 +1187,15 @@ final class CommandBarService: ObservableObject {
     func takeOverRowShortcut(_ shortcut: GlobalShortcut, for entry: CommandBarEntry) -> String? {
         guard AppFeature.commandBar.isAvailable else { return nil }
         if let message = rowShortcutIssue(shortcut, for: entry) { return message }
-        SystemShortcutTakeover.setTakeOver(CommandBarRowShortcuts.takeOverKey(for: entry.stableKey), true)
-        storeRowShortcut(shortcut, forKey: entry.stableKey)
+        SystemShortcutTakeover.setTakeOver(CommandBarRowShortcuts.takeOverKey(for: shortcutKey(for: entry)), true)
+        storeRowShortcut(shortcut, forKey: shortcutKey(for: entry))
         return nil
     }
 
     private func rowTakeOverDecision(_ shortcut: GlobalShortcut,
                                      for entry: CommandBarEntry) -> RecorderTakeOverDecision {
         CommandBarRowShortcuts.takeOverDecision(
-            shortcut, for: entry.stableKey, in: rowShortcuts,
+            shortcut, for: shortcutKey(for: entry), in: rowShortcuts,
             conflictsWithMacOS: SystemShortcutTakeover.conflictsWithMacOS(shortcut),
             isTakenOver: { SystemShortcutTakeover.isTakenOver($0) })
     }
@@ -1210,7 +1215,7 @@ final class CommandBarService: ObservableObject {
     private func rowShortcutIssue(_ shortcut: GlobalShortcut, for entry: CommandBarEntry) -> String? {
         let strings = L10n.shared.s
         let text = FeatureStrings.commandBar(L10n.shared.language)
-        switch CommandBarRowShortcuts.assignmentIssue(shortcut, for: entry.stableKey, in: rowShortcuts) {
+        switch CommandBarRowShortcuts.assignmentIssue(shortcut, for: shortcutKey(for: entry), in: rowShortcuts) {
         case .invalid: return strings.shortcutInvalid
         case .occupied(let owner):
             return String(format: strings.shortcutConflictFormat,
@@ -1450,7 +1455,7 @@ final class CommandBarService: ObservableObject {
             return !categoryContent(source, bar: bar, limit: 1).isEmpty
         case .emoji:
             let hidden = hiddenCache
-            return emojiEntries.contains { !hidden.contains($0.stableKey) }
+            return emojiEntries.contains { !$0.isHidden(in: hidden) }
         case .actions:
             // The same rule the content path applies: a chip that answered
             // with a narrower filter than the list behind it would hide a
@@ -1458,7 +1463,7 @@ final class CommandBarService: ObservableObject {
             let hidden = hiddenCache
             return catalog.contains {
                 CommandBarPreferences.isActionRow($0.id, disabled: disabledCache)
-                    && !hidden.contains($0.stableKey)
+                    && !$0.isHidden(in: hidden)
             }
         case .settingsPages, .snippets, .folders, .links:
             // Asked once per chip on every pass with an empty field, so it
@@ -1467,7 +1472,7 @@ final class CommandBarService: ObservableObject {
             let hidden = hiddenCache
             return catalog.contains {
                 CommandBarPreferences.source(ofRowID: $0.id) == source
-                    && !hidden.contains($0.stableKey)
+                    && !$0.isHidden(in: hidden)
             }
         case .killProcess:
             return AppFeature.killProcess.isAvailable
@@ -1502,7 +1507,7 @@ final class CommandBarService: ObservableObject {
         case .quitApps, .answers, .calculator, .selection, .files:
             rows = []
         }
-        return rows.filter { !hidden.contains($0.stableKey) }
+        return rows.filter { !$0.isHidden(in: hidden) }
     }
 
     /// The heading a category shows above its rows, with how many there are.
@@ -1624,7 +1629,7 @@ final class CommandBarService: ObservableObject {
     }
 
     func isPinned(_ entry: CommandBarEntry) -> Bool {
-        pinCache.contains(entry.stableKey)
+        pinCache.contains(entry.stableKey) || entry.alternateKeys.contains(where: pinCache.contains)
     }
 
     /// The readable name of whatever a stored key points at, so the Settings
@@ -1665,19 +1670,25 @@ final class CommandBarService: ObservableObject {
     }
 
     func alias(for entry: CommandBarEntry) -> String? {
-        aliasCache[entry.stableKey]
+        aliasCache[entry.stableKey] ?? entry.alternateKeys.lazy.compactMap { self.aliasCache[$0] }.first
     }
 
     /// Pinning, naming, hiding and forgetting all write through here so the
     /// list refreshes the instant the person changes their mind.
     func togglePin(_ entry: CommandBarEntry) {
-        let next = CommandBarPreferences.togglingPin(entry.stableKey, in: storedPins)
+        let keys = Set(entry.preferenceKeys)
+        let saved = storedPins
+        let next = saved.contains(where: keys.contains)
+            ? CommandBarPreferences.removingPins(for: keys, in: saved)
+            : CommandBarPreferences.togglingPin(entry.stableKey, in: saved)
         UserDefaults.standard.set(CommandBarPreferences.encodePins(next), forKey: DefaultsKey.commandBarPins)
         refreshAfterPreferenceChange()
     }
 
     func setAlias(_ alias: String, for entry: CommandBarEntry) {
-        let next = CommandBarPreferences.settingAlias(alias, for: entry.stableKey, in: storedAliases)
+        let saved = storedAliases
+        let key = entry.preferenceKeys.first { saved[$0] != nil } ?? entry.stableKey
+        let next = CommandBarPreferences.settingAlias(alias, for: key, in: saved)
         UserDefaults.standard.set(CommandBarPreferences.encodeAliases(next),
                                   forKey: DefaultsKey.commandBarAliases)
         refreshAfterPreferenceChange()
@@ -1686,14 +1697,19 @@ final class CommandBarService: ObservableObject {
     /// The row that already answers to this name, so the bar can say so
     /// instead of quietly taking the name away from it.
     func rowAlreadyNamed(_ alias: String, excluding entry: CommandBarEntry) -> String? {
-        guard let key = CommandBarPreferences.rowUsingAlias(alias, in: storedAliases,
+        let otherAliases = storedAliases.filter { !entry.preferenceKeys.contains($0.key) }
+        guard let key = CommandBarPreferences.rowUsingAlias(alias, in: otherAliases,
                                                             excluding: entry.stableKey)
         else { return nil }
         return entryTitle(forStableKey: key) ?? FeatureStrings.commandBar(L10n.shared.language).namedTitle
     }
 
     func toggleHidden(_ entry: CommandBarEntry) {
-        let next = CommandBarPreferences.togglingHidden(entry.stableKey, in: storedHiddenKeys)
+        let keys = Set(entry.preferenceKeys)
+        let saved = storedHiddenKeys
+        let next = saved.isDisjoint(with: keys)
+            ? CommandBarPreferences.togglingHidden(entry.stableKey, in: saved)
+            : saved.subtracting(keys)
         UserDefaults.standard.set(CommandBarPreferences.encodeHidden(next),
                                   forKey: DefaultsKey.commandBarHidden)
         refreshAfterPreferenceChange()
@@ -1796,7 +1812,7 @@ final class CommandBarService: ObservableObject {
     private func freshFullEntry(forStableKey key: String) -> CommandBarEntry? {
         rebuildCatalog(index: false)
         rebuildRunningEntries(index: false)
-        return indexableEntries.last { $0.stableKey == key }
+        return indexableEntries.last { $0.stableKey == key || $0.alternateKeys.contains(key) }
     }
 
     /// The lists the pool is made of, in the order it builds them: what
@@ -1862,10 +1878,9 @@ final class CommandBarService: ObservableObject {
             foldedSections[section] = entries(in: section).map { entry in
                 // A name the person gave is searchable text like any other, so
                 // the row surfaces even when its real title shares nothing with it.
-                let alias = names[entry.stableKey]
-                    .map { " " + CommandBarSearch.normalized($0) } ?? ""
+                let aliases = entry.preferenceKeys.compactMap { names[$0] }
                 return (CommandBarSearch.normalized(entry.matchTitle ?? entry.title),
-                        CommandBarSearch.normalized(entry.keywords) + alias)
+                        CommandBarSearch.normalized(([entry.keywords] + aliases).joined(separator: " ")))
             }
         }
         // The three maps are built from nothing every time, so a row that left
@@ -1877,7 +1892,7 @@ final class CommandBarService: ObservableObject {
         for section in PoolSection.allCases {
             for (entry, folded) in zip(entries(in: section), foldedSections[section] ?? []) {
                 entriesByID[entry.id] = entry
-                entriesByStableKey[entry.stableKey] = entry
+                for key in entry.preferenceKeys { entriesByStableKey[key] = entry }
                 normalizedByID[entry.id] = folded
             }
         }
@@ -1952,7 +1967,7 @@ final class CommandBarService: ObservableObject {
                             bar: bar,
                             clipboard: FeatureStrings.clipboard(L10n.shared.language),
                             paste: pasteClipboardEntry) {
-                            let kept = section.rows.filter { !hidden.contains($0.stableKey) }
+                            let kept = section.rows.filter { !$0.isHidden(in: hidden) }
                             guard !kept.isEmpty else { continue }
                             sectionedTitles[sectionedRows.count] =
                                 "\(section.title) · \(kept.count)"
@@ -2076,14 +2091,15 @@ final class CommandBarService: ObservableObject {
         }
 
         let offerable = (catalog + appEntries + macSettingsEntries + windowEntries).filter {
-            !hidden.contains($0.stableKey) && allowed($0)
+            !$0.isHidden(in: hidden) && allowed($0)
         }
         // On the empty bar there is no ranking to respect, so what the person
         // pinned leads, in the order they pinned it.
-        let byKey = Dictionary(offerable.map { ($0.stableKey, $0) },
+        let byKey = Dictionary(offerable.flatMap { entry in entry.preferenceKeys.map { ($0, entry) } },
                                uniquingKeysWith: { first, _ in first })
+        var pinnedRowIDs = Set<String>()
         let pinnedRows = CommandBarPreferences.leadingPins(pinOrderCache, available: Set(byKey.keys))
-            .compactMap { byKey[$0] }
+            .compactMap { byKey[$0] }.filter { pinnedRowIDs.insert($0.id).inserted }
         if !pinnedRows.isEmpty {
             titles[rows.count] = bar.pinnedTitle
             rows.append(contentsOf: pinnedRows)
@@ -2109,7 +2125,7 @@ final class CommandBarService: ObservableObject {
         var shown = Set(rows.map(\.id))
         var order: [String] = []
         var groups: [String: [CommandBarEntry]] = [:]
-        for entry in catalog where !shown.contains(entry.id) && !hidden.contains(entry.stableKey) {
+        for entry in catalog where !shown.contains(entry.id) && !entry.isHidden(in: hidden) {
             guard allowed(entry) else { continue }
             shown.insert(entry.id)
             let group = browseGroup(for: entry, bar: bar)
@@ -2133,7 +2149,7 @@ final class CommandBarService: ObservableObject {
         // opens.
         if isEnabled(.clipboard) {
             let copied = CommandBarCatalog.clipboardBrowseEntries(limit: 6, bar: bar, paste: pasteClipboardEntry)
-                .filter { !hidden.contains($0.stableKey) && shown.insert($0.id).inserted }
+                .filter { !$0.isHidden(in: hidden) && shown.insert($0.id).inserted }
             if !copied.isEmpty {
                 titles[rows.count] = bar.kindClipboard
                 rows.append(contentsOf: copied)
@@ -2239,7 +2255,7 @@ final class CommandBarService: ObservableObject {
                 ? clipboardRows(matching: trimmed, bar: bar, limit: 40)
                 // A row the person hid stays hidden here too; the browse path
                 // filters it and searching inside the category must agree.
-                .filter { !hidden.contains($0.stableKey) }
+                .filter { !$0.isHidden(in: hidden) }
                 : categoryContent(category, bar: bar)
             let now = Date().timeIntervalSince1970
             let habitQuery = pool.contains(where: \.countsUsage)
@@ -2403,7 +2419,7 @@ final class CommandBarService: ObservableObject {
         var kept: [CommandBarEntry] = []
         kept.reserveCapacity(pool.count)
         sources.reserveCapacity(pool.count)
-        for entry in pool where !hidden.contains(entry.stableKey) {
+        for entry in pool where !entry.isHidden(in: hidden) {
             let source = CommandBarPreferences.source(ofRowID: entry.id)
             guard isEnabled(source) else { continue }
             kept.append(entry)
@@ -2421,8 +2437,9 @@ final class CommandBarService: ObservableObject {
             let folded = normalizedByID[entry.id]
             // A name the person gave outranks every title in the catalog:
             // that is the whole point of giving it.
-            let aliasBoost = names[entry.stableKey]
-                .flatMap { CommandBarPreferences.aliasHit($0, normalizedQuery: foldedQuery)?.rawValue } ?? 0
+            let aliasBoost = entry.preferenceKeys.compactMap { key in
+                names[key].flatMap { CommandBarPreferences.aliasHit($0, normalizedQuery: foldedQuery)?.rawValue }
+            }.max() ?? 0
             let habitPriority = entry.countsUsage
                 ? CommandBarQueryHabits.boost(for: entry.id,
                                               preparedQuery: habitQuery,
@@ -2454,7 +2471,7 @@ final class CommandBarService: ObservableObject {
                                     // A pin breaks a tie between two equally
                                     // good matches; it never jumps over a
                                     // better one, or the list would go stale.
-                                    + (pinnedKeys.contains(entry.stableKey)
+                                    + ((pinnedKeys.contains(entry.stableKey) || entry.alternateKeys.contains(where: pinnedKeys.contains))
                                         ? CommandBarPreferences.pinTieBreak : 0))
         }
         let ranked = CommandBarSearch.featureOrdered(
