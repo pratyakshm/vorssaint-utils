@@ -1066,7 +1066,6 @@ struct UtilitiesSection: View {
     @AppStorage(DefaultsKey.panelUtilityScreenRecorder) private var showScreenRecorder = true
     @AppStorage(DefaultsKey.panelUtilityPortManager) private var showPortManager = true
     @ObservedObject private var recorder = ScreenRecorderService.shared
-    @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var clipboardEnabled = false
     @AppStorage(DefaultsKey.panelUtilityOrder) private var utilityOrderRaw = ""
     @State private var draggingItem: UtilityPanelItem?
     var collapsible = true
@@ -1206,10 +1205,7 @@ struct UtilitiesSection: View {
     }
 
     private func items(editing: Bool) -> [UtilityPanelItem] {
-        // Its own panel switches the history off, so the row stays to bring it back.
-        orderedItems.filter {
-            ($0.feature.isAvailable || ($0 == .clipboard && clipboardEnabled)) && (editing || isVisible($0))
-        }
+        orderedItems.filter { $0.feature.staysInPanel && (editing || isVisible($0)) }
     }
 
     private func isVisible(_ item: UtilityPanelItem) -> Bool {
@@ -1841,14 +1837,7 @@ struct QuickControlsSection: View {
     }
 
     private func items(editing: Bool) -> [ControlPanelItem] {
-        let defaults = UserDefaults.standard
-        return orderedItems.filter { item in
-            let feature = item.feature
-            // Dock click and cut/paste expose independent controls here.
-            let canRestore = feature != .dockClick && feature != .finderCutPaste
-                && feature.enabledKeys.contains { defaults.bool(forKey: $0) }
-            return (feature.isAvailable || canRestore) && (editing || isVisible(item))
-        }
+        orderedItems.filter { $0.feature.staysInPanel && (editing || isVisible($0)) }
     }
 
     private func isVisible(_ item: ControlPanelItem) -> Bool {

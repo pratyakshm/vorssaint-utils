@@ -50,8 +50,7 @@ struct BrightnessSection: View {
                             service.syncWithPreferences()
                         }
                 }
-                if AppFeature.extraBrightness.isAvailable
-                    || UserDefaults.standard.bool(forKey: DefaultsKey.extraBrightnessEnabled) {
+                if AppFeature.extraBrightness.staysInPanel {
                     Divider()
                     ExtraBrightnessPanelToggle()
                 }

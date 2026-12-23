@@ -171,7 +171,29 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
 
     /// A section with no gate belongs to no hub feature, so its visibility key
     /// alone decides.
-    var isAvailable: Bool { featureGate.isEmpty || featureGate.contains(where: \.isAvailable) }
+    var isAvailable: Bool { isAvailable(in: .standard) }
+
+    func isAvailable(in defaults: UserDefaults) -> Bool {
+        featureGate.isEmpty || featureGate.contains { $0.staysInPanel(in: defaults) }
+    }
+}
+
+extension AppFeature {
+    /// Features the panel itself can switch off. Dock click and cut/paste only
+    /// flip their own keys there, so they never leave by that switch.
+    private static let switchedOffInPanel = Set(PanelSectionID.controls.featureGate)
+        .subtracting([.dockClick, .finderCutPaste])
+        .union([.clipboardHistory, .soundOutputSwitcher, .extraBrightness])
+
+    var staysInPanel: Bool { staysInPanel(in: .standard) }
+
+    /// Whether the panel keeps this feature's row, and with it the section:
+    /// installed, or off with its own switch still saved, so the same row can
+    /// bring it back.
+    func staysInPanel(in defaults: UserDefaults) -> Bool {
+        isAvailable(in: defaults) || (Self.switchedOffInPanel.contains(self)
+            && enabledKeys.contains { defaults.bool(forKey: $0) })
+    }
 }
 
 /// Persisted panel layout: the order the sections appear in and which ones are

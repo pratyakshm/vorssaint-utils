@@ -2829,7 +2829,9 @@ def main():
                     for prefix in ["private enum UtilityPanelItem:", "private enum ControlPanelItem:",
                                    "private enum ControlCategory:"])
           + declaration("Sources/Vorssaint/Services/QuickTools/QuickTogglesService.swift", "enum QuickToggleAction:")
-          + "}\n")
+          + "}\n"
+          + declaration("Sources/Vorssaint/UI/MenuPanel/PanelLayout.swift", "extension AppFeature {")
+              .replace("PanelSectionID.", "MenuPanelSectionGateContract.PanelSectionID.", 1))
 
     # The Developer probe's modes and argument check, outside its development-only file.
     probe = "Sources/Vorssaint/Support/NotchPresentationProbe.swift"

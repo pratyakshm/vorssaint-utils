@@ -36,5 +36,44 @@ enum MenuPanelSectionGateContract {
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.panelShowBuds)
                         && Defaults.registeredDefaults[DefaultsKey.panelShowBuds] == nil,
                      "the OnePlus Buds choice travels with backups and stays unset until made")
+        checkSwitchedOffInPanel(suite)
+    }
+
+    /// The panel's switch uninstalls a feature and leaves its own key saved.
+    private static func checkSwitchedOffInPanel(_ suite: TestSuite) {
+        let name = "com.vorssaint.tests.panel-gates.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: name) else {
+            suite.expect(false, "the panel gate preferences can be created")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: name) }
+        for feature in AppFeature.allCases {
+            defaults.set(false, forKey: feature.availabilityKey)
+            feature.enabledKeys.forEach { defaults.set(false, forKey: $0) }
+        }
+        suite.expect(!PanelSectionID.controls.isAvailable(in: defaults),
+                     "Controls leaves the panel with nothing installed and nothing to restore")
+        // Dock click and cut/paste keep their install when switched off here.
+        let lost = Set(ControlPanelItem.allCases.map(\.feature)).subtracting([.dockClick, .finderCutPaste]).filter { feature in
+            guard let key = feature.enabledKeys.first else { return true }
+            defaults.set(true, forKey: key)
+            defer { defaults.set(false, forKey: key) }
+            return !feature.staysInPanel(in: defaults) || !PanelSectionID.controls.isAvailable(in: defaults)
+        }
+        suite.expect(lost.isEmpty,
+                     "Controls and its row stay once the last installed feature is switched off there, lost \(lost.map(\.rawValue))")
+
+        defaults.set(true, forKey: DefaultsKey.clipboardHistoryEnabled)
+        defaults.set(true, forKey: DefaultsKey.soundOutputSwitcherEnabled)
+        let folder = "Sources/Vorssaint/UI/MenuPanel/"
+        let panel = (try? String(contentsOfFile: folder + "MenuPanelView.swift", encoding: .utf8)) ?? ""
+        let mixer = (try? String(contentsOfFile: folder + "MixerSection.swift", encoding: .utf8)) ?? ""
+        suite.expect(AppFeature.clipboardHistory.staysInPanel(in: defaults)
+                        && AppFeature.soundOutputSwitcher.staysInPanel(in: defaults)
+                        && PanelSectionID.utilities.isAvailable(in: defaults)
+                        && panel.components(separatedBy:
+                            "orderedItems.filter { $0.feature.staysInPanel && (editing || isVisible($0)) }").count == 3
+                        && mixer.contains("AppFeature.soundOutputSwitcher.staysInPanel {"),
+                     "Clipboard and the output switcher stay in the panel once switched off there")
     }
 }

@@ -661,6 +661,8 @@ small vector drawings. No stored bitmaps or shadow filters.
 No token changes. MenuPanelView and MixerSection: rows open the Accessibility
 pane again when switched on, and Clipboard and the output switcher stay in
 the panel after their own switch turns them off.
+Controls stays too when its last feature goes off there: rows and section
+share `AppFeature.staysInPanel` in PanelLayout, also used by BrightnessSection.
 
 ## Remaining
 
