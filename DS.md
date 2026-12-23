@@ -15,6 +15,13 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 22:57 — Settings places and big Home tiles
+
+- `ToolPlace.swift` groups the tools into ten places; `PlaceGlyph.swift` draws their pictures as uncached vectors. `SettingsPlaceStrings.swift` names them in 18 languages. The All tools page is gone.
+- `HomeTiles.swift`: six tiles in two columns, the rest behind More. New tokens: `wideColumn`, `tile`, `tileRadius`, `tileTop`, `tileEdge`, `placeTint`. Tiles use plain gradients: no blur or shadow filter.
+- `PlacePage.swift`: one card per tool. A tool with three settings or fewer shows them under its row (`SettingsModel.isInline`); the others have an arrow after the name. New tokens: `bigRow`, `bigRowHeight`, `bigInset`, `bigIcon`, `bigGap`.
+- `CleanerView.swift` draws its schedule in Settings with `DS.Settings` controls. Titles stand 20 points lower, clear of the tabs.
+
 ### 2026-12-23 22:43 — Settings tabs
 
 - New SettingsTabStrip.swift, in the title bar row: tabs 30 high, `rowRadius`, `cap` text, 16 pt SettingsGlyph (18 pt PlaceGlyph). Front tab `group` fill, hover `hover` fill, no outline or shadow. Tabs slide 0.16 s for the pointer only.
