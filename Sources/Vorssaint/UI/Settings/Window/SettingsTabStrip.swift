@@ -49,7 +49,8 @@ final class SettingsTabBar {
         // The window buttons and the same margin at the other end.
         let room = window.frame.width - 92
         let width = count > 1
-            ? min(room, CGFloat(count) * SettingsTabStrip.tabWidth.upperBound + SettingsTabStrip.plusWidth)
+            ? min(room, SettingsTabStrip.lead + CGFloat(count) * SettingsTabStrip.tabWidth.upperBound
+                  + SettingsTabStrip.plusWidth)
             : SettingsTabStrip.plusWidth
         if host.frame.width != width { host.setFrameSize(NSSize(width: width, height: host.frame.height)) }
     }
@@ -58,6 +59,8 @@ final class SettingsTabBar {
 struct SettingsTabStrip: View {
     static let tabWidth: ClosedRange<CGFloat> = 104...184
     static let plusWidth: CGFloat = 44
+    /// Air between the window buttons and the first tab.
+    static let lead: CGFloat = 6
 
     @ObservedObject var model: SettingsModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,7 +76,8 @@ struct SettingsTabStrip: View {
         GeometryReader { geo in
             HStack(spacing: 0) {
                 if tabs.count > 1 {
-                    let room = geo.size.width - Self.plusWidth
+                    Spacer().frame(width: Self.lead)
+                    let room = geo.size.width - Self.plusWidth - Self.lead
                     let width = min(max(room / CGFloat(tabs.count), Self.tabWidth.lowerBound), Self.tabWidth.upperBound)
                     if width * CGFloat(tabs.count) > room + 0.5 {
                         ScrollViewReader { proxy in
@@ -169,19 +173,21 @@ private struct TabItem: View, Equatable {
                 .foregroundStyle(isFront || isHovered ? DS.Settings.ink : DS.Settings.ink2)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { model.closeTab(id) } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(DS.Settings.ink2)
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
+            // Only then, so the name has all the room the rest of the time.
+            if isHovered {
+                Button { model.closeTab(id) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(DS.Settings.ink2)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(close)
             }
-            .buttonStyle(.plain)
-            .opacity(isHovered ? 1 : 0)
-            .help(close)
         }
         .padding(.leading, 9)
-        .padding(.trailing, 5)
+        .padding(.trailing, isHovered ? 5 : 9)
         .frame(height: 30)
         .background {
             let shape = RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous)

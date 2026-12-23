@@ -15,6 +15,11 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-23 22:43 — Settings tabs
+
+- New SettingsTabStrip.swift, in the title bar row: tabs 30 high, `rowRadius`, `cap` text, 16 pt SettingsGlyph (18 pt PlaceGlyph). Front tab `group` fill, hover `hover` fill, no outline or shadow. Tabs slide 0.16 s for the pointer only.
+- HomeTiles, ToolRow and SettingRow take `.opensInTab`: middle click and right-click menu. SettingsRoot page title comes from `SettingsModel.label(of:)`.
+
 ### 2026-12-23 22:12 — Settings help and spacing
 
 - Catalog and SettingRow move routine explanations to hover and accessibility help. Live notes, safety information and warnings stay visible.
