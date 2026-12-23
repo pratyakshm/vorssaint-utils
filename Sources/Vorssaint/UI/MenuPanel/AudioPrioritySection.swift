@@ -135,7 +135,7 @@ struct AudioPriorityDisclosure: View {
 /// stored position and use their last-known name, and only they show a remove
 /// button. The visible control is a drag handle, and VoiceOver gets matching
 /// move actions.
-private struct PriorityDeviceList: View {
+struct PriorityDeviceList: View {
     @ObservedObject private var l10n = L10n.shared
     let priorityUIDs: [String]
     let isAvailable: (String) -> Bool
@@ -147,6 +147,22 @@ private struct PriorityDeviceList: View {
     let onRemove: (String) -> Void
 
     @State private var draggingUID: String?
+
+    init(priorityUIDs: [String],
+         isAvailable: @escaping (String) -> Bool,
+         displayName: @escaping (String) -> String?,
+         currentUID: String?,
+         emptyText: String,
+         onMove: @escaping ([String]) -> Void,
+         onRemove: @escaping (String) -> Void) {
+        self.priorityUIDs = priorityUIDs
+        self.isAvailable = isAvailable
+        self.displayName = displayName
+        self.currentUID = currentUID
+        self.emptyText = emptyText
+        self.onMove = onMove
+        self.onRemove = onRemove
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xxSmall) {
