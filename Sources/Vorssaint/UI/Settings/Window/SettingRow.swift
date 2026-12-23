@@ -155,8 +155,17 @@ struct SettingRow: View, Equatable {
         case .shortcut(let role):
             guttered {
                 VStack(alignment: .leading, spacing: 0) {
+                    // The brightness keys are held for as long as they are saved,
+                    // so they may not meet a shortcut that is only resting.
                     ShortcutPreferenceRow(role: role, isEnabled: state.isEnabled, label: setting.title,
-                                          drawsKeyCaps: true) {
+                                          includeInactiveConflicts: [.displayBrightnessDecrease, .displayBrightnessIncrease,
+                                                                     .keyboardBrightnessDecrease, .keyboardBrightnessIncrease]
+                                              .contains(role),
+                                          drawsKeyCaps: true,
+                                          additionalConflict: { shortcut in
+                                              guard AppFeature.windowLayout.isAvailable else { return nil }
+                                              return WindowLayoutService.shared.shortcutConflictTitle(shortcut)
+                                          }) {
                         model.change(setting, of: tool) {}
                     }
                     if let line = isFound ? inTool : state.note {
