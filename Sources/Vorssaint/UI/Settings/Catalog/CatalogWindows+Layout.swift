@@ -387,6 +387,9 @@ extension Catalog {
         let activeUses: (QuitProtectionMode) -> Bool = { target in
             (quitOn() && quitMode() == target) || (closeOn() && closeMode() == target)
         }
+        let bothUse: (QuitProtectionMode) -> Bool = { target in
+            bothOn() && quitMode() == target && closeMode() == target
+        }
 
         let modeChoices = [
             Choice(QuitProtectionMode.hold.rawValue, qp.hold),
@@ -460,12 +463,12 @@ extension Catalog {
                                     let sanitized = QuitProtectionSupport.sanitizedHoldDuration(value)
                                     if quitOn() && quitMode() == .hold {
                                         defaults.set(sanitized, forKey: DefaultsKey.quitProtectionQuitHoldDurationMs)
-                                    }
-                                    if closeOn() && closeMode() == .hold {
+                                    } else if closeOn() && closeMode() == .hold {
                                         defaults.set(sanitized, forKey: DefaultsKey.quitProtectionCloseHoldDurationMs)
                                     }
                                 }),
-                        tier: .core, visible: activeUses(.hold), changed: sync),
+                        tier: .core, note: bothUse(.hold) ? QuitProtectionShortcut.quit.symbol : nil,
+                        visible: activeUses(.hold), changed: sync),
                 Setting("quitProtection.doubleInterval", qp.doublePressInterval,
                         .slider(QuitProtectionSupport.doublePressIntervalRange,
                                 step: 50,
@@ -480,12 +483,12 @@ extension Catalog {
                                     let sanitized = QuitProtectionSupport.sanitizedDoublePressInterval(value)
                                     if quitOn() && quitMode() == .doublePress {
                                         defaults.set(sanitized, forKey: DefaultsKey.quitProtectionQuitDoubleIntervalMs)
-                                    }
-                                    if closeOn() && closeMode() == .doublePress {
+                                    } else if closeOn() && closeMode() == .doublePress {
                                         defaults.set(sanitized, forKey: DefaultsKey.quitProtectionCloseDoubleIntervalMs)
                                     }
                                 }),
-                        tier: .core, visible: activeUses(.doublePress), changed: sync),
+                        tier: .core, note: bothUse(.doublePress) ? QuitProtectionShortcut.quit.symbol : nil,
+                        visible: activeUses(.doublePress), changed: sync),
                 Setting("quitProtection.extraModifier", qp.modifier,
                         .choice(options: { modifierChoices }, get: {
                             let q = QuitProtectionSupport.extraModifierFor(
@@ -554,7 +557,7 @@ extension Catalog {
                                 set: { defaults.set(QuitProtectionSupport.sanitizedHoldDuration($0),
                                                     forKey: DefaultsKey.quitProtectionCloseHoldDurationMs) }),
                         section: QuitProtectionShortcut.close.symbol,
-                        visible: bothOn() && closeMode() == .hold, changed: sync),
+                        visible: bothUse(.hold), changed: sync),
                 Setting("quitProtection.closeDoubleInterval",
                         "\(QuitProtectionShortcut.close.symbol): \(qp.doublePressInterval)",
                         .slider(QuitProtectionSupport.doublePressIntervalRange,
@@ -565,7 +568,7 @@ extension Catalog {
                                 set: { defaults.set(QuitProtectionSupport.sanitizedDoublePressInterval($0),
                                                     forKey: DefaultsKey.quitProtectionCloseDoubleIntervalMs) }),
                         section: QuitProtectionShortcut.close.symbol,
-                        visible: bothOn() && closeMode() == .doublePress, changed: sync),
+                        visible: bothUse(.doublePress), changed: sync),
                 Setting("quitProtection.closeExtraModifier",
                         "\(QuitProtectionShortcut.close.symbol): \(qp.modifier)",
                         .choice(DefaultsKey.quitProtectionCloseExtraModifier, modifierChoices),
