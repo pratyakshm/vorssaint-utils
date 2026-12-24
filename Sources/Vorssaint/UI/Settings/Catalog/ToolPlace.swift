@@ -3,16 +3,15 @@
 
 import SwiftUI
 
-/// A part of the Mac, holding the tools that belong together. Home lists
-/// these; the catalog still owns every tool and setting.
+/// A part of the Mac, holding the tools that belong together. The sidebar
+/// lists these; the catalog still owns every tool and setting.
 struct ToolPlace: Identifiable {
     enum ID: String, CaseIterable {
         case mac, write, launch, island, sleep, sound, capture, windows, input, apps
     }
 
     let id: ID
-    /// Ids of its tools, most telling first: the first one that is on and has
-    /// a fact speaks for the place.
+    /// Ids of its tools, in the order its page lists them.
     let tools: [String]
 
     static let all: [ToolPlace] = [
@@ -50,17 +49,16 @@ struct ToolPlace: Identifiable {
 
     var tint: Color { DS.Settings.placeTint(id) }
 
-    /// The one live number or key a tile shows, from what is already known:
-    /// asking must never start a measurement.
-    func fact(_ tools: [Tool]) -> String? {
-        if id == .mac, let celsius = SystemMonitor.shared.snapshot.cpuTemperature {
+    /// The one live number or key a tool's tile shows, from what is already
+    /// known: asking must never start a measurement.
+    static func fact(of tool: Tool) -> String? {
+        if tool.id == "monitor", let celsius = SystemMonitor.shared.snapshot.cpuTemperature {
             let unit = TemperatureUnit(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.temperatureUnit) ?? "")
             return MetricFormat.temperature(celsius, unit: unit ?? .celsius)
         }
-        if id == .sleep {
-            return KeepAwakeManager.shared.endDate.map(KeepAwakeCard.remainingText)
+        if tool.id == "keepAwake", let end = KeepAwakeManager.shared.endDate {
+            return KeepAwakeCard.remainingText(until: end)
         }
-        // A color format says nothing about the place.
-        return tools.lazy.filter { $0.isOn && $0.id != "colorPicker" }.compactMap { $0.readout() }.first
+        return tool.readout()
     }
 }

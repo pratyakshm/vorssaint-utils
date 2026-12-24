@@ -4,31 +4,61 @@
 import AppKit
 import SwiftUI
 
-/// Puts the strip in the title bar row, the only place there that gets clicks:
-/// the empty toolbar covers the content under it. The view is no wider than
-/// what it draws, so the rest of the row still drags the window.
+/// Puts the sidebar's button, the tabs and the plus in the title bar row, the
+/// only place there that gets clicks: the empty toolbar covers the content
+/// under it. With one tab the views are no wider than what they draw, so the
+/// rest of the row still drags the window.
 final class SettingsTabBar {
-    private final class Host: NSHostingView<SettingsTabStrip> {
+    private final class Host<Content: View>: NSHostingView<Content> {
+        /// Whether nothing is drawn at this x.
+        var isEmpty: ((CGFloat) -> Bool)?
+        var onLayout: (() -> Void)?
+
         // Dragging a tab moves the tab.
         override var mouseDownCanMoveWindow: Bool { false }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            if isEmpty?(convert(event.locationInWindow, from: nil).x) == true {
+                window?.performDrag(with: event)
+            } else {
+                super.mouseDown(with: event)
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            onLayout?()
+        }
     }
 
     private weak var model: SettingsModel?
     private weak var window: NSWindow?
-    private let host: Host
-    private let accessory = NSTitlebarAccessoryViewController()
+    private let strip: Host<SettingsTabStrip>
+    private let plus: Host<SettingsPlus>
     private var resizing: NSObjectProtocol?
 
     init(model: SettingsModel, window: NSWindow) {
         self.model = model
         self.window = window
-        host = Host(rootView: SettingsTabStrip(model: model))
-        host.sizingOptions = []
-        accessory.view = host
-        accessory.layoutAttribute = .right
-        host.setFrameSize(NSSize(width: SettingsTabStrip.plusWidth, height: 52))
-        window.addTitlebarAccessoryViewController(accessory)
+        strip = Host(rootView: SettingsTabStrip(model: model, sidebar: model.sidebar))
+        plus = Host(rootView: SettingsPlus(model: model))
+        strip.sizingOptions = []
+        plus.sizingOptions = []
+        strip.setFrameSize(NSSize(width: SettingsTabStrip.toggleWidth, height: 52))
+        plus.setFrameSize(NSSize(width: SettingsTabStrip.plusWidth, height: 52))
+        let sides: [(NSView, NSLayoutConstraint.Attribute)] = [(strip, .left), (plus, .right)]
+        for (view, side) in sides {
+            let accessory = NSTitlebarAccessoryViewController()
+            accessory.view = view
+            accessory.layoutAttribute = side
+            window.addTitlebarAccessoryViewController(accessory)
+        }
+        strip.isEmpty = { [weak self] in self?.isEmpty($0) ?? false }
+        strip.onLayout = { [weak self] in
+            guard let self, self.stripLeft != self.strip.rootView.left else { return }
+            DispatchQueue.main.async { [weak self] in self?.fit() }
+        }
         resizing = NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: .main
         ) { [weak self] _ in self?.fit() }
@@ -39,30 +69,68 @@ final class SettingsTabBar {
         if let resizing { NotificationCenter.default.removeObserver(resizing) }
     }
 
-    /// One tab: only the plus, at the right. More: the strip, beside the
-    /// window buttons.
+    /// Where the title bar has put the strip: after the window buttons, which a
+    /// full screen hides. Until its first layout the strip keeps its guess.
+    private var stripLeft: CGFloat {
+        let x = strip.convert(NSPoint.zero, to: nil).x
+        return x > 0 || window?.styleMask.contains(.fullScreen) == true ? x : strip.rootView.left
+    }
+
+    /// One tab: only the sidebar's button here, and the plus at the right.
+    /// More: the tabs and the plus follow the button.
     func fit() {
         guard let model, let window else { return }
+        model.sidebar.fit(window.frame.width)
+        let left = stripLeft
+        if strip.rootView.left != left { strip.rootView.left = left }
         let count = model.tabs.all.count
-        let side: NSLayoutConstraint.Attribute = count > 1 ? .left : .right
-        if accessory.layoutAttribute != side { accessory.layoutAttribute = side }
-        // The window buttons and the same margin at the other end.
-        let room = window.frame.width - 92
-        let width = count > 1
-            ? min(room, SettingsTabStrip.lead + CGFloat(count) * SettingsTabStrip.tabWidth.upperBound
-                  + SettingsTabStrip.plusWidth)
-            : SettingsTabStrip.plusWidth
-        if host.frame.width != width { host.setFrameSize(NSSize(width: width, height: host.frame.height)) }
+        // Room for the tabs where an open sidebar puts them, so that opening
+        // it changes no width. The window buttons and the same margin at the
+        // other end stay free.
+        let wide = SettingsTabStrip.lead(true, left) + CGFloat(count) * SettingsTabStrip.tabWidth.upperBound
+            + SettingsTabStrip.plusWidth
+        resize(strip, count > 1 ? min(window.frame.width - 92, wide) : SettingsTabStrip.toggleWidth)
+        resize(plus, count > 1 ? 0 : SettingsTabStrip.plusWidth)
+    }
+
+    private func resize(_ view: NSView, _ width: CGFloat) {
+        if view.frame.width != width { view.setFrameSize(NSSize(width: width, height: view.frame.height)) }
+    }
+
+    /// The air before and after the tabs still drags the window.
+    private func isEmpty(_ x: CGFloat) -> Bool {
+        guard let model, model.tabs.all.count > 1 else { return false }
+        let lead = SettingsTabStrip.lead(model.sidebar.look.isOpen, strip.rootView.left)
+        let room = strip.bounds.width - lead - SettingsTabStrip.plusWidth
+        let tabs = CGFloat(model.tabs.all.count) * SettingsTabStrip.width(of: model.tabs.all.count, in: room)
+        return x > SettingsTabStrip.toggleWidth && x < lead || x > lead + min(tabs, room) + SettingsTabStrip.plusWidth
+    }
+}
+
+/// The plus by itself, while there is one tab.
+struct SettingsPlus: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        ZStack {
+            if model.tabs.all.count == 1 {
+                StripButton(symbol: "plus", title: model.catalog.context.t.newTab, action: model.newTab)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
     }
 }
 
 struct SettingsTabStrip: View {
     static let tabWidth: ClosedRange<CGFloat> = 104...184
     static let plusWidth: CGFloat = 44
-    /// Air between the window buttons and the first tab.
-    static let lead: CGFloat = 6
+    static let toggleWidth: CGFloat = 44
 
     @ObservedObject var model: SettingsModel
+    @ObservedObject var sidebar: SettingsSidebar
+    /// Where the strip itself starts in the window.
+    var left: CGFloat = 78
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The tab being dragged and where its left edge is.
     @State private var drag: (id: Int, x: CGFloat)?
@@ -71,33 +139,55 @@ struct SettingsTabStrip: View {
         reduceMotion || !model.tabsMove ? nil : DS.Motion.change
     }
 
+    /// Where the tabs start in the strip: at the page's edge beside an open
+    /// sidebar, else right after its button.
+    static func lead(_ isOpen: Bool, _ left: CGFloat) -> CGFloat {
+        isOpen ? max(toggleWidth, SettingsSidebar.width - left) : toggleWidth
+    }
+
+    static func width(of count: Int, in room: CGFloat) -> CGFloat {
+        min(max(room / CGFloat(max(count, 1)), tabWidth.lowerBound), tabWidth.upperBound)
+    }
+
     var body: some View {
-        let tabs = model.tabs.all
+        let tabs = model.tabs.all, look = sidebar.look
         GeometryReader { geo in
-            HStack(spacing: 0) {
+            ZStack(alignment: .leading) {
                 if tabs.count > 1 {
-                    Spacer().frame(width: Self.lead)
-                    let room = geo.size.width - Self.plusWidth - Self.lead
-                    let width = min(max(room / CGFloat(tabs.count), Self.tabWidth.lowerBound), Self.tabWidth.upperBound)
-                    if width * CGFloat(tabs.count) > room + 0.5 {
-                        ScrollViewReader { proxy in
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                row(tabs, width).background { marks(tabs, width) }
-                            }
-                            .onChange(of: model.tabs.frontID, initial: true) { _, id in proxy.scrollTo(id) }
-                        }
-                    } else {
-                        row(tabs, width)
-                    }
+                    let lead = Self.lead(look.isOpen, left)
+                    strip(tabs, in: geo.size.width - lead - Self.plusWidth)
+                        .padding(.leading, lead)
+                        .slides(with: look, closed: Self.lead(false, left), open: Self.lead(true, left), at: lead)
                 }
-                PlusButton(title: model.catalog.context.t.newTab, action: model.newTab)
-                    .frame(width: Self.plusWidth)
-                    // It follows the tabs back, but is out of the way of a new one at once.
-                    .animation(model.tabsClose ? motion : nil, value: tabs.count)
+                let words = SettingsNavigationStrings.localized(model.catalog.context.language)
+                StripButton(symbol: "sidebar.left", title: look.isOpen ? words.hideSidebar : words.showSidebar,
+                            action: sidebar.toggle)
+                    .frame(width: Self.toggleWidth)
             }
             .frame(maxHeight: .infinity)
         }
         .ignoresSafeArea()
+    }
+
+    private func strip(_ tabs: [SettingsModel.Tab], in room: CGFloat) -> some View {
+        let width = Self.width(of: tabs.count, in: room)
+        return HStack(spacing: 0) {
+            if width * CGFloat(tabs.count) > room + 0.5 {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        row(tabs, width).background { marks(tabs, width) }
+                    }
+                    .frame(width: max(room, 0))
+                    .onChange(of: model.tabs.frontID, initial: true) { _, id in proxy.scrollTo(id) }
+                }
+            } else {
+                row(tabs, width)
+            }
+            StripButton(symbol: "plus", title: model.catalog.context.t.newTab, action: model.newTab)
+                .frame(width: Self.plusWidth)
+                // It follows the tabs back, but is out of the way of a new one at once.
+                .animation(model.tabsClose ? motion : nil, value: tabs.count)
+        }
     }
 
     /// Tabs are placed by hand, so the dragged one can follow the pointer
@@ -216,14 +306,16 @@ private struct TabItem: View, Equatable {
     }
 }
 
-private struct PlusButton: View {
+/// A quiet button in the title bar row.
+private struct StripButton: View {
+    let symbol: String
     let title: String
     let action: () -> Void
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "plus")
+            Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(isHovered ? DS.Settings.ink : DS.Settings.ink2)
                 .frame(width: 28, height: 28)

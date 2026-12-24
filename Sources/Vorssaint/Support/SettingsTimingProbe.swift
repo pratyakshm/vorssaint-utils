@@ -20,6 +20,9 @@ import AppKit
 /// - settled: end of the last pass over 4 ms
 /// - longest: longest single pass; no event is taken while it lasts
 ///
+/// The second hide and show of the sidebar also count the passes too long for
+/// a frame at 120 and at 60 Hz.
+///
 /// Memory lines hold the footprint, then what the heap has in use and what it
 /// keeps from the system. `--cycles <n>` closes and reopens that often (default
 /// 3). `--pause` waits while the window is closed, for `heap` and `vmmap`: it
@@ -29,6 +32,9 @@ enum SettingsTimingProbe {
         var frame = 0.0
         var settled = 0.0
         var longest = 0.0
+        /// Passes longer than a frame at 120 and at 60 Hz.
+        var over8 = 0
+        var over16 = 0
     }
 
     private static let openSeconds: TimeInterval = 2
@@ -136,6 +142,13 @@ enum SettingsTimingProbe {
                     if model.place != .home { failures.append("wrong return from \(id)") }
                 }
             }
+            if let model = SettingsModel.current {
+                timeSidebar(window, model: model, failures: &failures) { name, timing in
+                    log(name, timing)
+                    guard name.hasPrefix("sidebar hide, ") || name.hasPrefix("sidebar show, ") else { return }
+                    lines.append("passes over 8.3 and 16.7 ms, \(name)\t\(timing.over8)\t\(timing.over16)")
+                }
+            }
             logMemory("before tabs")
             if let model = SettingsModel.current { timeTabs(window, model: model, failures: &failures, log: log) }
             logMemory("with tabs")
@@ -197,7 +210,7 @@ enum SettingsTimingProbe {
     /// Deliver clicks only to this process's clear probe window.
     private static func checkNavigation(_ window: NSWindow, model: SettingsModel, failures: inout [String]) {
         func click(_ x: CGFloat, expecting place: SettingsModel.Place) {
-            let location = NSPoint(x: (window.frame.width - DS.Settings.column) / 2 + x,
+            let location = NSPoint(x: columnLeft(window, model) + x,
                                    y: window.frame.height - 82)
             // Flush launch and focus events before posting the first click.
             while let event = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
@@ -245,19 +258,79 @@ enum SettingsTimingProbe {
         click(-22, expecting: .home)
     }
 
+    /// Where the page's column starts, beside the sidebar or without it.
+    private static func columnLeft(_ window: NSWindow, _ model: SettingsModel) -> CGFloat {
+        model.sidebar.look.columnLeft(model.sidebar.look.isOpen, in: window.frame.width)
+    }
+
+    /// Where the strip with the sidebar's button and the tabs starts.
+    private static func stripLeft(_ window: NSWindow) -> CGFloat {
+        window.titlebarAccessoryViewControllers.first { $0.layoutAttribute == .left }?
+            .view.convert(NSPoint.zero, to: nil).x ?? 0
+    }
+
+    private static func send(_ event: NSEvent?) {
+        guard let event else { return }
+        NSApp.postEvent(event, atStart: false)
+        while let next = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
+            NSApp.sendEvent(next)
+        }
+    }
+
+    /// `y` counts from the top of the window.
+    private static func mouse(_ window: NSWindow, _ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat,
+                              _ flags: NSEvent.ModifierFlags = []) {
+        send(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: flags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    /// Clicks the sidebar's button and lines, with events given only to this
+    /// process's clear window.
+    private static func timeSidebar(_ window: NSWindow, model: SettingsModel, failures: inout [String],
+                                    log: (String, Timing) -> Void) {
+        func click(_ x: CGFloat, _ y: CGFloat) {
+            mouse(window, .leftMouseDown, x, y)
+            mouse(window, .leftMouseUp, x, y)
+        }
+        func toggle() { click(stripLeft(window) + SettingsTabStrip.toggleWidth / 2, 26) }
+        /// The first place under Home.
+        func pick() {
+            click(100, SettingsSidebarList.middle(1, of: model.sidebarItems.count, in: window.frame.height))
+        }
+        func openFirst() {
+            if !model.sidebar.look.isOpen { model.sidebar.toggle() }
+            SettingsSnapshotProbe.advance(0.5)
+        }
+        model.goHome()
+        openFirst()
+        for visit in ["", ", again"] {
+            log("sidebar hide" + visit, measure(pageSeconds, toggle))
+            if model.sidebar.look.isOpen { failures.append("a click does not hide the sidebar") }
+            SettingsSnapshotProbe.advance(restSeconds)
+            log("sidebar show" + visit, measure(pageSeconds, toggle))
+            if !model.sidebar.look.isOpen { failures.append("a click does not show the sidebar") }
+            SettingsSnapshotProbe.advance(restSeconds)
+        }
+        let items = model.sidebarItems
+        for visit in ["", ", again"] where items.count > 2 {
+            model.goHome()
+            openFirst()
+            log("sidebar pick" + visit, measure(pageSeconds, pick))
+            if model.place != items[1].page || model.sidebarPlace != items[1].place {
+                failures.append("a click in the sidebar opens \(model.place), not \(items[1].page)")
+            }
+        }
+        model.goHome()
+        SettingsSnapshotProbe.advance(restSeconds)
+    }
+
     /// Opens tabs by key and by click and goes round them, with events given
     /// only to this process's clear window.
     private static func timeTabs(_ window: NSWindow, model: SettingsModel, failures: inout [String],
                                  log: (String, Timing) -> Void) {
         func check(_ isRight: Bool, _ what: String) {
             if !isRight { failures.append("tabs: \(what); \(model.tabs.all.map(\.place)), front \(model.tabs.frontID)") }
-        }
-        func send(_ event: NSEvent?) {
-            guard let event else { return }
-            NSApp.postEvent(event, atStart: false)
-            while let next = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
-                NSApp.sendEvent(next)
-            }
         }
         func press(_ character: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = .command) {
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
@@ -266,14 +339,9 @@ enum SettingsTimingProbe {
             // As NSApplication does for the key window, which this one is not.
             if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
         }
-        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat = 26, _ flags: NSEvent.ModifierFlags = []) {
-            send(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: flags,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: 1))
-        }
         func click(_ x: CGFloat, _ y: CGFloat = 26, _ flags: NSEvent.ModifierFlags = []) {
-            mouse(.leftMouseDown, x, y, flags)
-            mouse(.leftMouseUp, x, y, flags)
+            mouse(window, .leftMouseDown, x, y, flags)
+            mouse(window, .leftMouseUp, x, y, flags)
         }
         model.goHome()
         SettingsSnapshotProbe.advance(0.5)
@@ -284,7 +352,7 @@ enum SettingsTimingProbe {
         check(model.tabs.all.count == 1, "Command-W closes one")
         SettingsSnapshotProbe.advance(0.3)
         // The first tile of Home, with or without a permission line above it.
-        let row = (window.frame.width - DS.Settings.column) / 2 + 100
+        let row = columnLeft(window, model) + 100
         click(row, 220, .command)
         SettingsSnapshotProbe.advance(0.3)
         check(model.tabs.all.count == 2 && model.place == .home, "Command-click opens behind")
@@ -301,16 +369,18 @@ enum SettingsTimingProbe {
         check(model.tabs.frontID == model.tabs.all[0].id, "Command-1 goes to the first")
         log("tab next", measure(pageSeconds) { press("\t", 48, .control) })
         check(model.tabs.frontID == model.tabs.all[1].id, "Control-Tab goes to the next")
-        log("tab 1 by click", measure(pageSeconds) { click(120) })
+        let left = stripLeft(window)
+        let first = left + SettingsTabStrip.lead(model.sidebar.look.isOpen, left) + 36
+        log("tab 1 by click", measure(pageSeconds) { click(first) })
         check(model.tabs.frontID == model.tabs.all[0].id, "a click goes to a tab")
         let ids = model.tabs.all.map(\.id)
         guard ids.count == 3 else { return }
-        mouse(.leftMouseDown, 120)
-        for x in stride(from: CGFloat(130), through: 330, by: 20) {
-            mouse(.leftMouseDragged, x)
+        mouse(window, .leftMouseDown, first, 26)
+        for x in stride(from: first + 10, through: first + 210, by: 20) {
+            mouse(window, .leftMouseDragged, x, 26)
             SettingsSnapshotProbe.advance(0.02)
         }
-        mouse(.leftMouseUp, 330)
+        mouse(window, .leftMouseUp, first + 210, 26)
         SettingsSnapshotProbe.advance(0.3)
         check(model.tabs.all.map(\.id) == [ids[1], ids[0], ids[2]], "a drag moves a tab")
         press("w", 13)
@@ -414,6 +484,8 @@ enum SettingsTimingProbe {
 
         var timing = Timing()
         timing.longest = passes.map { $0.ended - $0.began }.max() ?? 0
+        timing.over8 = passes.filter { $0.ended - $0.began > 8.3 }.count
+        timing.over16 = passes.filter { $0.ended - $0.began > 16.7 }.count
         timing.frame = passes.first { $0.ended - $0.began >= 1 }.map { $0.ended - start } ?? 0
         timing.settled = passes.last { $0.ended - $0.began >= 4 }.map { $0.ended - start } ?? timing.frame
         return timing

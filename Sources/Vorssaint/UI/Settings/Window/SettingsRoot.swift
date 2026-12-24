@@ -3,9 +3,67 @@
 
 import SwiftUI
 
-/// The Settings window: a question, and one list under it.
+/// The Settings window: the sidebar, and the page beside or under it. Drawn
+/// again when the sidebar opens or closes; the page is not.
 struct SettingsRoot: View {
-    @ObservedObject var model = SettingsModel.shared
+    private let model: SettingsModel
+    @ObservedObject private var sidebar: SettingsSidebar
+
+    init(model: SettingsModel = .shared) {
+        self.model = model
+        sidebar = model.sidebar
+    }
+
+    var body: some View {
+        let look = sidebar.look
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .topLeading) {
+                // Laid out once, at its new width, then only moved.
+                StillPage(model: model)
+                    .equatable()
+                    .padding(.leading, look.inset(look.isOpen))
+                    .slides(with: look, closed: look.columnLeft(false, in: width), open: look.columnLeft(true, in: width),
+                            at: look.columnLeft(look.isOpen, in: width))
+                if look.isOver {
+                    Color.black.opacity(0.1)
+                        .animation(look.moves ? DS.Motion.enter : nil) { $0.opacity(look.isOpen ? 1 : 0) }
+                        .contentShape(Rectangle())
+                        .onTapGesture { sidebar.uncover() }
+                        .allowsHitTesting(look.isOpen)
+                        .accessibilityHidden(true)
+                }
+                // The frame stays when the list has left, so the next one
+                // comes in from the side.
+                ZStack(alignment: .topLeading) {
+                    if look.isDrawn { SettingsSidebarPane(model: model, height: geo.size.height) }
+                }
+                .frame(width: SettingsSidebar.width, height: geo.size.height, alignment: .topLeading)
+                .slides(with: look, closed: -SettingsSidebar.width, open: 0, at: 0)
+                .allowsHitTesting(look.isOpen)
+            }
+        }
+        .background(DS.Settings.page)
+        .ignoresSafeArea()
+        .toggleStyle(SettingsToggleStyle())
+        .tint(DS.Settings.ink)
+    }
+}
+
+/// Keeps the page out of what the sidebar draws. Not the page itself: SwiftUI
+/// also compares what closures hold, and a page equal to itself would never
+/// hand its scroll view a new list.
+private struct StillPage: View, Equatable {
+    let model: SettingsModel
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model }
+
+    var body: some View { PageArea(model: model) }
+}
+
+/// A question or a title, and one list under it.
+private struct PageArea: View {
+    @ObservedObject var model: SettingsModel
     @FocusState private var searchFocused: Bool
     @State private var scrolled = false
 
@@ -20,15 +78,13 @@ struct SettingsRoot: View {
                         .frame(height: 1)
                         .opacity(scrolled ? 1 : 0)
                         .animation(DS.Motion.hover, value: scrolled)
+                        // Long enough to reach both edges while the page slides.
+                        .padding(.horizontal, -SettingsSidebar.width)
                 }
             list
             footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(DS.Settings.page)
-        .ignoresSafeArea()
-        .toggleStyle(SettingsToggleStyle())
-        .tint(DS.Settings.ink)
         .onChange(of: searchFocused) { _, focused in model.searchIsFocused = focused }
         .onChange(of: model.focusRequest, initial: true) { _, _ in focusSearch() }
     }
@@ -37,24 +93,19 @@ struct SettingsRoot: View {
 
     private var asks: Bool { model.place == .home || model.isSearching }
 
-    /// Tiles and big rows use more of a wide window; a tool's controls stay
-    /// close to their names.
-    private var column: CGFloat {
-        if case .page = model.place, !model.isSearching { return DS.Settings.column }
-        return DS.Settings.wideColumn
-    }
-
+    /// The question and every title start at the column's left edge; the arrow
+    /// hangs in the margin before it.
     private var header: some View {
         ZStack(alignment: .leading) {
             if asks {
-                question.padding(.leading, 38).modifier(Entrance.page(model.arrival))
+                question.modifier(Entrance.title(model.arrival))
             } else {
-                pageTitle.modifier(Entrance.page(model.arrival)).id("\(model.place)")
+                BackTitle(title: title, place: model.place, arrival: model.arrival,
+                          back: SettingsNavigationStrings.localized(model.catalog.context.language).back, action: model.back)
             }
         }
-        .frame(maxWidth: column + 38, minHeight: 40, maxHeight: 40, alignment: .leading)
-        .padding(.trailing, 38)
-        .padding(.horizontal, 2)
+        .frame(maxWidth: DS.Settings.column, minHeight: 40, maxHeight: 40, alignment: .leading)
+        .padding(.horizontal, DS.Settings.margin)
         .padding(.top, 62)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
@@ -80,25 +131,6 @@ struct SettingsRoot: View {
                 .focused($searchFocused)
                 .accessibilityLabel(t.ask)
         }
-    }
-
-    private var pageTitle: some View {
-        let back = SettingsNavigationStrings.localized(model.catalog.context.language).back
-        return Button(action: model.back) {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(DS.Settings.ink2)
-                    .frame(width: 32)
-                Text(title).font(DS.Settings.question).tracking(-0.5).foregroundStyle(DS.Settings.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .frame(height: 40)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(SettingsPressStyle(scale: 0.98, anchor: .leading, dim: 0.72))
-        .accessibilityLabel(Text("\(back), \(title)"))
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var title: String { model.label(of: model.place).title }
@@ -141,8 +173,8 @@ struct SettingsRoot: View {
                         }
                     }
                     .modifier(Entrance.page(model.arrival))
-                    .frame(maxWidth: column)
-                    .padding(.horizontal, 40)
+                    .frame(maxWidth: DS.Settings.column)
+                    .padding(.horizontal, DS.Settings.margin)
                     .padding(.top, 8)
                     .padding(.bottom, model.place == .home ? 8 : 28)
                     .frame(maxWidth: .infinity)
@@ -254,15 +286,9 @@ struct SettingsRoot: View {
         if model.isSearching {
             footerBar { Text(t.keysHint).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2) }
         } else if model.place == .home {
-            let places = model.homePlaces
             footerBar {
                 HStack(spacing: 6) {
-                    if !model.showsMore, !places.first.isEmpty, !places.more.isEmpty {
-                        SettingsLink(title: t.more, isSelected: model.selection == .more) { model.showMore() }
-                            // Gone at once: the next link slides over its place.
-                            .transition(.identity)
-                    }
-                    SettingsLink(title: t.appSettings) { model.push(.app) }
+                    MoreLink(title: t.more, sidebar: model.sidebar)
                     Spacer(minLength: 0)
                     if FeatureRuntime.shared.needsRestartToUnload {
                         // Switched off is off; a restart only frees its memory.
@@ -278,50 +304,65 @@ struct SettingsRoot: View {
 
     private func footerBar<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
-            .frame(maxWidth: column, minHeight: 28, maxHeight: 28, alignment: .leading)
-            .padding(.horizontal, 40)
+            .frame(maxWidth: DS.Settings.column, minHeight: 28, maxHeight: 28, alignment: .leading)
+            .padding(.horizontal, DS.Settings.margin)
             .padding(.top, 8)
             .padding(.bottom, 18)
             .frame(maxWidth: .infinity)
     }
 }
 
-/// The page already carries the tool's name, so its description on the left
-/// and its trailing switch on the right.
-private struct ToolPageHeader: View {
-    let tool: Tool
-    let state: ToolState
-    let model: SettingsModel
+/// Everything Home does not show is in the sidebar, so this opens it. Gone
+/// while it is open.
+private struct MoreLink: View {
+    let title: String
+    @ObservedObject var sidebar: SettingsSidebar
 
     var body: some View {
-        HStack(spacing: DS.Space.medium) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.unavailableText ?? tool.line).font(DS.Settings.line).foregroundStyle(DS.Settings.ink2)
-                if let need = state.needText {
-                    Text(need).font(DS.Settings.line).foregroundStyle(DS.Settings.warn)
-                }
+        if !sidebar.look.isOpen { SettingsLink(title: title, action: sidebar.toggle) }
+    }
+}
+
+/// The title of a page, and the way back. One button from page to page, so the
+/// arrow stands still while only the words change.
+private struct BackTitle: View {
+    /// The arrow and the air after it, left of the column.
+    private static let side: CGFloat = 28
+    private static let gap: CGFloat = 10
+
+    let title: String
+    let place: SettingsModel.Place
+    let arrival: SettingsArrival?
+    let back: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Self.gap) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isHovered ? DS.Settings.ink : DS.Settings.ink2)
+                    .frame(width: Self.side, height: Self.side)
+                    .background {
+                        RoundedRectangle(cornerRadius: DS.Settings.rowRadius, style: .continuous).fill(DS.Settings.hover)
+                            .opacity(isHovered ? 1 : 0)
+                    }
+                    .animation(DS.Motion.hover, value: isHovered)
+                Text(title).font(DS.Settings.question).tracking(-0.5).foregroundStyle(DS.Settings.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .modifier(Entrance.title(arrival))
+                    .id("\(place)")
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if let button = state.needButton {
-                Button(button) { model.need(of: tool)?.action() }.buttonStyle(SettingsPillStyle())
-            }
-            if let isOn = state.isOn {
-                Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(tool.title) }
-                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
-            }
+            .frame(height: 40)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, DS.Settings.rowInset)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(GroupSurface())
-        .overlay {
-            if model.selection == .tool(tool.id) {
-                RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous)
-                    .strokeBorder(DS.Settings.accent, lineWidth: 2)
-                    .allowsHitTesting(false)
-            }
-        }
+        // Held, it only dims: a smaller title would leave its edge.
+        .buttonStyle(SettingsPressStyle(scale: 1, dim: 0.72))
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(Text("\(back), \(title)"))
+        .accessibilityAddTraits(.isHeader)
+        .padding(.leading, -(Self.side + Self.gap))
     }
 }
 

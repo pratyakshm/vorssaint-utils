@@ -4,10 +4,10 @@
 import AppKit
 import SwiftUI
 
-/// The Settings window's size and frame: one column, so width only adds
-/// margin, and height shows more rows.
+/// The Settings window's size and frame: the sidebar and one column, so width
+/// only adds margin, and height shows more rows.
 enum SettingsWindowLayout {
-    static let size = NSSize(width: 760, height: 600)
+    static let size = NSSize(width: 960, height: 640)
     static let minSize = NSSize(width: 700, height: 460)
 
     /// No visible title bar. The empty toolbar gives the window buttons the

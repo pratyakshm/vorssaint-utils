@@ -39,6 +39,10 @@ private struct ToolCard: View {
     /// switched, and without this its card would not be drawn again.
     @ObservedObject var model: SettingsModel
 
+    /// The room beside its settings, which stand under its name.
+    private static let reach = EdgeInsets(top: 0, leading: DS.Settings.bigInset + DS.Settings.bigIcon + DS.Settings.bigGap,
+                                          bottom: 0, trailing: DS.Settings.bigInset)
+
     var body: some View {
         let settings = model.inlineSettings(of: tool)
         // The fact would only repeat a setting right under it.
@@ -54,12 +58,11 @@ private struct ToolCard: View {
                     ForEach(settings) { setting in
                         SettingRow(tool: tool, setting: setting, state: SettingState(setting, of: tool),
                                    isSelected: model.selection == .setting(tool: tool.id, id: setting.id),
-                                   isHighlighted: model.highlight == setting.id, model: model)
+                                   isHighlighted: model.highlight == setting.id, reach: Self.reach, model: model)
                             .equatable()
                     }
                 }
-                .padding(.leading, DS.Settings.bigInset + DS.Settings.bigIcon + DS.Settings.bigGap)
-                .padding(.trailing, DS.Settings.bigInset)
+                .padding(Self.reach)
                 .padding(.vertical, 10)
                 // They come out from under the row as the card opens.
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -DS.Motion.rise)), removal: .opacity))

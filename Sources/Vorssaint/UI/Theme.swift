@@ -176,6 +176,8 @@ enum DS {
     /// `page` (window ground) -> `group` (raised list surface) -> `sheet` (open tool).
     enum Settings {
         static let page = color(light: 0xECECEF, dark: 0x111214)
+        /// Beside the page, a step nearer. Its edge is the change of color.
+        static let sidebar = color(light: 0xF7F7F9, dark: 0x17181B)
         /// A raised group of rows on top of the window ground.
         static let group = color(light: 0xFFFFFF, dark: 0x1B1C20)
         /// An open tool, clearly above the list.
@@ -208,9 +210,25 @@ enum DS {
         static let tintIndigo = color(light: 0x5B4CE0, dark: 0x9487FF)
         static let tintAmber = color(light: 0xB86B00, dark: 0xF5B041)
 
-        /// A Home tile: its lit top, and the dark edge it stands on.
-        static let tileTop = color(light: 0xFFFFFF, dark: 0x22242A)
-        static let tileEdge = color(light: 0xD3D5DB, dark: 0x090A0B)
+        /// One flat, very light color a place, for its Home tile and its line in
+        /// the sidebar. Solid: no gradient, edge or shadow.
+        private static let blueFill = color(light: 0xE6EFFE, dark: 0x1C2638)
+        private static let tealFill = color(light: 0xE0F4F6, dark: 0x162A2E)
+        private static let indigoFill = color(light: 0xECE9FD, dark: 0x25223B)
+        private static let pinkFill = color(light: 0xFDE8EF, dark: 0x351F29)
+        private static let amberFill = color(light: 0xFDF1DC, dark: 0x302818)
+        private static let greenFill = color(light: 0xE2F5E9, dark: 0x182C21)
+
+        static func placeFill(_ place: ToolPlace.ID) -> Color {
+            switch place {
+            case .mac, .input: return tealFill
+            case .write: return indigoFill
+            case .launch, .windows: return blueFill
+            case .island, .capture: return pinkFill
+            case .sleep, .apps: return amberFill
+            case .sound: return greenFill
+            }
+        }
 
         static func tint(for group: Tool.Group) -> Color {
             switch group {
@@ -221,8 +239,8 @@ enum DS {
             }
         }
 
-        /// Home's big pictures and the wash of their tiles. Brighter on light
-        /// than the glyph family above, which has to carry thin shapes.
+        /// The places' pictures. Brighter on light than the glyph family above,
+        /// which has to carry thin shapes.
         static func placeTint(_ place: ToolPlace.ID) -> Color {
             switch place {
             case .mac, .input: return color(light: 0x0FA3B8, dark: 0x2DD4DF)
@@ -253,9 +271,10 @@ enum DS {
         static let cap = SwiftUI.Font.system(size: 12.5, weight: .medium)
         static let footer = SwiftUI.Font.system(size: 13.5, weight: .medium)
 
-        static let column: CGFloat = 580
-        /// Home, places and results; narrower windows keep 40 at each side.
-        static let wideColumn: CGFloat = 720
+        /// Every page has this one width, so all of them start at the same x.
+        static let column: CGFloat = 640
+        /// What a narrower page keeps at each side.
+        static let margin: CGFloat = 40
         static let tileRadius: CGFloat = 18
         static let bigRowHeight: CGFloat = 70
         static let bigInset: CGFloat = 20

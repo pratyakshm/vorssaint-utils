@@ -19,13 +19,12 @@ struct NotchCalendarSelection: View {
                         .padding(.top, 10).padding(.bottom, 2)
                 }
                 ForEach(group) { choice in
-                    Toggle(isOn: shown(choice.id)) {
+                    SwitchLine(isOn: shown(choice.id), vertical: 0) {
                         HStack(spacing: DS.Settings.gap) {
                             Circle().fill(choice.color.color).frame(width: 9, height: 9)
                             Text(choice.title).lineLimit(1)
                         }
                     }
-                    .frame(minHeight: DS.Settings.controlHeight)
                     .accessibilityLabel(choice.title)
                     if choice.id != group.last?.id { IslandRule() }
                 }

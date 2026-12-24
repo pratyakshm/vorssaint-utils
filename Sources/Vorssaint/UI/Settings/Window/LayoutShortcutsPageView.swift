@@ -49,15 +49,18 @@ struct LayoutShortcutsPageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Edge to edge, so the whole row is the switch.
+    private static let wholeRow = SettingsToggleStyle(
+        insets: EdgeInsets(top: 0, leading: DS.Settings.rowInset, bottom: 0, trailing: DS.Settings.rowInset),
+        minHeight: DS.Settings.rowHeight)
+
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Toggle(isOn: masterBinding) {
                 SettingLabel(title: wl.shortcuts, note: nil, warning: nil,
                              icon: "rectangle.split.2x2", iconTint: DS.Settings.tint(for: .windows))
             }
-            .toggleStyle(SettingsToggleStyle())
-            .padding(.horizontal, DS.Settings.rowInset)
-            .frame(minHeight: DS.Settings.rowHeight)
+            .toggleStyle(Self.wholeRow)
 
             if isActive, !permissions.accessibility {
                 Rectangle().fill(DS.Settings.rule).frame(height: 1)
@@ -83,12 +86,11 @@ struct LayoutShortcutsPageView: View {
                     .font(DS.Settings.control)
                     .foregroundStyle(DS.Settings.ink)
             }
-            .toggleStyle(SettingsToggleStyle())
+            .toggleStyle(Self.wholeRow)
             .disabled(!isActive)
             .opacity(isActive ? 1 : 0.46)
-            .padding(.horizontal, DS.Settings.rowInset)
-            .frame(minHeight: DS.Settings.rowHeight)
         }
+        .clipShape(RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
         .modifier(GroupSurface())
     }
 

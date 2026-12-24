@@ -162,8 +162,12 @@ struct IslandControlRows: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(NotchControlItem.primary) { item in
-                SettingLine(title: item.title(l10n), note: item.blocker) {
-                    IslandControlSwitch(item: item, hidden: $hidden)
+                if item.isAvailable() {
+                    SwitchLine(isOn: shown(item.rawValue, in: $hidden)) { Text(item.title(l10n)) }
+                } else {
+                    SettingLine(title: item.title(l10n), note: item.blocker) {
+                        IslandControlSwitch(item: item, hidden: $hidden)
+                    }
                 }
                 if item != NotchControlItem.primary.last { IslandRule() }
             }

@@ -373,6 +373,8 @@ def main():
           + declaration(settings_root, "    private func footerBar<Content: View>(")
               .replace("    private func", "    func", 1)
           + "}\n"
+          + declaration(settings_root, "private struct MoreLink: View {")
+              .replace("private struct", "struct", 1).replace("sidebar: SettingsSidebar", "sidebar: FeatureHubLayoutTests.Sidebar", 1)
           + declaration("Sources/Vorssaint/UI/Settings/Window/HomeTiles.swift", "struct SettingsLink: View {"))
     write("CleanerLayout.swift", "import SwiftUI\nextension CleanerLayoutTests.Results {\n"
           + "".join(declaration(cleaner_view, prefix).replace("    private ", "    @ViewBuilder\n    ", 1)

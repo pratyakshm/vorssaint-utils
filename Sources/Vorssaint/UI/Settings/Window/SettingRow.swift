@@ -133,6 +133,8 @@ struct SettingRow: View, Equatable {
     var style = Style.sheet
     var isSelected = false
     var isHighlighted = false
+    /// The room its card keeps beside it, which a switch takes clicks in too.
+    var reach = EdgeInsets()
     let model: SettingsModel
 
     @State private var isHovered = false
@@ -249,23 +251,26 @@ struct SettingRow: View, Equatable {
         }
     }
 
+    /// Results stand in a card with an inset of its own.
+    private var room: EdgeInsets {
+        isFound ? EdgeInsets(top: 0, leading: DS.Settings.bigInset, bottom: 0, trailing: DS.Settings.bigInset) : reach
+    }
+
     @ViewBuilder
     private func toggle(_ set: @escaping (Bool) -> Void) -> some View {
         let isOn = Binding(get: { state.value == .on(true) }, set: set)
+        let vertical: CGFloat = state.note != nil || state.warning != nil || isFound ? 6 : 2
         if case .shortcut(let role)? = setting.beside {
             recorder(role, isOn: isOn)
         } else if case .choice(let options, let get, let pick)? = setting.beside {
             // One layout for on and off: the switch stays the same view, so its
             // knob can slide.
             HStack(spacing: DS.Space.medium) {
-                Button { isOn.wrappedValue.toggle() } label: {
-                    HStack(spacing: 0) {
-                        label
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
+                HStack(spacing: 0) {
+                    label
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 if isOn.wrappedValue {
                     SettingsChoice(title: setting.title, options: options(), chosen: get(), custom: t.custom,
@@ -274,16 +279,19 @@ struct SettingRow: View, Equatable {
                     }
                     .layoutPriority(1)
                 }
-                Toggle(isOn: isOn) { Text(setting.title) }
-                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
-                    .layoutPriority(1)
+                RowSwitch.room.layoutPriority(1)
             }
-            .padding(.vertical, state.note != nil || state.warning != nil || isFound ? 6 : 2)
+            .padding(.vertical, vertical)
+            .frame(minHeight: minHeight)
+            .padding(room)
+            .background { RowSwitch(title: setting.title, isOn: isOn, trailing: room.trailing) }
+            .reaching(room)
         } else {
             Toggle(isOn: isOn) { label }
-                .toggleStyle(SettingsToggleStyle())
-                .padding(.vertical, state.note != nil || state.warning != nil || isFound ? 6 : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .toggleStyle(SettingsToggleStyle(insets: EdgeInsets(top: vertical, leading: room.leading,
+                                                                    bottom: vertical, trailing: room.trailing),
+                                                 minHeight: minHeight))
+                .reaching(room)
         }
     }
 
@@ -296,7 +304,7 @@ struct SettingRow: View, Equatable {
                                   includeInactiveConflicts: [.displayBrightnessDecrease, .displayBrightnessIncrease,
                                                              .keyboardBrightnessDecrease, .keyboardBrightnessIncrease]
                                       .contains(role),
-                                  drawsKeyCaps: true, isOn: isOn,
+                                  drawsKeyCaps: true, isOn: isOn, reach: room,
                                   additionalConflict: { shortcut in
                                       guard AppFeature.windowLayout.isAvailable else { return nil }
                                       return WindowLayoutService.shared.shortcutConflictTitle(shortcut)
@@ -304,11 +312,30 @@ struct SettingRow: View, Equatable {
                 model.change(setting, of: tool) {}
             }
             if let line = isFound ? inTool : state.note {
-                Text(line).font(DS.Settings.caption).foregroundStyle(DS.Settings.ink2).padding(.bottom, 6)
+                under(Text(line).foregroundStyle(DS.Settings.ink2), isOn)
             }
             if let warning = state.warning {
-                Text(warning).font(DS.Settings.caption).foregroundStyle(DS.Settings.warn).padding(.bottom, 6)
+                under(Text(warning).foregroundStyle(DS.Settings.warn), isOn)
             }
+        }
+    }
+
+    /// A line under a shortcut. It belongs to the row, so it flips its switch.
+    @ViewBuilder
+    private func under(_ text: Text, _ isOn: Binding<Bool>?) -> some View {
+        let line = text.font(DS.Settings.caption).padding(.bottom, 6)
+        if let isOn {
+            Button { isOn.wrappedValue.toggle() } label: {
+                line.multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(room)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(SettingsPressStyle.row)
+            .accessibilityRemoveTraits(.isButton)
+            .reaching(room)
+        } else {
+            line
         }
     }
 
@@ -320,44 +347,55 @@ struct SettingRow: View, Equatable {
         } else {
             isOn = false; canOpen = false
         }
+        let opens = canOpen || isFound
+        let height = minHeight ?? DS.Settings.controlHeight
+        let chevron: CGFloat = 16
+        // The switch lies behind it all. While the row opens its page, the name
+        // and the arrow stand in front with a click of their own.
         return HStack(spacing: DS.Space.medium) {
-            Button {
-                if isFound {
-                    model.show(tool, setting: model.catalog.settings.first { $0.setting.id == setting.id })
-                } else if canOpen {
-                    model.push(.page(tool: tool.id, setting: setting.id))
-                }
-            } label: {
+            Button(action: open) {
                 HStack(spacing: DS.Space.medium) {
                     label
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, state.note != nil || state.warning != nil ? 6 : 0)
-                .frame(minHeight: DS.Settings.controlHeight)
+                .padding(.leading, room.leading)
+                .frame(minHeight: height)
                 .contentShape(Rectangle())
             }
             .buttonStyle(SettingsPressStyle.row)
+            .allowsHitTesting(opens)
+            .accessibilityHidden(!opens)
 
-            Toggle(isOn: Binding(get: { isOn }, set: set)) { Text(setting.title) }
-                .toggleStyle(SettingsToggleStyle(showsLabel: false))
+            RowSwitch.room
 
-            if canOpen || isFound {
-                Button {
-                    if isFound {
-                        model.show(tool, setting: model.catalog.settings.first { $0.setting.id == setting.id })
-                    } else {
-                        model.push(.page(tool: tool.id, setting: setting.id))
-                    }
-                } label: {
+            if opens {
+                Button(action: open) {
                     Image(systemName: isFound ? "chevron.down" : "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(DS.Settings.ink2)
-                        .frame(width: 16, height: 24)
+                        .frame(width: chevron, height: height)
+                        .padding(.trailing, room.trailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
             }
+        }
+        .padding(.trailing, opens ? 0 : room.trailing)
+        .background {
+            RowSwitch(title: setting.title, isOn: Binding(get: { isOn }, set: set),
+                      trailing: room.trailing + (opens ? chevron + DS.Space.medium : 0))
+        }
+        .reaching(room)
+    }
+
+    /// Opens its page, or the tool this result belongs to.
+    private func open() {
+        if isFound {
+            model.show(tool, setting: model.catalog.settings.first { $0.setting.id == setting.id })
+        } else {
+            model.push(.page(tool: tool.id, setting: setting.id))
         }
     }
 
@@ -413,13 +451,7 @@ struct SettingRow: View, Equatable {
 
     /// Opens something: a page, or the tool this result belongs to.
     private var leading: some View {
-        Button {
-            if isFound {
-                model.show(tool, setting: model.catalog.settings.first { $0.setting.id == setting.id })
-            } else {
-                model.push(.page(tool: tool.id, setting: setting.id))
-            }
-        } label: {
+        Button(action: open) {
             HStack(spacing: DS.Space.medium) {
                 label
                 Spacer(minLength: 0)
@@ -484,6 +516,8 @@ struct SettingList: View {
     var grouped = false
     let model: SettingsModel
 
+    private static let cardInset = EdgeInsets(top: 0, leading: DS.Settings.rowInset, bottom: 0, trailing: DS.Settings.rowInset)
+
     private struct SectionGroup: Identifiable {
         let id: String
         let title: String?
@@ -519,9 +553,9 @@ struct SettingList: View {
                                 SettingRow(tool: tool, setting: setting,
                                            state: SettingState(setting, of: tool, parentEnabled: parentEnabled),
                                            isSelected: model.selection?.id == setting.id,
-                                           isHighlighted: model.highlight == setting.id, model: model)
+                                           isHighlighted: model.highlight == setting.id, reach: Self.cardInset, model: model)
                                     .equatable()
-                                    .padding(.horizontal, DS.Settings.rowInset)
+                                    .padding(Self.cardInset)
                                 if index < group.items.count - 1 {
                                     Rectangle()
                                         .fill(DS.Settings.rule)

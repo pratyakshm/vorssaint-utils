@@ -144,18 +144,24 @@ struct ToolRow: View, Equatable {
     private var hasLine: Bool { style != .plain }
     private var isOff: Bool { !state.counts && !tool.features.isEmpty }
     private var opens: Bool { hasLine || model.opens(tool) }
+    /// A row that leads nowhere is its switch, all of it.
+    private var flips: Bool { !opens && state.isOn != nil }
     private var icon: CGFloat { hasLine ? 28 : DS.Settings.bigIcon }
     private var hasControls: Bool { state.needButton != nil || state.opensWindow || state.isOn != nil }
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { model.activate(tool) } label: { label }
-                .buttonStyle(SettingsPressStyle.row)
-                .allowsHitTesting(opens)
-                .accessibilityRemoveTraits(opens ? [] : .isButton)
-                .accessibilityLabel(state.title)
-                .accessibilityValue([hasLine ? state.line : nil, state.needText ?? state.readout]
-                    .compactMap { $0 }.joined(separator: ", "))
+            if flips {
+                label.allowsHitTesting(false).accessibilityHidden(true)
+            } else {
+                Button { model.activate(tool) } label: { label }
+                    .buttonStyle(SettingsPressStyle.row)
+                    .allowsHitTesting(opens)
+                    .accessibilityRemoveTraits(opens ? [] : .isButton)
+                    .accessibilityLabel(state.title)
+                    .accessibilityValue([hasLine ? state.line : nil, state.needText ?? state.readout]
+                        .compactMap { $0 }.joined(separator: ", "))
+            }
 
             if hasControls {
                 HStack(spacing: 14) {
@@ -169,12 +175,20 @@ struct ToolRow: View, Equatable {
                             .accessibilityLabel("\(model.catalog.context.t.open) \(state.title)")
                     }
 
-                    if let isOn = state.isOn {
-                        Toggle(isOn: Binding(get: { isOn }, set: { model.turn(tool, on: $0) })) { Text(state.title) }
+                    if flips {
+                        RowSwitch.room
+                    } else if let isOn = state.isOn {
+                        Toggle(isOn: switched(isOn)) { Text(state.title) }
                             .toggleStyle(SettingsToggleStyle(showsLabel: false))
                     }
                 }
                 .padding(.trailing, DS.Settings.bigInset)
+            }
+        }
+        .background {
+            if flips, let isOn = state.isOn {
+                RowSwitch(title: state.title, isOn: switched(isOn), trailing: DS.Settings.bigInset)
+                    .accessibilityHint(state.needText ?? state.readout ?? "")
             }
         }
         .background {
@@ -191,8 +205,12 @@ struct ToolRow: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
-        .onHover { inside in isHovered = inside && opens }
+        .onHover { inside in isHovered = inside && (opens || flips) }
         .opensInTab(model.page(of: .tool(tool.id)), model)
+    }
+
+    private func switched(_ isOn: Bool) -> Binding<Bool> {
+        Binding(get: { isOn }, set: { model.turn(tool, on: $0) })
     }
 
     private var label: some View {

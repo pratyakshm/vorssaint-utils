@@ -290,15 +290,11 @@ private struct OutputSwitcherDevicesControl: View {
                     .font(DS.Font.caption)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(universalOutputDevices) { device in
-                    HStack {
-                        Text(deviceTitle(device))
-                            .font(DS.Font.body)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Toggle(deviceTitle(device), isOn: selectionBinding(for: device.uid))
-                            .labelsHidden()
+                VStack(spacing: 0) {
+                    ForEach(universalOutputDevices) { device in
+                        SwitchLine(isOn: selectionBinding(for: device.uid)) {
+                            Text(deviceTitle(device)).lineLimit(1).truncationMode(.middle)
+                        }
                     }
                 }
             }

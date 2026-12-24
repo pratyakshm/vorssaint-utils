@@ -39,22 +39,20 @@ struct IslandAgentRows: View {
 
     private func row(_ provider: AgentProvider, _ isOn: Binding<Bool>) -> some View {
         let text = FeatureStrings.notchAgents(l10n.language)
-        return HStack(spacing: DS.Settings.gap) {
-            NotchAgentMark(provider: provider, size: 15)
-                .frame(width: DS.Settings.iconSlot)
-                .accessibilityHidden(true)
-            SettingLine(title: provider.displayName) {
-                HStack(spacing: DS.Space.medium) {
-                    if roots[provider] == false {
-                        Text(text.notFound).font(DS.Settings.readout).foregroundStyle(DS.Settings.ink2)
-                    }
-                    // One agent stays on; turning the section off stops all.
-                    Toggle(provider.displayName, isOn: isOn)
-                        .toggleStyle(SettingsToggleStyle(showsLabel: false))
-                        .disabled(isOn.wrappedValue && [claude, codex, opencode, copilot, cursor].filter { $0 }.count <= 1)
+        return SwitchLine(isOn: isOn) {
+            HStack(spacing: DS.Settings.gap) {
+                NotchAgentMark(provider: provider, size: 15)
+                    .frame(width: DS.Settings.iconSlot)
+                    .accessibilityHidden(true)
+                Text(provider.displayName)
+                Spacer(minLength: 0)
+                if roots[provider] == false {
+                    Text(text.notFound).font(DS.Settings.readout).foregroundStyle(DS.Settings.ink2)
                 }
             }
         }
+        // One agent stays on; turning the section off stops all.
+        .disabled(isOn.wrappedValue && [claude, codex, opencode, copilot, cursor].filter { $0 }.count <= 1)
     }
 
     /// A saved profile can require several directory and permission checks.

@@ -15,6 +15,21 @@ Append one timestamped entry per migration slice below.
 
 ## Log
 
+### 2026-12-24 — Settings sidebar and one column
+
+- Home shows the six tools used most (`SettingsModel.homeTools`), no longer the places: those are in the sidebar only. More under Home opens the sidebar.
+- `HomeTiles.swift`: tiles are one flat `DS.Settings.placeFill`, very light. `tileTop` and `tileEdge` are gone, and so is every gradient behind a tile.
+- A page view that holds a `ScrollViewReader` must not be `Equatable` by its model: SwiftUI compares what the closure holds and keeps the old list. `StillPage` around it is.
+- `SettingsSidebar.swift`: Home, the places in a fixed order, App settings at the bottom. Solid `DS.Settings.sidebar`, one pill in the place's own color. No edge, shadow or material.
+- `slides(with:)` moves whatever goes with the sidebar: layout happens once, then only an offset runs. `SettingsSidebar` holds the open state apart from `SettingsModel`, so the page is not drawn again. Closed, the list leaves the window.
+- `column` is 640 on every page and `margin` 40; `wideColumn` is gone. Title and question start at the column's edge, the back arrow hangs in the margin, and only the words fade.
+
+### 2026-12-24 — Settings rows are their switch
+
+- A click anywhere on a row with a switch flips it, edge to edge; the knob stretches and the row lights up while held. Rows with an arrow still open their page.
+- `SettingsControls.swift`: `SettingsToggleStyle` takes `insets` and `minHeight`. `RowSwitch` lies behind a row that also holds a button, menu or recorder; `SwitchLine` is a row with only a label and its switch. Use these instead of a bare switch beside a label.
+- Still only the switch: rows that drag as a whole (`IslandOrderRows`) and snippets, whose name opens the editor.
+
 ### 2026-12-24 01:09 — Settings motion
 
 - New `DS.Motion` in `Theme.swift`: `press`, `hover`, `change`, `enter`, `travel`, `rise`, `stagger`. No other curve or duration in `UI/Settings/Window/`. Calm springs without a bounce; a click moves things, a key acts at once.

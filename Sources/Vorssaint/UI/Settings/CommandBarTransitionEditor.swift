@@ -30,13 +30,10 @@ struct CommandBarTransitionEditor: View {
                 }
             }
             group(nil) {
-                SettingLine(title: "Window follows the scale") {
-                    Toggle("Window follows the scale", isOn: Binding(get: { draft.followWindow }, set: {
-                        draft.followWindow = $0
-                        save()
-                    }))
-                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
-                }
+                SwitchLine(isOn: Binding(get: { draft.followWindow }, set: {
+                    draft.followWindow = $0
+                    save()
+                })) { Text("Window follows the scale") }
                 IslandRule()
                 SettingLine(title: "Config", note: importError) {
                     HStack(spacing: DS.Space.small) {
@@ -69,6 +66,7 @@ struct CommandBarTransitionEditor: View {
             }
             VStack(spacing: 0) { rows() }
                 .padding(.horizontal, DS.Settings.rowInset)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Settings.groupRadius, style: .continuous))
                 .modifier(GroupSurface())
         }
     }

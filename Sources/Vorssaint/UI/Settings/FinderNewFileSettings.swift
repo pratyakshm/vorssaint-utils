@@ -70,7 +70,7 @@ struct FinderNewFileSettings: View {
                     }
                     return provider
                 }
-            Image(systemName: item.symbol).frame(width: 18)
+            Image(systemName: item.symbol).frame(width: 18).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.menuTitle(strings))
                 Text(item.outputName + " · " + (item.template?.name ??
@@ -80,6 +80,7 @@ struct FinderNewFileSettings: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .allowsHitTesting(false)
             Spacer()
             if item.canDelete {
                 Button { remove(item) } label: { Image(systemName: "trash") }
@@ -93,21 +94,20 @@ struct FinderNewFileSettings: View {
                 .help(l10n.s.menuEdit)
                 .accessibilityLabel(l10n.s.menuEdit + ": " + item.displayName(strings))
                 .frame(width: 18)
-            Toggle(isOn: Binding(get: {
+            RowSwitch.room
+        }
+        .padding(.vertical, 5)
+        // The handle still drags, and the buttons keep their clicks.
+        .background {
+            RowSwitch(title: item.displayName(strings), isOn: Binding(get: {
                 items.first(where: { $0.id == item.id })?.isEnabled ?? false
             }, set: { value in
                 var updated = items
                 guard let index = updated.firstIndex(where: { $0.id == item.id }) else { return }
                 updated[index].enabled = value
                 persist(updated)
-            })) {
-                Text(item.displayName(strings))
-            }
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.small)
+            }))
         }
-        .padding(.vertical, 5)
         .contentShape(Rectangle())
     }
 

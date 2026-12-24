@@ -18,7 +18,7 @@ final class SettingsModel: ObservableObject {
     }
 
     enum Place: Equatable, Codable {
-        /// The few most used places with something on.
+        /// The question, and the few tools used most.
         case home
         /// One place: its tools that are on, then what can be added.
         case place(ToolPlace.ID)
@@ -27,12 +27,14 @@ final class SettingsModel: ObservableObject {
         case page(tool: String, setting: String?)
     }
 
+    let sidebar = SettingsSidebar()
+
     /// One thing the arrow keys stop at.
     enum Item: Equatable {
         case place(ToolPlace.ID)
         case tool(String)
         case setting(tool: String, id: String)
-        /// Shows the rest: places on Home, tools that are off in a place.
+        /// Shows the rest of a place: its tools that are off.
         case more
 
         /// Also the scroll position's name.
@@ -134,11 +136,9 @@ final class SettingsModel: ObservableObject {
     }
 
     var searchIsFocused = false
-    /// Home's order, fixed while the window is open so nothing moves away
+    /// Home's tools, fixed while the window is open so nothing moves away
     /// from the pointer.
-    private var order: [ToolPlace.ID] = []
-    /// How many of them Home shows before More.
-    private var homeCount = 0
+    private var homeIDs: [String] = []
     /// What counted as on when this screen appeared, so a tool switched on or
     /// off keeps its place until the next one.
     private var settled: Set<String> = []
@@ -214,13 +214,10 @@ final class SettingsModel: ObservableObject {
     /// windows stays where it was.
     func willOpen(wasVisible: Bool) {
         if !wasVisible {
-            let used = ToolUsage.order(ToolPlace.all.map { place in
-                (id: place.id.rawValue, features: place.tools.compactMap(catalog.tool).flatMap(\.features))
-            }).compactMap(ToolPlace.ID.init(rawValue:))
-            let needing = Set(offeredTools.filter { need(of: $0) != nil }.compactMap { ToolPlace.of($0)?.id })
-            let on = used.filter { tools(in: .with($0)).contains(where: \.isOn) }
-            order = on.filter(needing.contains) + on.filter { !needing.contains($0) } + used.filter { !on.contains($0) }
-            homeCount = min(HomeTiles.most, on.count)
+            let offered = offeredTools
+            let on = Set(offered.filter(\.isOn).map(\.id))
+            let used = ToolUsage.order(offered.map { (id: $0.id, features: $0.features) })
+            homeIDs = Array((used.filter(on.contains) + used.filter { !on.contains($0) }).prefix(HomeTiles.most))
             if hasOpened { openHome() } else { restoreTabs() }
             hasOpened = true
             arrive(.reveal)
@@ -232,7 +229,7 @@ final class SettingsModel: ObservableObject {
         guard visible != isVisible else { return }
         isVisible = visible
         if visible {
-            if order.isEmpty { willOpen(wasVisible: false) }
+            if homeIDs.isEmpty { willOpen(wasVisible: false) }
             defaultsObserver = DefaultsChangeObserver.observe { [weak self] in self?.touch() }
             activationObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -334,7 +331,7 @@ final class SettingsModel: ObservableObject {
     }
 
     var showsMore: Bool { opened.contains("\(place)") }
-    /// A click on More or Add, or the same by key.
+    /// A click on Add, or the same by key.
     func showMore() {
         arrive(.reveal)
         guard DS.Motion.isClick, let motion else {
@@ -359,13 +356,8 @@ final class SettingsModel: ObservableObject {
         return (on, all.filter { tool in !on.contains { $0.id == tool.id } })
     }
 
-    /// The few places Home opens with, and the ones behind More.
-    var homePlaces: (first: [ToolPlace], more: [ToolPlace]) {
-        func offered(_ ids: ArraySlice<ToolPlace.ID>) -> [ToolPlace] {
-            ids.map(ToolPlace.with).filter { !tools(in: $0).isEmpty }
-        }
-        return (offered(order.prefix(homeCount)), offered(order.dropFirst(homeCount)))
-    }
+    /// The tools used most. Where everything is, the sidebar says.
+    var homeTools: [Tool] { homeIDs.compactMap(catalog.tool).filter(\.isOffered) }
 
     /// Editors that fill a page however few settings they are.
     private static let fullPages: Set = ["radialMenu"]
@@ -379,6 +371,31 @@ final class SettingsModel: ObservableObject {
     func inlineSettings(of tool: Tool) -> [Setting] {
         guard isInline(tool), tool.unavailableNote?() == nil, tool.main?.isOn ?? true else { return [] }
         return tool.settings.filter(tool.shows)
+    }
+
+    /// The sidebar's places, in an order that never changes.
+    private static let sidebarOrder: [ToolPlace.ID] = [.launch, .windows, .island, .apps, .write, .capture, .mac,
+                                                       .sleep, .sound, .input]
+
+    /// Home, the places that offer a tool, and App settings, always last.
+    var sidebarItems: [SidebarLine] {
+        let c = catalog.context
+        var items = [SidebarLine(place: .home, page: .home,
+                                         title: SettingsNavigationStrings.localized(c.language).home)]
+        for id in Self.sidebarOrder where !tools(in: .with(id)).isEmpty {
+            items.append(SidebarLine(place: .place(id), page: page(of: .place(id)) ?? .place(id),
+                                             title: ToolPlace.with(id).title(c)))
+        }
+        items.append(SidebarLine(place: .app, page: .app, title: c.t.appSettings))
+        return items
+    }
+
+    /// The line the front page belongs to. Results belong to none.
+    var sidebarPlace: Place? {
+        guard !isSearching else { return nil }
+        guard case .page(let id, _) = place else { return place }
+        guard let tool = catalog.tool(id) else { return nil }
+        return tool.group == .app ? .app : ToolPlace.of(tool).map { .place($0.id) }
     }
 
     /// What Home or a place asks for once, on top of its tiles or rows.
@@ -441,11 +458,7 @@ final class SettingsModel: ObservableObject {
             return (setting == nil && tool.main != nil ? [.tool(id)] : [])
                 + pageSettings(tool: tool, setting: setting).map { .setting(tool: id, id: $0.id) }
         }
-        if place == .home {
-            let (first, more) = homePlaces
-            let all = showsMore || first.isEmpty
-            return (all ? first + more : first).map { .place($0.id) } + (all || more.isEmpty ? [] : [.more])
-        }
+        if place == .home { return homeTools.map { .tool($0.id) } }
         let hasMore: Bool
         if case .place(let id) = place {
             let split = split(.with(id))
@@ -551,6 +564,33 @@ final class SettingsModel: ObservableObject {
             if setting == nil, let owner = catalog.tool(tool) { refreshNotices(for: owner) }
             ToolUsage.record(tool)
         }
+    }
+
+    /// A click in the sidebar: the page replaces whatever this tab was showing,
+    /// also when that lies deeper in the same place.
+    func pick(_ page: Place) {
+        if isCommandClick {
+            openTab(page)
+            return
+        }
+        sidebar.uncover()
+        let next: [Place] = page == .home ? [.home] : [.home, page]
+        guard stack != next || isSearching else { return }
+        if page == .home {
+            goHome()
+        } else {
+            query = ""
+            scrollOffsets.removeAll()
+            opened = []
+            selection = nil
+            highlight = nil
+            stack = next
+            if case .page(let id, _) = page, let tool = catalog.tool(id) {
+                refreshNotices(for: tool)
+                ToolUsage.record(id)
+            }
+        }
+        arrive(.pick)
     }
 
     func back() {
@@ -714,7 +754,7 @@ final class SettingsModel: ObservableObject {
         } else if destination.page == .features {
             if !isInside { changeTabs { $0.goToTab(showing: [{ $0 == .home }]) } }
             goHome()
-            openMore()
+            sidebar.reveal()
         } else if FeatureVisibilitySupport.features(for: destination.page).isEmpty {
             if !isInside { changeTabs { $0.goToTab(showing: [{ $0 == .app }]) } }
             if place != .app { stack = [.home, .app] }
@@ -775,7 +815,7 @@ final class SettingsModel: ObservableObject {
             guard let tool = catalog.tool(id) else { return }
             show(tool, setting: catalog.settings.first { $0.setting.id == setting && $0.tool.id == id }, newTab: true)
         } else {
-            openTab([.home, place])
+            openTab(place == .home ? [.home] : [.home, place])
         }
     }
 
@@ -791,7 +831,9 @@ final class SettingsModel: ObservableObject {
         case .place(let id):
             return onlyTool(in: .with(id)).map { .page(tool: $0.id, setting: nil) } ?? .place(id)
         case .tool(let id):
-            guard let tool = catalog.tool(id), opensPage(tool) else { return nil }
+            guard let tool = catalog.tool(id) else { return nil }
+            // From Home, a tool without a page of its own leads to its place.
+            guard opensPage(tool) else { return isOnHome ? ToolPlace.of(tool).map { .place($0.id) } : nil }
             let page = Place.page(tool: id, setting: nil)
             return isSearching || place != page ? page : nil
         case .setting(let tool, let id):
@@ -973,9 +1015,13 @@ final class SettingsModel: ObservableObject {
             changeTabs { $0.step(flags.contains(.shift) ? -1 : 1) }
             return true
         }
-        guard flags.subtracting(.shift) == .command else { return false }
         // As the menus read a key on a keyboard without Latin letters.
         let letter = event.characters(byApplyingModifiers: .command)?.lowercased()
+        if flags == [.control, .command], letter == "s" {
+            if !event.isARepeat { sidebar.toggle() }
+            return true
+        }
+        guard flags.subtracting(.shift) == .command else { return false }
         if flags.contains(.shift) {
             switch (letter, key) {
             case ("t", _): changeTabs { $0.reopen() }
@@ -1023,6 +1069,7 @@ final class SettingsModel: ObservableObject {
             return true
         }
         guard flags.subtracting(.shift).isEmpty else { return false }
+        if event.keyCode == 53, sidebar.uncover() { return true }
         // A text line, a table, or a page that is an editor: its keys are its own.
         if editor != nil, !searchIsFocused { return false }
         if responder is NSTableView { return false }
@@ -1070,7 +1117,8 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Home is a grid: up and down move by a row of tiles.
-    private var onTiles: Bool { place == .home && !isSearching && selection != nil }
+    private var onTiles: Bool { isOnHome && selection != nil }
+    private var isOnHome: Bool { place == .home && !isSearching }
 
     private func move(_ step: Int) -> Bool {
         let items = items
@@ -1092,7 +1140,7 @@ final class SettingsModel: ObservableObject {
     }
 
     private func flip(_ item: Item) -> Bool {
-        if item == .more { return press(item) }
+        if item == .more || isOnHome { return press(item) }
         if case .place = item { return press(item) }
         if case .tool(let id) = item, let tool = catalog.tool(id), tool.unavailableNote?() == nil,
            let main = tool.main {
@@ -1140,7 +1188,7 @@ final class SettingsModel: ObservableObject {
         case .tool(let id):
             guard let tool = catalog.tool(id) else { return false }
             if case .page(id, _) = place, !isSearching { return flip(item) }
-            if !opens(tool) { return flip(item) }
+            if !opens(tool), !isOnHome { return flip(item) }
             activate(tool)
         case .setting(let id, let settingID):
             guard let tool = catalog.tool(id),

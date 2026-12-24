@@ -8,9 +8,15 @@ import SwiftUI
 struct SettingsToggleStyle: ToggleStyle {
     /// Off where the label is a row of its own with an independent tap target.
     var showsLabel = true
+    /// The room around the label and the switch. It takes the click too.
+    var insets = EdgeInsets()
+    var minHeight: CGFloat?
+    /// Fills the row it lies behind, with nothing but the switch drawn at the
+    /// right. See `RowSwitch`.
+    var fillsRow = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Switch(configuration: configuration, showsLabel: showsLabel)
+        Switch(configuration: configuration, style: self)
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
             }
@@ -18,7 +24,7 @@ struct SettingsToggleStyle: ToggleStyle {
 
     private struct Switch: View {
         let configuration: Configuration
-        let showsLabel: Bool
+        let style: SettingsToggleStyle
         @State private var clicked = false
 
         var body: some View {
@@ -28,31 +34,84 @@ struct SettingsToggleStyle: ToggleStyle {
             } label: {
                 configuration.label
             }
-            .buttonStyle(Look(isOn: configuration.isOn, showsLabel: showsLabel))
+            .buttonStyle(Look(isOn: configuration.isOn, style: style))
             .modifier(ClickMotion(value: configuration.isOn, clicked: $clicked))
         }
     }
 
     private struct Look: ButtonStyle {
         let isOn: Bool
-        let showsLabel: Bool
+        let style: SettingsToggleStyle
 
         func makeBody(configuration: Configuration) -> some View {
-            if showsLabel {
+            if style.showsLabel || style.fillsRow {
                 HStack(spacing: DS.Space.medium) {
-                    configuration.label
-                        .font(DS.Settings.control)
-                        .foregroundStyle(DS.Settings.ink)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if style.showsLabel {
+                        configuration.label
+                            .font(DS.Settings.control)
+                            .foregroundStyle(DS.Settings.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: 0)
                     SwitchArt(isOn: isOn, isPressed: configuration.isPressed)
                 }
+                .padding(style.insets)
+                .frame(minHeight: style.minHeight, maxHeight: style.fillsRow ? .infinity : nil)
+                // The knob can be far from the pointer, so a held row lights up
+                // as well. Without room around it the light would cut the text.
+                .background(DS.Settings.hover
+                    .opacity(configuration.isPressed && style.insets.trailing > 0 ? 1 : 0)
+                    .animation(DS.Motion.press, value: configuration.isPressed))
                 .contentShape(Rectangle())
             } else {
                 SwitchArt(isOn: isOn, isPressed: configuration.isPressed)
             }
         }
+    }
+}
+
+/// The one switch of a row that also holds a button, a menu or a recorder. It
+/// lies behind the whole row, so a click on any free spot flips it; words in
+/// front let the click through and controls there keep their own. The row
+/// leaves `room` for the switch.
+struct RowSwitch: View {
+    let title: String
+    @Binding var isOn: Bool
+    /// From the switch to the end of the row.
+    var trailing: CGFloat = 0
+
+    static var room: some View { Color.clear.frame(width: 38, height: 24).allowsHitTesting(false) }
+
+    var body: some View {
+        Toggle(isOn: $isOn) { Text(title) }
+            .toggleStyle(SettingsToggleStyle(showsLabel: false, insets: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: trailing),
+                                             fillsRow: true))
+    }
+}
+
+/// A row that is nothing but a label and its switch, for views that draw their
+/// own rows. It reaches over the inset of the card around it.
+struct SwitchLine<Label: View>: View {
+    @Binding var isOn: Bool
+    var vertical: CGFloat = 2
+    var minHeight = DS.Settings.controlHeight
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Toggle(isOn: $isOn) { label }
+            .toggleStyle(SettingsToggleStyle(insets: EdgeInsets(top: vertical, leading: DS.Settings.rowInset,
+                                                                bottom: vertical, trailing: DS.Settings.rowInset),
+                                             minHeight: minHeight))
+            .padding(.horizontal, -DS.Settings.rowInset)
+    }
+}
+
+extension View {
+    /// Lets a row reach into the room its card keeps around it, and moves
+    /// nothing.
+    func reaching(_ reach: EdgeInsets) -> some View {
+        padding(EdgeInsets(top: -reach.top, leading: -reach.leading, bottom: -reach.bottom, trailing: -reach.trailing))
     }
 }
 

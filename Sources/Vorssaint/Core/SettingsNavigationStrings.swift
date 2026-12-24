@@ -8,60 +8,62 @@ struct SettingsNavigationStrings {
     /// The names macOS gives its own sidebar command in each language.
     let showSidebar: String
     let hideSidebar: String
+    /// The first line of the Settings sidebar.
+    let home: String
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
         case .enUS:
             return Self(go: "Go", back: "Back", forward: "Forward",
-                        showSidebar: "Show Sidebar", hideSidebar: "Hide Sidebar")
+                        showSidebar: "Show Sidebar", hideSidebar: "Hide Sidebar", home: "Home")
         case .nl:
             return Self(go: "Ga", back: "Vorige", forward: "Volgende",
-                        showSidebar: "Toon navigatiekolom", hideSidebar: "Verberg navigatiekolom")
+                        showSidebar: "Toon navigatiekolom", hideSidebar: "Verberg navigatiekolom", home: "Start")
         case .ptBR:
             return Self(go: "Ir", back: "Voltar", forward: "Avançar",
-                        showSidebar: "Mostrar Barra Lateral", hideSidebar: "Ocultar Barra Lateral")
+                        showSidebar: "Mostrar Barra Lateral", hideSidebar: "Ocultar Barra Lateral", home: "Início")
         case .tr:
             return Self(go: "Git", back: "Geri", forward: "İleri",
-                        showSidebar: "Kenar Çubuğunu Göster", hideSidebar: "Kenar Çubuğunu Gizle")
+                        showSidebar: "Kenar Çubuğunu Göster", hideSidebar: "Kenar Çubuğunu Gizle", home: "Ana Sayfa")
         case .ru:
             return Self(go: "Переход", back: "Назад", forward: "Вперёд",
-                        showSidebar: "Показать боковое меню", hideSidebar: "Скрыть боковое меню")
+                        showSidebar: "Показать боковое меню", hideSidebar: "Скрыть боковое меню", home: "Главная")
         case .es:
             return Self(go: "Ir", back: "Atrás", forward: "Adelante",
-                        showSidebar: "Mostrar barra lateral", hideSidebar: "Ocultar barra lateral")
+                        showSidebar: "Mostrar barra lateral", hideSidebar: "Ocultar barra lateral", home: "Inicio")
         case .ca:
             return Self(go: "Ves‑hi", back: "Enrere", forward: "Endavant",
-                        showSidebar: "Mostra la barra lateral", hideSidebar: "Oculta la barra lateral")
+                        showSidebar: "Mostra la barra lateral", hideSidebar: "Oculta la barra lateral", home: "Inici")
         case .sk:
             return Self(go: "Prejsť", back: "Späť", forward: "Vpred",
-                        showSidebar: "Zobraziť postranný panel", hideSidebar: "Skryť postranný panel")
+                        showSidebar: "Zobraziť postranný panel", hideSidebar: "Skryť postranný panel", home: "Domov")
         case .cs:
             return Self(go: "Přejít", back: "Zpět", forward: "Vpřed",
-                        showSidebar: "Zobrazit boční panel", hideSidebar: "Skrýt boční panel")
+                        showSidebar: "Zobrazit boční panel", hideSidebar: "Skrýt boční panel", home: "Domů")
         case .de:
             return Self(go: "Gehe zu", back: "Zurück", forward: "Vorwärts",
-                        showSidebar: "Seitenleiste einblenden", hideSidebar: "Seitenleiste ausblenden")
+                        showSidebar: "Seitenleiste einblenden", hideSidebar: "Seitenleiste ausblenden", home: "Start")
         case .fr:
             return Self(go: "Aller", back: "Précédent", forward: "Suivant",
-                        showSidebar: "Afficher la barre latérale", hideSidebar: "Masquer la barre latérale")
+                        showSidebar: "Afficher la barre latérale", hideSidebar: "Masquer la barre latérale", home: "Accueil")
         case .it:
             return Self(go: "Vai", back: "Indietro", forward: "Avanti",
-                        showSidebar: "Mostra barra laterale", hideSidebar: "Nascondi barra laterale")
+                        showSidebar: "Mostra barra laterale", hideSidebar: "Nascondi barra laterale", home: "Inizio")
         case .ja:
             return Self(go: "移動", back: "戻る", forward: "進む",
-                        showSidebar: "サイドバーを表示", hideSidebar: "サイドバーを非表示")
+                        showSidebar: "サイドバーを表示", hideSidebar: "サイドバーを非表示", home: "ホーム")
         case .ko:
             return Self(go: "이동", back: "뒤로", forward: "앞으로",
-                        showSidebar: "사이드바 보기", hideSidebar: "사이드바 가리기")
+                        showSidebar: "사이드바 보기", hideSidebar: "사이드바 가리기", home: "홈")
         case .uk:
             return Self(go: "Перейти", back: "Назад", forward: "Уперед",
-                        showSidebar: "Показати бічну панель", hideSidebar: "Сховати бічну панель")
+                        showSidebar: "Показати бічну панель", hideSidebar: "Сховати бічну панель", home: "Головна")
         case .zhHans:
             return Self(go: "前往", back: "后退", forward: "前进",
-                        showSidebar: "显示边栏", hideSidebar: "隐藏边栏")
+                        showSidebar: "显示边栏", hideSidebar: "隐藏边栏", home: "主页")
         case .zhTW, .zhHK:
             return Self(go: "前往", back: "上一頁", forward: "下一頁",
-                        showSidebar: "顯示側邊欄", hideSidebar: "隱藏側邊欄")
+                        showSidebar: "顯示側邊欄", hideSidebar: "隱藏側邊欄", home: "首頁")
         }
     }
 }

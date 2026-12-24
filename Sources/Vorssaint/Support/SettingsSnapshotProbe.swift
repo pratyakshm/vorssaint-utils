@@ -12,8 +12,7 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// Renders the real Settings window offscreen to PNGs, so its pages can be
 /// inspected beside a running copy of the app. Usage:
 /// `--settings-snapshot <dir>`, with any of
-/// - `--page <name>`: only screens whose name starts with this: `home`, `all`
-///   (Home with More open), `app`, `search`, `place-<place id>`, `page-<tool id>` for
+/// - `--page <name>`: only screens whose name starts with this: `home`, `app`, `search`, `place-<place id>`, `page-<tool id>` for
 ///   a tool with a page, `sub-<setting id>` for a page inside a tool, `tabs`
 ///   for a window with three tabs and `tabs-many` for more than fit (default:
 ///   every one); `tool` or `tool-homebrew` takes the work tools' own windows,
@@ -23,6 +22,8 @@ private func enterSandbox(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 /// - `--appearance light|dark` (default dark; light files end in `-light`)
 /// - `--features saved|default|all`: which features count as installed
 ///   (default saved, this Mac's own choice; pages of others are left out)
+/// - `--sidebar shown|hidden` (default shown; a window too narrow for it opens
+///   without, and lays it over the page only when `shown` is asked for)
 /// - `--full-height`: grows the window until the page needs no scrolling
 ///
 /// Prints one line per page with its content height and how many windowfuls
@@ -68,6 +69,8 @@ enum SettingsSnapshotProbe {
         guard ["light", "dark"].contains(look) else { fail("--appearance needs light or dark") }
         let features = value("--features") ?? "saved"
         guard ["saved", "default", "all"].contains(features) else { fail("--features needs saved, default or all") }
+        let sidebar = value("--sidebar") ?? "shown"
+        guard ["shown", "hidden"].contains(sidebar) else { fail("--sidebar needs shown or hidden") }
         var size = CGSize(width: SettingsWindowLayout.size.width, height: SettingsWindowLayout.size.height)
         if let requested = value("--size") {
             let parts = requested.split(separator: "x").compactMap { Double($0) }
@@ -88,6 +91,7 @@ enum SettingsSnapshotProbe {
         Defaults.register()
         NotchControlItem.keyboardLightIsSupported = { BrightnessService.keyboardLightIsSupported }
         overrideFeatures(features)
+        override([DefaultsKey.settingsSidebarShown: sidebar == "shown"])
         if arguments[flag] == "--settings-timing" {
             SettingsTimingProbe.run(size: size, look: look, directory: directory)
         }
@@ -174,7 +178,6 @@ enum SettingsSnapshotProbe {
     private static func targets(query: String) -> [Target] {
         var result = [
             Target(name: "home") { _ in },
-            Target(name: "all") { $0.showMore() },
             Target(name: "app") { $0.push(.app) },
             Target(name: "search") { $0.query = query },
         ]
@@ -277,6 +280,10 @@ enum SettingsSnapshotProbe {
         window.setFrameOrigin(origin)
         window.orderFrontRegardless()
         SettingsWindowVisibility.shared.set(true)
+        if CommandLine.arguments.contains("--sidebar"), UserDefaults.standard.bool(forKey: DefaultsKey.settingsSidebarShown),
+           !SettingsModel.shared.sidebar.look.isOpen {
+            SettingsModel.shared.sidebar.toggle()
+        }
         advance(settleSeconds)
 
         var failures: [String] = []

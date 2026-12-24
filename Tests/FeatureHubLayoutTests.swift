@@ -16,18 +16,18 @@ enum FeatureHubLayoutTests {
 
     final class FooterModel: ObservableObject {
         enum Place: Equatable { case home, app }
-        enum Item { case more }
         @Published var isSearching = false
         @Published var place = Place.home
-        var pushed: [Place] = []
         let catalog = Catalog(language: .enUS, tools: [
             Tool("switcher", .windows, "Window switcher", "Switch apps", features: [.switcher]),
         ])
-        @Published var showsMore = false
-        var selection: Item?
-        let homePlaces = (first: [ToolPlace.ID.mac], more: [ToolPlace.ID.input])
-        func showMore() { showsMore = true }
-        func push(_ place: Place) { pushed.append(place) }
+        let sidebar = Sidebar()
+    }
+
+    final class Sidebar: ObservableObject {
+        struct Look { var isOpen = false }
+        @Published var look = Look()
+        func toggle() { look.isOpen.toggle() }
     }
 
     struct RootFooter: View {
@@ -35,7 +35,6 @@ enum FeatureHubLayoutTests {
         @ObservedObject var model: FooterModel
         @ObservedObject var runtime = FeatureRuntime.shared
         var t: SettingsCatalogStrings { model.catalog.context.t }
-        let column = DS.Settings.wideColumn
         var body: some View { footer }
     }
 
@@ -75,13 +74,13 @@ enum FeatureHubLayoutTests {
         let t = model.catalog.context.t
         TestLayout.settle(host)
         let textsOff = visibleStrings(in: host)
-        suite.expect(textsOff.contains(t.appSettings) && textsOff.contains(t.more) && !textsOff.contains(hub.restartButton),
+        suite.expect(textsOff.contains(t.more) && !textsOff.contains(hub.restartButton),
                      "SettingsRoot footer stays quiet while no unload is pending")
 
-        model.showMore()
+        model.sidebar.toggle()
         TestLayout.settle(host)
         let textsAll = visibleStrings(in: host)
-        suite.expect(textsAll.contains(t.appSettings) && !textsAll.contains(t.more), "SettingsRoot footer drops More once every place shows")
+        suite.expect(!textsAll.contains(t.more), "SettingsRoot footer drops More while the sidebar shows every place")
 
         runtime.needsRestartToUnload = true
         TestLayout.settle(host)

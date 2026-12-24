@@ -498,11 +498,9 @@ private struct KeepAwakeSessionRow: View {
     }
 
     private func row(status: String?) -> some View {
-        Toggle(isOn: sessionBinding) {
+        SwitchLine(isOn: sessionBinding, vertical: status == nil ? 2 : 6) {
             SettingLabel(title: SettingsOptionStrings(l10n.language).keepAwakeNow, note: status, warning: nil)
         }
-        .padding(.vertical, status == nil ? 2 : 6)
-        .frame(maxWidth: .infinity, minHeight: DS.Settings.controlHeight, alignment: .leading)
     }
 }
 

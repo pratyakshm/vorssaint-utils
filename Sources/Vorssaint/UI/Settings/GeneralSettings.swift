@@ -42,15 +42,14 @@ struct GeneralSettings: View {
 
     @ViewBuilder private var settingsLoginControls: some View {
         HStack(spacing: DS.Space.medium) {
-            Toggle(isOn: Binding(
+            SwitchLine(isOn: Binding(
                 get: { loginRegistration != .off },
                 set: { setLaunchAtLogin($0) }
-            )) {
+            ), vertical: DS.Space.xxSmall) {
                 SettingLabel(title: l10n.s.launchAtLogin,
                              note: loginRegistration == .needsApproval ? l10n.s.launchAtLoginNeedsApproval : nil,
                              warning: loginError)
             }
-            .toggleStyle(SettingsToggleStyle())
             .disabled(loginPending)
             if loginPending {
                 ProgressView().controlSize(.small)
@@ -61,8 +60,6 @@ struct GeneralSettings: View {
                 .buttonStyle(SettingsQuietStyle())
             }
         }
-        .padding(.vertical, DS.Space.xxSmall)
-        .frame(minHeight: DS.Settings.controlHeight)
     }
 
     private var fullPage: some View {

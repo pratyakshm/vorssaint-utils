@@ -406,6 +406,7 @@ struct ShortcutPreferenceRow: View {
     private let reservesClearButtonSpace: Bool
     private let drawsKeyCaps: Bool
     private let isOn: Binding<Bool>?
+    private let reach: EdgeInsets
     private let onChange: () -> Void
     private let additionalConflict: (GlobalShortcut) -> String?
     @AppStorage private var rawValue: String
@@ -427,6 +428,7 @@ struct ShortcutPreferenceRow: View {
          reservesClearButtonSpace: Bool = false,
          drawsKeyCaps: Bool = false,
          isOn: Binding<Bool>? = nil,
+         reach: EdgeInsets = EdgeInsets(),
          additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
          onChange: @escaping () -> Void) {
         self.role = role
@@ -442,6 +444,7 @@ struct ShortcutPreferenceRow: View {
         self.reservesClearButtonSpace = reservesClearButtonSpace
         self.drawsKeyCaps = drawsKeyCaps
         self.isOn = isOn
+        self.reach = reach
         self.additionalConflict = additionalConflict
         self.onChange = onChange
         _rawValue = AppStorage(wrappedValue: role.defaultShortcut.storageValue, role.storageKey)
@@ -539,25 +542,31 @@ struct ShortcutPreferenceRow: View {
     }
 
     /// The same recorder in the Settings window's look: the name, then the
-    /// keys. Reset and clear only show when they would do something.
+    /// keys. Reset and clear only show when they would do something. With a
+    /// switch, all of the row but its keys flips it, `reach` included.
     private var keyCapsRow: some View {
         HStack(spacing: DS.Space.small) {
             Text(label ?? l10n.s.shelfHotkeyLabel)
                 .font(DS.Settings.control)
                 .foregroundStyle(DS.Settings.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(isOn == nil)
+                .accessibilityHidden(isOn != nil)
             Spacer(minLength: DS.Space.medium)
             if isOn?.wrappedValue != false { keyCaps }
-            if let isOn {
-                Toggle(isOn: isOn) { Text(label ?? l10n.s.shelfHotkeyLabel) }
-                    .toggleStyle(SettingsToggleStyle(showsLabel: false))
-                    .disabled(!isEnabled)
-                    .padding(.leading, DS.Space.xSmall)
-            }
+            if isOn != nil { RowSwitch.room.padding(.leading, DS.Space.xSmall) }
         }
         .frame(minHeight: DS.Settings.controlHeight)
+        .padding(reach)
+        .background {
+            if let isOn {
+                RowSwitch(title: label ?? l10n.s.shelfHotkeyLabel, isOn: isOn, trailing: reach.trailing)
+                    .disabled(!isEnabled)
+            }
+        }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+        .reaching(reach)
     }
 
     @ViewBuilder
