@@ -18,7 +18,7 @@ struct HomeTiles: View {
         let asks = model.waitingPermissions.count
         // Every tile fits a new window (640 points) without scrolling.
         let room = 456 - CGFloat(asks) * 58 - CGFloat(rows - 1) * Self.gap
-        let height = min(112, max(60, (room / CGFloat(max(1, rows))).rounded(.down)))
+        let height = min(88, max(60, (room / CGFloat(max(1, rows))).rounded(.down)))
         VStack(spacing: Self.gap) {
             PermissionPrompts(model: model)
             Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {
@@ -79,12 +79,12 @@ private struct ToolTile: View, Equatable {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 18) {
-                SettingsGlyph(name: icon, tint: DS.Settings.placeTint(place), side: 40)
+            HStack(spacing: DS.Settings.bigGap) {
+                SettingsGlyph(name: icon, tint: DS.Settings.placeTint(place), side: 36)
                     .opacity(isOn ? 1 : 0.7)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(DS.Settings.tile)
+                        .font(DS.Settings.bigRow)
                         .foregroundStyle(isOn ? DS.Settings.ink : DS.Settings.ink2)
                     if let fact {
                         Text(fact)
@@ -96,21 +96,20 @@ private struct ToolTile: View, Equatable {
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, DS.Settings.bigInset)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
         }
-        .buttonStyle(TileStyle(fill: isOn ? DS.Settings.placeFill(place) : DS.Settings.group,
-                               isHovered: isHovered, isSelected: isSelected))
+        .buttonStyle(TileStyle(isHovered: isHovered, isSelected: isSelected))
         .onHover { isHovered = $0 }
         .accessibilityLabel(title)
         .accessibilityValue(fact ?? "")
     }
 }
 
-/// One flat color. Nothing to blend, blur or shade, so a tile costs one fill.
+/// White, raised by two lines and a lip. Solid colors only: no blur, shadow
+/// filter or gradient.
 private struct TileStyle: ButtonStyle {
-    let fill: Color
     let isHovered: Bool
     let isSelected: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -121,7 +120,8 @@ private struct TileStyle: ButtonStyle {
         configuration.label
             .background {
                 ZStack {
-                    shape.fill(contrast == .increased ? DS.Settings.group : fill)
+                    shape.fill(DS.Settings.tileDark).offset(y: 1.5)
+                    shape.fill(DS.Settings.tile)
                     shape.fill(DS.Settings.hover).opacity(isHovered ? 1 : 0)
                 }
                 .animation(DS.Motion.hover, value: isHovered)
@@ -129,8 +129,9 @@ private struct TileStyle: ButtonStyle {
             .overlay {
                 if isSelected {
                     shape.strokeBorder(DS.Settings.accent, lineWidth: 2.5)
-                } else if contrast == .increased {
-                    shape.strokeBorder(DS.Settings.ink2, lineWidth: 1)
+                } else {
+                    shape.inset(by: 1).strokeBorder(DS.Settings.tileLight, lineWidth: 1.5)
+                    shape.strokeBorder(contrast == .increased ? DS.Settings.ink2 : DS.Settings.tileDark, lineWidth: 1)
                 }
             }
             .contentShape(shape)

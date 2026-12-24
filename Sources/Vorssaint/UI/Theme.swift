@@ -210,8 +210,14 @@ enum DS {
         static let tintIndigo = color(light: 0x5B4CE0, dark: 0x9487FF)
         static let tintAmber = color(light: 0xB86B00, dark: 0xF5B041)
 
-        /// One flat, very light color a place, for its Home tile and its line in
-        /// the sidebar. Solid: no gradient, edge or shadow.
+        /// A Home tile: a white face with two lines around it, a bright one
+        /// inside a dark one, and the same dark a little lower as its lip.
+        static let tile = color(light: 0xFCFCFD, dark: 0x1E2025)
+        static let tileLight = color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)
+        static let tileDark = color(light: 0x101113, dark: 0x000000, lightAlpha: 0.13, darkAlpha: 0.8)
+
+        /// One flat, very light color a place, for its line in the sidebar.
+        /// Solid: no gradient, edge or shadow.
         private static let blueFill = color(light: 0xE6EFFE, dark: 0x1C2638)
         private static let tealFill = color(light: 0xE0F4F6, dark: 0x162A2E)
         private static let indigoFill = color(light: 0xECE9FD, dark: 0x25223B)
@@ -255,8 +261,7 @@ enum DS {
         static let question = SwiftUI.Font.system(size: 28, weight: .semibold)
         static let title = SwiftUI.Font.system(size: 22, weight: .semibold)
         static let row = SwiftUI.Font.system(size: 15, weight: .medium)
-        /// A place on Home, and a tool in its place.
-        static let tile = SwiftUI.Font.system(size: 18, weight: .semibold)
+        /// A tool on Home and in its place.
         static let bigRow = SwiftUI.Font.system(size: 17, weight: .medium)
         static let found = SwiftUI.Font.system(size: 15.5, weight: .regular)
         static let control = SwiftUI.Font.system(size: 14, weight: .regular)
@@ -275,7 +280,7 @@ enum DS {
         static let column: CGFloat = 640
         /// What a narrower page keeps at each side.
         static let margin: CGFloat = 40
-        static let tileRadius: CGFloat = 18
+        static let tileRadius: CGFloat = 14
         static let bigRowHeight: CGFloat = 70
         static let bigInset: CGFloat = 20
         static let bigIcon: CGFloat = 32
@@ -296,8 +301,13 @@ enum DS {
         static let capRadius: CGFloat = 6
 
         private static func color(light: Int, dark: Int, alpha: CGFloat = 1) -> Color {
+            color(light: light, dark: dark, lightAlpha: alpha, darkAlpha: alpha)
+        }
+
+        private static func color(light: Int, dark: Int, lightAlpha: CGFloat, darkAlpha: CGFloat) -> Color {
             Color(nsColor: NSColor(name: nil) { appearance in
-                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                let hex = isDark ? dark : light, alpha = isDark ? darkAlpha : lightAlpha
                 return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
                                blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
             })
