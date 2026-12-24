@@ -107,7 +107,7 @@ private struct ToolTile: View, Equatable {
     }
 }
 
-/// White, raised by two lines and a lip. Solid colors only: no blur, shadow
+/// White, raised by two lines. Solid colors only: no blur, shadow
 /// filter or gradient.
 private struct TileStyle: ButtonStyle {
     let isHovered: Bool
@@ -120,7 +120,6 @@ private struct TileStyle: ButtonStyle {
         configuration.label
             .background {
                 ZStack {
-                    shape.fill(DS.Settings.tileDark).offset(y: 1.5)
                     shape.fill(DS.Settings.tile)
                     shape.fill(DS.Settings.hover).opacity(isHovered ? 1 : 0)
                 }
@@ -130,7 +129,7 @@ private struct TileStyle: ButtonStyle {
                 if isSelected {
                     shape.strokeBorder(DS.Settings.accent, lineWidth: 2.5)
                 } else {
-                    shape.inset(by: 1).strokeBorder(DS.Settings.tileLight, lineWidth: 1.5)
+                    shape.inset(by: 1).strokeBorder(DS.Settings.tileLight, lineWidth: 1)
                     shape.strokeBorder(contrast == .increased ? DS.Settings.ink2 : DS.Settings.tileDark, lineWidth: 1)
                 }
             }

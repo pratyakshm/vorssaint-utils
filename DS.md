@@ -18,7 +18,7 @@ Append one timestamped entry per migration slice below.
 ### 2026-12-24 — Settings sidebar and one column
 
 - Home shows the six tools used most (`SettingsModel.homeTools`), no longer the places: those are in the sidebar only. More under Home opens the sidebar.
-- `HomeTiles.swift`: white tiles, 88 high, raised by a bright line inside a dark one and a thin lip (`tile`, `tileLight`, `tileDark`). No gradient and no colored fill; the color is in the picture. Titles use `bigRow`, as on tool pages.
+- `HomeTiles.swift`: white tiles, 88 high, raised by a bright line inside a dark one, even on all sides and faint on dark (`tile`, `tileLight`, `tileDark`). No gradient and no colored fill; the color is in the picture. Titles use `bigRow`, as on tool pages.
 - A page view that holds a `ScrollViewReader` must not be `Equatable` by its model: SwiftUI compares what the closure holds and keeps the old list. `StillPage` around it is.
 - `SettingsSidebar.swift`: Home, the places in a fixed order, App settings at the bottom. Solid `DS.Settings.sidebar`, one pill in the place's own color. No edge, shadow or material.
 - `slides(with:)` moves whatever goes with the sidebar: layout happens once, then only an offset runs. `SettingsSidebar` holds the open state apart from `SettingsModel`, so the page is not drawn again. Closed, the list leaves the window.
