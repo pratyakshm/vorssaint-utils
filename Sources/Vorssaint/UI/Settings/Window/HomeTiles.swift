@@ -114,6 +114,7 @@ private struct TileStyle: ButtonStyle {
     let isSelected: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.Settings.tileRadius, style: .continuous)
@@ -129,8 +130,10 @@ private struct TileStyle: ButtonStyle {
                 if isSelected {
                     shape.strokeBorder(DS.Settings.accent, lineWidth: 2.5)
                 } else {
-                    shape.inset(by: 1).strokeBorder(DS.Settings.tileLight, lineWidth: 1)
-                    shape.strokeBorder(contrast == .increased ? DS.Settings.ink2 : DS.Settings.tileDark, lineWidth: 1)
+                    // White on the light page needs a little more to be seen.
+                    let outer: CGFloat = colorScheme == .dark ? 1 : 1.5
+                    shape.inset(by: outer).strokeBorder(DS.Settings.tileInner, lineWidth: 1)
+                    shape.strokeBorder(contrast == .increased ? DS.Settings.ink2 : DS.Settings.tileOuter, lineWidth: outer)
                 }
             }
             .contentShape(shape)

@@ -210,11 +210,12 @@ enum DS {
         static let tintIndigo = color(light: 0x5B4CE0, dark: 0x9487FF)
         static let tintAmber = color(light: 0xB86B00, dark: 0xF5B041)
 
-        /// A Home tile: a white face with two lines around it, a bright one
-        /// inside a dark one, as thick on every side. Faint on dark.
+        /// A Home tile: a face with two lines around it, as thick on every
+        /// side. On light a white one outside a dark one; on dark the other
+        /// way round, and faint.
         static let tile = color(light: 0xFCFCFD, dark: 0x1B1C20)
-        static let tileLight = color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.05)
-        static let tileDark = color(light: 0x101113, dark: 0x000000, lightAlpha: 0.16, darkAlpha: 0.35)
+        static let tileOuter = color(light: 0xFFFFFF, dark: 0x000000, lightAlpha: 1, darkAlpha: 0.35)
+        static let tileInner = color(light: 0x101113, dark: 0xFFFFFF, lightAlpha: 0.13, darkAlpha: 0.05)
 
         /// One flat, very light color a place, for its line in the sidebar.
         /// Solid: no gradient, edge or shadow.
